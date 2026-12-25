@@ -14,6 +14,7 @@ namespace Outrider.Core.Recording;
 [JsonDerivedType(typeof(BrainRecord), "brain")]
 [JsonDerivedType(typeof(PathFailRecord), "path")]
 [JsonDerivedType(typeof(PerfRecord), "perf")]
+[JsonDerivedType(typeof(StallRecord), "stall")]
 [JsonDerivedType(typeof(NoteRecord), "note")]
 [JsonDerivedType(typeof(EndRecord), "end")]
 public abstract record BlackboxRecord(float Time);
@@ -46,12 +47,23 @@ public sealed record BotEndRecord(float Time, int Bot, string Reason) : Blackbox
 public sealed record BrainRecord(float Time, int Bot) : BlackboxRecord(Time);
 
 public sealed record PathFailRecord(
-    float Time, Vec3 From, Vec3 To, string Unity, float ShortBy, bool FromOnMesh, bool ToOnMesh) : BlackboxRecord(Time);
+    float Time, Vec3 From, Vec3 To, string Unity, float ShortBy, bool FromOnMesh, bool ToOnMesh,
+    int Bot = 0) : BlackboxRecord(Time);
 
 /// <summary>Averages since the previous record of this kind.</summary>
 public sealed record PerfRecord(
     float Time, int Bots, int High, int Medium, int Low, int Dormant, double FrameMs, double OutriderMs,
     double BrainsMs, int Backlog, long Dropped) : BlackboxRecord(Time);
+
+/// <summary>One frame that took long enough to notice, and where its time went.</summary>
+/// <param name="BrainsMs">All native bot brains, including the path searches they start.</param>
+/// <param name="PathsMs">Native path searches, without Outrider's own check of failed ones.</param>
+/// <param name="PathBots">How many different bots searched for a path in this frame.</param>
+/// <param name="GameCollections">Garbage collections by the game in this frame.</param>
+/// <param name="ModCollections">Garbage collections by the mod loader's runtime, which Outrider shares, in this frame.</param>
+public sealed record StallRecord(
+    float Time, double FrameMs, double BrainsMs, double PathsMs, double OutriderMs, int Paths, int FailedPaths,
+    int PathBots, int GameCollections, int ModCollections) : BlackboxRecord(Time);
 
 public sealed record NoteRecord(float Time, string Text) : BlackboxRecord(Time);
 

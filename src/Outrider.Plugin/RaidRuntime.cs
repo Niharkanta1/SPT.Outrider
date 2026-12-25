@@ -19,6 +19,10 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     private const float PerfInterval = 5;
     private const float WishInterval = 0.25f;
     private const int MaxLoggedErrors = 20;
+
+    /// <summary>Frames longer than this are recorded one by one.</summary>
+    private const float StallMs = 50;
+    private const float StallWarmUp = 20;
     private static readonly EngineSettings Engine = new();
 
     private readonly Dictionary<IntPtr, BotHandle> _bots = [];
@@ -36,6 +40,9 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     private Blackbox? _blackbox;
     private PathMonitor? _paths;
     private BotsController? _controller;
+    private BotHandle? _thinking;
+    private int _gameCollections;
+    private int _modCollections;
     private int[] _due = [];
     private ModuleSet _on;
     private bool _inRaid;
@@ -129,6 +136,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _blackbox = null;
         _paths = null;
         _controller = null;
+        _thinking = null;
         patches.ClearHits();
     }
 
@@ -181,6 +189,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             if (runNative)
             {
                 bot.NativeUpdates++;
+                _thinking = bot;
             }
             else
             {
@@ -195,10 +204,19 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     public void OnBrainsMeasured(double milliseconds)
     {
         _stats.BrainPasses++;
+        _thinking = null;
         _meter.AddBrains(milliseconds);
     }
 
-    public void OnNativePath(Vector3 from, Vector3 to, bool found) => _paths?.Found(from, to, found, Now());
+    public void OnNativePathStarting() => _paths?.Starting();
+
+    public void OnNativePath(Vector3 from, Vector3 to, bool found)
+    {
+        if (_paths is not null)
+        {
+            _meter.AddOutrider(_paths.Found(from, to, found, Now(), _thinking?.Id ?? 0));
+        }
+    }
 
     public void FrameUpdate()
     {
@@ -219,6 +237,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
 
         _meter.AddOutrider(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        WatchFrame(Now(), Time.unscaledDeltaTime * 1000.0);
         _meter.EndFrame(Now(), Time.unscaledDeltaTime * 1000.0, _bots.Count, GC.GetAllocatedBytesForCurrentThread() - bytes);
     }
 
@@ -230,6 +249,29 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     {
         LogError($"[Runtime] {operation} failed; Outrider stops for this raid.", error);
         _halted = true;
+    }
+
+    /// <summary>Records a long frame with its known causes. Only with Blackbox on.</summary>
+    private void WatchFrame(float now, double frameMs)
+    {
+        if (_paths is null)
+        {
+            return;
+        }
+
+        int game = Il2CppSystem.GC.CollectionCount(0);
+        int mod = GC.CollectionCount(0);
+        if (frameMs >= StallMs && now >= StallWarmUp)
+        {
+            _stats.Stalls++;
+            Record(new StallRecord(now, Math.Round(frameMs, 1), Math.Round(_meter.BrainsNow, 1), Math.Round(_paths.FrameMs, 1),
+                Math.Round(_meter.OutriderNow, 2), _paths.FrameRequests, _paths.FrameFailures, _paths.FrameBots,
+                game - _gameCollections, mod - _modCollections));
+        }
+
+        _gameCollections = game;
+        _modCollections = mod;
+        _paths.EndFrame();
     }
 
     private float Now() => Time.time - _raidStart;
@@ -649,6 +691,8 @@ internal sealed class RaidStats
     public long Evaluations { get; set; }
 
     public int Leases { get; set; }
+
+    public int Stalls { get; set; }
 
     public int BrainRebuilds { get; set; }
 

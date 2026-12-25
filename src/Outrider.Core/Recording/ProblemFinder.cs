@@ -12,12 +12,14 @@ public static class ProblemFinder
     private const float SwitchWindow = 10;
     private const int PathRepeatLimit = 5;
     private const float LongLease = 300;
+    private const float StallGroupSeconds = 10;
 
     public static List<Problem> Find(IReadOnlyList<BlackboxRecord> records)
     {
         var problems = new List<Problem>();
         var bots = new Dictionary<int, Track>();
         var targets = new Dictionary<(int, int, int), (int Count, PathFailRecord First)>();
+        var stalls = new List<StallRecord>();
         float last = 0;
         bool ended = false;
         foreach (BlackboxRecord record in records)
@@ -42,6 +44,14 @@ public static class ProblemFinder
                     (int count, PathFailRecord first) = targets.GetValueOrDefault(key, (0, path));
                     targets[key] = (count + 1, first);
                     break;
+                case StallRecord stall:
+                    if (stalls.Count > 0 && stall.Time - stalls[^1].Time > StallGroupSeconds)
+                    {
+                        ReportStalls(stalls, problems);
+                    }
+
+                    stalls.Add(stall);
+                    break;
                 case NoteRecord note:
                     problems.Add(new(note.Time, 0, "Note", note.Text));
                     break;
@@ -56,6 +66,7 @@ public static class ProblemFinder
             }
         }
 
+        ReportStalls(stalls, problems);
         foreach ((int id, Track track) in bots)
         {
             EndLease(track, id, last, problems);
@@ -119,6 +130,23 @@ public static class ProblemFinder
         }
 
         track.Action = action;
+    }
+
+    private static void ReportStalls(List<StallRecord> stalls, List<Problem> problems)
+    {
+        if (stalls.Count == 0)
+        {
+            return;
+        }
+
+        double total = stalls.Sum(stall => stall.FrameMs);
+        string Share(Func<StallRecord, double> part) => $"{stalls.Sum(part) / total:P0}";
+        problems.Add(new(stalls[0].Time, 0, "Freeze",
+            $"{stalls.Count} long frames until {stalls[^1].Time:F0} s, up to {stalls.Max(stall => stall.FrameMs):F0} ms. "
+            + $"Native bot brains {Share(stall => stall.BrainsMs)} of that time, their path searches {Share(stall => stall.PathsMs)}, "
+            + $"Outrider {Share(stall => stall.OutriderMs)}. {stalls.Sum(stall => stall.Paths)} searches, {stalls.Sum(stall => stall.FailedPaths)} failed; "
+            + $"{stalls.Count(stall => stall.GameCollections > 0)} with a game garbage collection."));
+        stalls.Clear();
     }
 
     private static void EndLease(Track track, int bot, float time, List<Problem> problems)

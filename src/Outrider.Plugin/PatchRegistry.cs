@@ -60,7 +60,7 @@ internal sealed class PatchRegistry(Harmony harmony, ManualLogSource log)
     {
         if (PatchTargets.FindPath.NeededBy(modules) && !_hits.ContainsKey(PatchTargets.FindPath.Id))
         {
-            Apply(PatchTargets.FindPath, postfix: nameof(GameHooks.PathFound));
+            Apply(PatchTargets.FindPath, nameof(GameHooks.PathFinding), nameof(GameHooks.PathFound));
         }
 
         return !PatchTargets.BrainUpdate.NeededBy(modules)

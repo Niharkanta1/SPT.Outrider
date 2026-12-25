@@ -1,6 +1,6 @@
 # Outrider: Implementation Plan
 
-**Status:** M0 passed on 2026-12-25; M1 built (0.2.0), its gate raids not run yet
+**Status:** M0 passed on 2026-12-25; M1 passed on 2026-12-26; M2 in progress
 **Reads with:** `REQUIREMENTS.md` (what), `SPECS.md` (how), `SPT_GUIDELINES.md` (rules)
 
 This file is the only source for milestones and their order.
@@ -80,7 +80,7 @@ Each milestone ends with a gate. Do not start the next one until the gate passes
 - [x] Write the patch auditor and the deploy script (section 6).
 - [x] Hook `AICoreAgent<BotLogicDecision>.Update`; pass through by default.
 - [x] Take over one bot, move it to a point, then return it to native control.
-- [ ] Detect authority: solo, Fika host, Fika client, headless. Host and headless confirmed in raids; a joining client is still untested.
+- [ ] Detect authority: solo, Fika host, Fika client, headless. Host and headless confirmed in raids. A client joining the headless stayed idle (2026-12-26, 0.2.1).
 - [x] Measure: hook cost, snapshot cost, `RaycastCommand` batch cost. On Factory all bot brains averaged 0.046 ms with the hook off and 0.040-0.049 ms in the two long raids with it on, so its cost is below the difference between raids.
 - [x] Test at runtime: `NavMesh.Raycast` (works), `AddNavMeshData` and `RemoveNavMeshData` (work with empty data), `RemoveAllNavMeshData` (not tested; only needed to replace a whole map's navmesh, which is not planned).
 - [x] Record failed path requests on three maps to see how good the native navmesh is. Result: 0.2-8% failed on Factory and Customs, 15% on Woods and 33% on Interchange. Unity found no complete path for any of the 618 failures checked.
@@ -94,19 +94,20 @@ Each milestone ends with a gate. Do not start the next one until the gate passes
 
 - [x] Bot registry, cleanup, snapshots, scheduler, LOD tiers.
 - [x] Handle a brain that is rebuilt mid-raid (BigBrain 2.0 reports this when a bot changes zone): checked once a second; the old lease ends and the event is recorded. Not yet seen in a raid.
-- [ ] Decide which native reactions, such as healing and avoiding grenades, must still run while a module holds a bot, because the brain hook pauses the whole native brain. Built: the bot goes back to the game when it has an enemy (unless the module is fighting for it), or when a native behaviour with a higher priority than the interrupted one wants to run. Still needs a raid test under fire.
+- [ ] Decide which native reactions, such as healing and avoiding grenades, must still run while a module holds a bot, because the brain hook pauses the whole native brain. Built: the bot goes back to the game when it has an enemy (unless the module is fighting for it), or when a native behaviour with a higher priority than the interrupted one wants to run. No held bot was under fire in any raid, so that test moves to M3, when Overwatch first holds bots in combat.
 - [x] Activity leases with stub modules.
 - [x] Module switches and minimal validated config. Switches apply from the next raid. Turning a module off mid-session leaves its patches in place, doing nothing, until the game restarts.
 - [x] Blackbox recorder, replay tool and HTML report.
-- [ ] Benchmark mode and a vanilla baseline. Built: every raid adds a line to `benchmark.csv`. The baseline raids are not run yet.
+- [x] Benchmark table and baseline. Average per frame: Outrider 0.002-0.006 ms hosted and 0.016 ms on the headless; all native bot brains 0.03-0.29 ms hosted and 0.23 ms on the headless.
 
 **Gate:** all bots are tracked and recorded while behaving exactly as vanilla; every module on/off combination loads cleanly; numeric budgets are agreed from the baseline.
+**Result:** six raids (Factory and Customs, hosted and headless): no untracked bots, no Outrider errors, 40 of 40 test takeovers released cleanly, and no bot update held back unless the takeover test was on. All 80,202 recorded decisions replay identically. Module combinations: all 64 are covered by unit tests of the switch logic, three ran in raids. Budgets agreed, see section 8.
 **How to run it:** see `M1_TEST.md`.
 
 ### M2: Trailhead basics
 
 - [ ] Decide how to fix failed paths. With build 0.1.1 on Woods and Interchange, 430 of 436 failures checked had a partial Unity path with both ends on the navmesh, so the two ends are not connected. The median path ended 42 m short on Woods and 10 m short on Interchange, and a few targets failed again and again. Find what separates them (locked doors or navmesh gaps) before choosing between accepting partial paths, picking better targets, door links and custom navmeshes.
-- [ ] Path queue, short-lived cache and limited retries.
+- [ ] Path queue, short-lived cache and limited retries. On Customs with 0.2.0, frames froze for up to 0.5 s inside the native bot brains, in bursts where several bots asked for a path to the same unreachable point every 3 s (7,319 of 11,898 requests failed). An earlier Customs raid had a 470 ms spike too. Confirmed with 0.2.1: one 474 ms frame spent 461 ms on 313 native path searches by a single bot, 300 of them failed (about 1.5 ms each). Outrider used 2 ms. Do this item first: remember failed targets for a short time and limit searches per bot and frame.
 - [ ] Door handling and stuck recovery.
 - [ ] Navmesh gap report per map.
 
@@ -234,10 +235,10 @@ Use the same machine, map, bot count and route. Run each case at least three tim
 | D. Everything on | Real use |
 | E. Everything on, Blackbox recording | Cost of recording |
 
-Provisional targets, to be replaced after M1:
+Budgets agreed on 2026-12-26, per frame with about 25 bots:
 
-- Core only: at most 0.2 ms average per frame with 20 bots.
-- Everything on: at most 1.5 ms average and 3 ms p95 per frame with 20 bots.
+- Core and Blackbox: at most 0.05 ms average and 0.1 ms p95.
+- Everything on, by 1.0: at most 0.5 ms average and 2 ms p95.
 - No steady memory growth and no lasting scheduler backlog.
 
 Measure on the machine that runs the AI. With a headless, that is the headless process, so its cost will not appear in your own frame rate.

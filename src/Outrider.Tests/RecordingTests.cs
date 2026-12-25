@@ -70,6 +70,7 @@ public class RecordingTests
             new BrainRecord(2, 1),
             new PathFailRecord(3, new Vec3(1.25f, 2, 3), default, "Partial", 4.5f, true, false),
             new PerfRecord(4, 3, 1, 1, 1, 0, 8.3, 0.02, 0.1, 0, 0),
+            new StallRecord(4, 410, 400, 390, 0.2, 200, 190, 20, 0, 1),
             new NoteRecord(5, "text"),
             new LeaseRecord(6, 1, ModuleId.Magpie, "done"),
             new BotEndRecord(7, 1, "died"),
@@ -198,6 +199,13 @@ public class ProblemFinderTests
     [Fact]
     public void ReportsRapidSwitching() =>
         Assert.Contains("Rapid switching", Kinds(Enumerable.Range(0, 12).Select(i => Seen(i * 0.5f, i, decision: i % 2 == 0 ? "walk" : "stand"))));
+
+    [Fact]
+    public void GroupsFreezesThatFollowEachOther()
+    {
+        static StallRecord At(float time) => new(time, 400, 380, 360, 1, 200, 190, 20, 0, 0);
+        Assert.Equal(["Freeze", "Freeze"], Kinds([At(10), At(13), At(16), At(100)]));
+    }
 
     [Fact]
     public void ReportsRepeatedPathFailuresAndMissingEnd()

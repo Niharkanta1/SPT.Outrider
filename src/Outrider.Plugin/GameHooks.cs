@@ -84,6 +84,8 @@ internal static class GameHooks
     public static void BrainsUpdated() =>
         Runtime?.OnBrainsMeasured(Stopwatch.GetElapsedTime(_brainsStart).TotalMilliseconds);
 
+    public static void PathFinding() => Runtime?.OnNativePathStarting();
+
     public static void PathFound(Vector3 f, Vector3 t, bool __result)
     {
         RaidRuntime? runtime = Runtime;

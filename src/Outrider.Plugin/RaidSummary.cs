@@ -85,6 +85,7 @@ internal static class RaidSummary
             Line($"## Native pathfinding");
             Line($"");
             Line($"- Requests: {paths.Requests}; failed: {paths.Failures}");
+            Line($"- Frames over 50 ms after the first 20 s: {s.Stalls}. The web page shows their causes.");
         }
 
         Line($"");

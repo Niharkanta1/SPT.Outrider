@@ -28,6 +28,11 @@ internal sealed class FrameMeter
 
     public SampleStats AllocatedBytes { get; } = new(Window);
 
+    /// <summary>The frame in progress so far.</summary>
+    public double OutriderNow => _outrider;
+
+    public double BrainsNow => _brains;
+
     public void AddOutrider(double milliseconds) => _outrider += milliseconds;
 
     public void AddBrains(double milliseconds) => _brains += milliseconds;
