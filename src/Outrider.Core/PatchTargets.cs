@@ -1,0 +1,103 @@
+namespace Outrider.Core;
+
+/// <summary>A game method we patch, described by name so the offline audit and the plugin share one list.</summary>
+/// <param name="TypeName">Full type name; generic definitions use the `1 suffix.</param>
+/// <param name="TypeArguments">Type arguments when the declaring type is generic.</param>
+/// <param name="ParameterTypes">Simple parameter type names, with a trailing ampersand for ref/out.</param>
+public sealed record PatchTarget(
+    string Id,
+    string TypeName,
+    string MethodName,
+    string[] ParameterTypes,
+    string ReturnType,
+    string Purpose,
+    bool Required,
+    string[]? TypeArguments = null);
+
+public static class PatchTargets
+{
+    public static readonly PatchTarget BrainUpdate = new(
+        "brain-update", "AICoreAgent`1", "Update", [], "Void",
+        "Hold the native brain while a module controls the bot", true, ["BotLogicDecision"]);
+
+    public static readonly PatchTarget BotActivate = new(
+        "bot-activate", "EFT.BotOwner", "Activate", [], "Void", "Register a bot", true);
+
+    public static readonly PatchTarget BotDispose = new(
+        "bot-dispose", "EFT.BotOwner", "Dispose", ["Boolean"], "Void", "Remove a bot", true);
+
+    public static readonly PatchTarget RaidStart = new(
+        "raid-start", "EFT.BotsController", "Init",
+        [
+            "IBotGame", "IBotCreator", "Il2CppReferenceArray`1", "ISpawnSystem", "BotLocationModifier", "Boolean",
+            "Boolean", "Boolean", "Boolean", "Boolean", "IPlayersCollection", "String", "BotLocationEvents",
+        ],
+        "Void", "Start raid state", true);
+
+    public static readonly PatchTarget RaidEnd = new(
+        "raid-end", "EFT.GameWorld", "Dispose", [], "Void", "Clear raid state", true);
+
+    public static readonly PatchTarget BrainMeter = new(
+        "brain-meter", "AICoreController", "Update", [], "Void", "Time all bot brains together", false);
+
+    public static readonly PatchTarget FindPath = new(
+        "find-path", "BotPathFinderCorePoints", "FindPath", ["Vector3", "Vector3", "Il2CppStructArray`1&"], "Boolean",
+        "Count native path failures", false);
+
+    public static readonly IReadOnlyList<PatchTarget> All =
+        [BrainUpdate, BotActivate, BotDispose, RaidStart, RaidEnd, BrainMeter, FindPath];
+}
+
+public enum AuditVerdict
+{
+    Ok,
+    Warning,
+    Rejected,
+}
+
+public readonly record struct AuditResult(AuditVerdict Verdict, string Reason);
+
+/// <summary>What the interop assembly says about one method.</summary>
+public readonly record struct MethodFacts(
+    bool Found,
+    bool SignatureMatches,
+    int SharedBodyCount,
+    bool Inlined,
+    int InlinedCallers,
+    int DirectCalls,
+    string? ForwardsTo);
+
+public static class PatchAudit
+{
+    public static AuditResult Judge(MethodFacts facts)
+    {
+        if (!facts.Found)
+        {
+            return new(AuditVerdict.Rejected, "method not found");
+        }
+
+        if (!facts.SignatureMatches)
+        {
+            return new(AuditVerdict.Rejected, "signature changed");
+        }
+
+        if (facts.SharedBodyCount > 1)
+        {
+            return new(AuditVerdict.Rejected, $"compiled body is shared by {facts.SharedBodyCount} methods");
+        }
+
+        if (!facts.Inlined)
+        {
+            return new(AuditVerdict.Ok, "ok");
+        }
+
+        if (facts.ForwardsTo is not null)
+        {
+            return new(AuditVerdict.Rejected, $"callers go to {facts.ForwardsTo} instead");
+        }
+
+        return facts.DirectCalls == 0
+            ? new(AuditVerdict.Rejected, "inlined, with no direct calls left")
+            : new(AuditVerdict.Warning, $"inlined into {facts.InlinedCallers} caller(s); {facts.DirectCalls} direct call(s) left");
+    }
+}

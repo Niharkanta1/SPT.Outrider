@@ -1,0 +1,274 @@
+# Outrider: Implementation Plan
+
+**Status:** M0 passed on 2026-12-25; M1 not started
+**Reads with:** `REQUIREMENTS.md` (what), `SPECS.md` (how), `SPT_GUIDELINES.md` (rules)
+
+This file is the only source for milestones and their order.
+
+---
+
+## 1. Names
+
+**Outrider** is the mod: one download, one plugin, one settings page. Names are final and live in one constants file.
+
+| Module | Job | Replaces | Can be disabled |
+|---|---|---|---|
+| **Outrider Core** | Brain hook, bot registry, scheduler, snapshots, activity control | BigBrain | No |
+| **Trailhead** | Pathfinding, doors, stuck recovery, optional navmeshes | Waypoints | Yes |
+| **Overwatch** | Perception, memory, combat, squads | SAIN | Yes |
+| **Magpie** | Looting and gear upgrades | Looting Bots | Yes |
+| **Errand** | Objectives, quest locations, travel, extraction | Questing Bots (spawning comes in 1.1) | Yes |
+| **Blackbox** | Decision recording and test tools | None | Yes, off by default |
+
+## 2. Pinned target
+
+| Item | Value |
+|---|---|
+| Game install | `F:\SPT-5.0` |
+| Headless install | `F:\SPT-FIKA-headless` |
+| SPT / EFT | 5.0.0 / 1.3.5.1-48982 |
+| Unity | 6000.5.7f1, IL2CPP |
+| Loader / runtime | BepInEx 6.0.0-be.94 / .NET 10 (`net10.0`) |
+| Fika / Fika Headless | 3.0.0 / 2.0.0 |
+
+`GameAssembly.dll` and the interop `Assembly-CSharp.dll` have matching hashes in both installs, so one build can target both. The deploy script must recheck this every time.
+
+## 3. Why one mod can be cheaper
+
+The saving comes from sharing work, not from putting several mods in one DLL.
+
+| Shared once in Core | Used by |
+|---|---|
+| One brain hook per bot update | All modules |
+| One snapshot per bot decision | All modules |
+| One path queue and budget | Trailhead, Overwatch, Magpie, Errand |
+| One raycast batch and budget | Overwatch, Magpie |
+| One loot index, updated by events | Magpie, Errand |
+| One distance and LOD calculation | All modules |
+
+Rules:
+
+- A disabled module applies no patches, schedules no jobs and builds no indexes.
+- Only one module controls a bot at a time.
+- Looting and questing never run full evaluations during combat.
+- "Cheaper than separate mods" is a goal until section 8 measures it.
+
+## 4. Who controls a bot
+
+Core gives one module a **lease** on the bot. Highest eligible row wins:
+
+| Priority | Activity | Owner |
+|---:|---|---|
+| 1 | Scripted, boss-specific and protected native behaviour | Native EFT |
+| 2 | Combat, incoming fire, urgent healing | Overwatch, or native if Overwatch is off |
+| 3 | Extraction | Errand |
+| 4 | Active looting | Magpie |
+| 5 | Objective travel and actions | Errand |
+| 6 | Patrol and idle | Native EFT |
+
+A lease has an owner, start time, reason and cancel path. Releasing it must stop movement, cancel pending item operations safely and return the bot to its native brain.
+
+Every module combination must work. With Overwatch off, Magpie and Errand release the bot as soon as the native brain has an enemy.
+
+## 5. Milestones
+
+Each milestone ends with a gate. Do not start the next one until the gate passes.
+
+### M0: Technical proof (go/no-go)
+
+- [x] Create the solution, `net10.0` plugin and unit test project.
+- [x] Write the patch auditor and the deploy script (section 6).
+- [x] Hook `AICoreAgent<BotLogicDecision>.Update`; pass through by default.
+- [x] Take over one bot, move it to a point, then return it to native control.
+- [ ] Detect authority: solo, Fika host, Fika client, headless. Host and headless confirmed in raids; a joining client is still untested.
+- [x] Measure: hook cost, snapshot cost, `RaycastCommand` batch cost. On Factory all bot brains averaged 0.046 ms with the hook off and 0.040-0.049 ms in the two long raids with it on, so its cost is below the difference between raids.
+- [x] Test at runtime: `NavMesh.Raycast` (works), `AddNavMeshData` and `RemoveNavMeshData` (work with empty data), `RemoveAllNavMeshData` (not tested; only needed to replace a whole map's navmesh, which is not planned).
+- [x] Record failed path requests on three maps to see how good the native navmesh is. Result: 0.2-8% failed on Factory and Customs, 15% on Woods and 33% on Interchange. Unity found no complete path for any of the 618 failures checked.
+
+**Gate:** 20 takeovers and releases with no stuck bot; three raids in a row with no leaked state or new log errors; works in solo and on the headless.
+**Result:** passed. 138 clean releases, 5 to review, 0 failed over 9 raids with takeovers; Woods, Interchange and Factory ran in a row without a leak or new error. Carried into M1: one native exception in `LootPatrolLayer.GetDecision` (seen once), two Woods bots that never moved (type not recorded, not seen again), and the untested joining client.
+**How to run it:** see `M0_TEST.md`.
+**If it fails:** try registering a native `AICoreLayer`, as BigBrain does, before going further.
+
+### M1: Core and Blackbox
+
+- [ ] Bot registry, cleanup, snapshots, scheduler, LOD tiers.
+- [ ] Handle a brain that is rebuilt mid-raid (BigBrain 2.0 reports this when a bot changes zone): find the new agent and end the old lease. Build 0.1.1 checks once a second.
+- [ ] Decide which native reactions, such as healing and avoiding grenades, must still run while a module holds a bot, because the brain hook pauses the whole native brain. Build 0.1.1 records what the game would have picked: 2 switches in 36 takeovers, none to a survival behaviour. Only idle bots were held, so this still needs a test under fire.
+- [ ] Activity leases with stub modules.
+- [ ] Module switches and minimal validated config.
+- [ ] Blackbox recorder, replay tool and HTML report.
+- [ ] Benchmark mode and a vanilla baseline.
+
+**Gate:** all bots are tracked and recorded while behaving exactly as vanilla; every module on/off combination loads cleanly; numeric budgets are agreed from the baseline.
+
+### M2: Trailhead basics
+
+- [ ] Decide how to fix failed paths. With build 0.1.1 on Woods and Interchange, 430 of 436 failures checked had a partial Unity path with both ends on the navmesh, so the two ends are not connected. The median path ended 42 m short on Woods and 10 m short on Interchange, and a few targets failed again and again. Find what separates them (locked doors or navmesh gaps) before choosing between accepting partial paths, picking better targets, door links and custom navmeshes.
+- [ ] Path queue, short-lived cache and limited retries.
+- [ ] Door handling and stuck recovery.
+- [ ] Navmesh gap report per map.
+
+**Gate:** fewer failed paths and stuck bots than vanilla on the same routes, and no bot retries forever.
+
+### M3: Overwatch, first playable
+
+- [ ] Enemy memory with confidence decay; sight and sound observations.
+- [ ] Throttle native vision by LOD.
+- [ ] Gate `BotsGroup.ReportAboutEnemy` so native group reporting can't bypass fairness rules.
+- [ ] Actions: engage, take cover, search, retreat, hold.
+- [ ] Reload and heal through native systems.
+
+**Gate:** fairness tests pass; a bot that loses sight of you searches instead of tracking you; action switching stays within the agreed limit.
+
+### M4: Magpie
+
+- [ ] Loot index built at raid start and updated by loot events.
+- [ ] Choose, reserve, approach, open, search and take.
+- [ ] Item value, space, weight and gear upgrade rules.
+- [ ] Safe cancel when combat starts mid-transaction.
+- [ ] Check `DiscardLimitsEnabled`, which Looting Bots documents as a cause of PMC discard errors.
+
+**Gate:** no lost or duplicated items across 50 interrupted loot attempts; Fika clients see the same items as the host.
+
+### M5: Errand
+
+- [ ] Objectives from in-scene quest zones plus our own per-map JSON.
+- [ ] Scoring by distance, value, direction and crowding.
+- [ ] Steps: travel, hold, search area, loot area (asks Magpie), extract.
+- [ ] Followers stay with their leader.
+
+**Gate:** bots complete objectives on three maps without crowding one location, and give way correctly to combat and looting.
+
+### M6: Squads and depth
+
+- [ ] Delayed squad reports, roles, suppression, flanking.
+- [ ] Precomputed cover cache per map.
+- [ ] Personality and difficulty profiles.
+
+**Gate:** squad scenarios in section 7 pass, and a recording can explain every order.
+
+### M7: Release
+
+- [ ] Presets, settings page, documentation and a check that no third-party code or data is included.
+- [ ] Full benchmark and soak test, solo and headless.
+- [ ] Custom navmeshes, only for maps with measured gaps.
+
+### 1.1: Spawning
+
+- [ ] Decide the scope: PMC and player Scav spawn timing, placement, group size and bot limits.
+- [ ] Add it as its own module that can be disabled, with a name chosen then.
+- [ ] Turn it off automatically when another spawn mod is detected.
+- [ ] Benchmark again, since more living bots cost more.
+
+**Gate:** bots never spawn in view of or right beside a player, and limits hold for a full raid.
+
+**Later:** low-cost simulation of distant bots, hotspot director.
+
+## 6. Test tooling
+
+### What each map tool is for
+
+| Tool | Use | Limits |
+|---|---|---|
+| **Dynamic Maps** (installed, 1.4.0) | Glance at positions during a raid | Shows where, not why |
+| **Satellite 2.0.0** (supports SPT 5.0, not found in either install) | Live browser map and raid replay | Has no built-in support for Outrider decisions |
+| **Blackbox** (ours) | Why each bot did what it did; replay with other settings | No detailed map picture |
+
+Satellite needs its plugin on every player's game **and** the headless. Its page is `https://127.0.0.1:6969/satellite/`.
+
+**Satellite bridge.** Satellite looks up SAIN, ORBIT and COMET by assembly name, so it will not recognise Outrider automatically. It also reads `Brain.ActiveLayerName()`:
+
+1. In developer mode only, postfix that method (the auditor rejects it because game code inlines it, so this needs a documented exception and proof that Satellite's own call is still caught) to return text such as `Overwatch: Search`. Confirm this shows up in Satellite.
+2. Later, propose an Outrider integration to its author. Do not pretend to be another mod.
+
+### Tools to build
+
+| Tool | Milestone | What it does |
+|---|---|---|
+| `outrider-audit` | M0 | Checks every patch target for existence, signature, `[InlinedInto]` and `[SharedBody]` |
+| `deploy.ps1` | M0 | Builds and copies to both installs; stops if a game is running or the builds differ |
+| Developer keys | M0 | Send the nearest bot to a point, release all, write a report; forced actions come in M3 |
+| Blackbox recorder | M1 | Writes snapshots, scores, leases, actions and failures to a size-limited file |
+| `outrider-replay` | M1 | Reruns a recording offline with other settings and lists changed decisions |
+| `outrider-report` | M1 | Makes one HTML file: per-bot timeline, scores, path trace and warnings |
+| Benchmark mode | M1 | Runs the section 8 comparisons and writes CSV |
+
+The report automatically flags stuck bots, rapid action switching, repeated path failures, targets with no supporting observation, abandoned loot, and leases that never end.
+
+### Daily test loop
+
+1. Run unit tests, then replay saved raids. No game needed.
+2. Run `outrider-audit`, then `deploy.ps1`.
+3. Play or spectate a raid in solo with Dynamic Maps open.
+4. Review movement in Satellite and decisions in the Blackbox report.
+5. Save any bad moment as a replay test, fix it, and repeat.
+6. Repeat on the headless before closing a milestone.
+
+## 7. Behaviour scenarios
+
+| # | Scenario | Pass |
+|---:|---|---|
+| 1 | Bot sees you, then loses sight | Searches the last known area; never aims at your hidden position |
+| 2 | Bot hears one distant shot | Investigates an area, not your exact position |
+| 3 | Shots land while looting | Magpie releases within the reaction delay; items stay intact |
+| 4 | Shots land while questing | Errand pauses, then resumes or replans |
+| 5 | Destination becomes unreachable | Limited retries, then another choice |
+| 6 | Two bots want one container | Only one reserves it |
+| 7 | Squad leader dies | A new leader is chosen or members act alone |
+| 8 | One bot spots you | Squadmates learn only after the configured delay |
+| 9 | Each module is turned off in turn | Remaining modules and native AI still work |
+| 10 | Five raids in one session | No growth in tracked bots, handlers or memory |
+| 11 | Fika client joins | AI runs only on the host or headless |
+
+## 8. Performance test
+
+Use the same machine, map, bot count and route. Run each case at least three times.
+
+| Case | Purpose |
+|---|---|
+| A. No Outrider | Vanilla baseline |
+| B. Core only | Cost of hooks and tracking |
+| C. Core plus each module alone | Cost per module |
+| D. Everything on | Real use |
+| E. Everything on, Blackbox recording | Cost of recording |
+
+Provisional targets, to be replaced after M1:
+
+- Core only: at most 0.2 ms average per frame with 20 bots.
+- Everything on: at most 1.5 ms average and 3 ms p95 per frame with 20 bots.
+- No steady memory growth and no lasting scheduler backlog.
+
+Measure on the machine that runs the AI. With a headless, that is the headless process, so its cost will not appear in your own frame rate.
+
+There may be no SPT 5.0 build of SAIN, Waypoints or Questing Bots to compare against. Until there is, claim results only against vanilla.
+
+## 9. Fika and headless
+
+- AI runs only when solo, hosting, or headless. On a joining client, Outrider stays idle.
+- Fika is optional. Detect it by name and keep Fika calls in one adapter.
+- The headless has no useful screen, so diagnostics there use files, not overlays.
+- Install Outrider in both locations. Authority detection decides which copy runs.
+
+## 10. Original code only
+
+- Do not copy, port or adapt code, data files, quest files, maps or navmeshes from any other mod, whatever its licence.
+- Other mods may be studied for ideas, behaviour and lessons learned. Write our own design and implementation.
+- Adapting code by renaming or restructuring it still counts as copying.
+- Because nothing is reused, the release carries no credits or third-party notices for other mods.
+- Links to other mods in these planning documents are research notes and are not shipped.
+
+## 11. Main risks
+
+| Risk | Response |
+|---|---|
+| Bot can't return cleanly to native AI | Tested first, in M0 |
+| .NET to native calls cost too much | One snapshot per decision; measure in M0 |
+| Navmesh gaps make questing look broken | Measure in M0, improve in M2 before M5 |
+| Interrupted looting corrupts inventories | Use native transactions; 50-interruption gate in M4 |
+| Scope grows too fast | Playable release after M3; one module at a time |
+| Game update breaks hooks | Patch auditor; affected module disables itself |
+
+## 12. Conflicts
+
+Outrider must detect these and disable the overlapping module with a clear warning: BigBrain-based AI mods, SAIN, Waypoints, Looting Bots, Questing Bots, ORBIT and Phobos.

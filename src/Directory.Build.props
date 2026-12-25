@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <Version>0.1.1</Version>
+    <SptPath Condition="'$(SptPath)' == ''">F:\SPT-5.0</SptPath>
+    <Interop>$(SptPath)\BepInEx\interop</Interop>
+    <BepInExCore>$(SptPath)\BepInEx\core</BepInExCore>
+  </PropertyGroup>
+</Project>

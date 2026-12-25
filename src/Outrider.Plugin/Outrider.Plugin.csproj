@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Outrider</AssemblyName>
+    <RootNamespace>Outrider.Plugin</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Outrider.Core\Outrider.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <LoaderReference Include="0Harmony;BepInEx.Core;BepInEx.Unity.IL2CPP;Il2CppInterop.Runtime;Il2CppInterop.Common" />
+    <GameReference Include="Assembly-CSharp;Comfort;Il2Cppmscorlib;PlayerEnums;UnityEngine.CoreModule;UnityEngine.AIModule;UnityEngine.PhysicsModule;UnityEngine.InputLegacyModule" />
+    <Reference Include="@(LoaderReference)">
+      <HintPath>$(BepInExCore)\%(Identity).dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="@(GameReference)">
+      <HintPath>$(Interop)\%(Identity).dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>
