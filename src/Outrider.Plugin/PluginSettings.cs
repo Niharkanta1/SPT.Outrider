@@ -13,7 +13,7 @@ internal sealed class PluginSettings
 
     public PluginSettings(ConfigFile config)
     {
-        Module(ModuleId.Trailhead, true, "Navigation." + NotBuilt);
+        Module(ModuleId.Trailhead, true, "Navigation. Skips path searches that are bound to fail, which freeze the game on large maps. Takes effect in the next raid.");
         Module(ModuleId.Overwatch, true, "Combat." + NotBuilt);
         Module(ModuleId.Magpie, true, "Looting." + NotBuilt);
         Module(ModuleId.Errand, true, "Objectives." + NotBuilt);

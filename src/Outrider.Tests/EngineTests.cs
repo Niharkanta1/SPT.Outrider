@@ -192,8 +192,9 @@ public class ModuleSetTests
             Assert.Equal(set, rebuilt);
 
             bool controls = set.Has(ModuleId.Overwatch) || set.Has(ModuleId.Magpie) || set.Has(ModuleId.Errand) || set.Has(ModuleId.Developer);
-            Assert.Equal(controls, PatchTargets.BrainUpdate.NeededBy(set));
-            Assert.Equal(set.Has(ModuleId.Blackbox), PatchTargets.FindPath.NeededBy(set));
+            Assert.Equal(controls, set.ControlsBots);
+            Assert.Equal(controls || set.Has(ModuleId.Trailhead), PatchTargets.BrainUpdate.NeededBy(set));
+            Assert.Equal(set.Has(ModuleId.Trailhead) || set.Has(ModuleId.Blackbox), PatchTargets.FindPath.NeededBy(set));
             Assert.True(PatchTargets.BotActivate.NeededBy(set));
         }
     }

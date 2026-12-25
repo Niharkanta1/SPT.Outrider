@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using EFT;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using Outrider.Core;
 using UnityEngine;
 
@@ -12,6 +13,7 @@ namespace Outrider.Plugin;
 internal static class GameHooks
 {
     private static long _brainsStart;
+    private static bool _searchSkipped;
 
     public static RaidRuntime? Runtime { get; set; }
 
@@ -84,19 +86,46 @@ internal static class GameHooks
     public static void BrainsUpdated() =>
         Runtime?.OnBrainsMeasured(Stopwatch.GetElapsedTime(_brainsStart).TotalMilliseconds);
 
-    public static void PathFinding() => Runtime?.OnNativePathStarting();
-
-    public static void PathFound(Vector3 f, Vector3 t, bool __result)
+    /// <summary>Returning false skips the search and tells the game that there is no path.</summary>
+    public static bool PathFinding(Vector3 f, Vector3 t, ref Il2CppStructArray<Vector3>? corners, ref bool __result)
     {
+        _searchSkipped = false;
         RaidRuntime? runtime = Runtime;
         if (runtime is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            if (runtime.OnNativePathStarting(f, t))
+            {
+                return true;
+            }
+
+            corners = runtime.NoPath();
+            __result = false;
+            _searchSkipped = true;
+            return false;
+        }
+        catch (Exception error)
+        {
+            runtime.Fail("path search", error);
+            return true;
+        }
+    }
+
+    public static void PathFound(Vector3 f, Vector3 t, Il2CppStructArray<Vector3>? corners, bool __result)
+    {
+        RaidRuntime? runtime = Runtime;
+        if (runtime is null || _searchSkipped)
         {
             return;
         }
 
         try
         {
-            runtime.OnNativePath(f, t, __result);
+            runtime.OnNativePath(f, t, corners, __result);
         }
         catch (Exception error)
         {

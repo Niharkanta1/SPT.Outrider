@@ -144,7 +144,7 @@ public static class ProblemFinder
         problems.Add(new(stalls[0].Time, 0, "Freeze",
             $"{stalls.Count} long frames until {stalls[^1].Time:F0} s, up to {stalls.Max(stall => stall.FrameMs):F0} ms. "
             + $"Native bot brains {Share(stall => stall.BrainsMs)} of that time, their path searches {Share(stall => stall.PathsMs)}, "
-            + $"Outrider {Share(stall => stall.OutriderMs)}. {stalls.Sum(stall => stall.Paths)} searches, {stalls.Sum(stall => stall.FailedPaths)} failed; "
+            + $"Outrider {Share(stall => stall.OutriderMs)}. {stalls.Sum(stall => stall.Paths)} searches, {stalls.Sum(stall => stall.FailedPaths)} failed, {stalls.Sum(stall => stall.SkippedPaths)} skipped; "
             + $"{stalls.Count(stall => stall.GameCollections > 0)} with a game garbage collection."));
         stalls.Clear();
     }

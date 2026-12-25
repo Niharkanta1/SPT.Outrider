@@ -5,7 +5,7 @@ using UnityEngine.AI;
 
 namespace Outrider.Plugin;
 
-/// <summary>Times native path requests and checks a few failed ones to see why they failed.</summary>
+/// <summary>Counts and times native path requests and checks a few failed ones to see why they failed.</summary>
 internal sealed class PathMonitor(Action<PathFailRecord> report)
 {
     private const int ChecksPerSecond = 5;
@@ -14,11 +14,12 @@ internal sealed class PathMonitor(Action<PathFailRecord> report)
     private readonly HashSet<int> _bots = [];
     private int _checksLeft;
     private bool _checkedThisFrame;
-    private long _started;
 
     public long Requests { get; private set; }
 
     public long Failures { get; private set; }
+
+    public double SearchMs { get; private set; }
 
     /// <summary>Totals of the frame in progress.</summary>
     public double FrameMs { get; private set; }
@@ -27,24 +28,28 @@ internal sealed class PathMonitor(Action<PathFailRecord> report)
 
     public int FrameFailures { get; private set; }
 
+    public int FrameSkipped { get; private set; }
+
     public int FrameBots => _bots.Count;
 
     public void EverySecond() => _checksLeft = ChecksPerSecond;
 
     public void EndFrame()
     {
-        FrameMs = FrameRequests = FrameFailures = 0;
+        FrameMs = FrameRequests = FrameFailures = FrameSkipped = 0;
         _checkedThisFrame = false;
         _bots.Clear();
     }
 
-    public void Starting() => _started = Stopwatch.GetTimestamp();
+    public void Skipped() => FrameSkipped++;
 
+    /// <param name="milliseconds">How long the game searched.</param>
     /// <param name="bot">The bot whose brain is running, or zero when the request came from elsewhere.</param>
     /// <returns>Milliseconds Outrider itself spent on checking a failure.</returns>
-    public double Found(Vector3 from, Vector3 to, bool found, float time, int bot)
+    public double Found(Vector3 from, Vector3 to, bool found, float time, int bot, double milliseconds)
     {
-        FrameMs += Stopwatch.GetElapsedTime(_started).TotalMilliseconds;
+        FrameMs += milliseconds;
+        SearchMs += milliseconds;
         Requests++;
         FrameRequests++;
         _bots.Add(bot);

@@ -189,8 +189,8 @@ function drawPerf() {
   const root = $("perf"), width = Math.max(root.parentNode.clientWidth - 32, 320), height = 190, left = 48, right = 12, top = 8, bottom = 22;
   const series = [["All native bot brains", "brainsMs", "--native"], ["Outrider", "outriderMs", "--outrider"]];
   $("perfLegend").replaceChildren(...series.map(([name, , color]) => legend(name, color)));
-  table($("perfTable"), [{ name: "Time" }, ...["Bots", "Frame ms", "Brains ms", "Outrider ms", "High", "Medium", "Low", "Dormant", "Waiting"].map(name => ({ name, n: true }))],
-    perf.map(p => ({ cells: [clock(p.time || 0), num(p.bots), num(p.frameMs, 2), num(p.brainsMs, 3), num(p.outriderMs, 3), num(p.high), num(p.medium), num(p.low), num(p.dormant), num(p.backlog)] })));
+  table($("perfTable"), [{ name: "Time" }, ...["Bots", "Frame ms", "Brains ms", "Outrider ms", "High", "Medium", "Low", "Dormant", "Waiting", "Path searches", "Failed", "Skipped", "Search ms"].map(name => ({ name, n: true }))],
+    perf.map(p => ({ cells: [clock(p.time || 0), num(p.bots), num(p.frameMs, 2), num(p.brainsMs, 3), num(p.outriderMs, 3), num(p.high), num(p.medium), num(p.low), num(p.dormant), num(p.backlog), num(p.paths), num(p.failedPaths), num(p.skippedPaths), num(p.pathsMs, 1)] })));
   root.replaceChildren();
   root.setAttribute("viewBox", `0 0 ${width} ${height}`);
   if (!perf.length) return;

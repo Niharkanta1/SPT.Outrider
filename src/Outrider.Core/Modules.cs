@@ -17,9 +17,12 @@ public readonly record struct ModuleSet(int Bits)
 {
     public bool Has(ModuleId module) => (Bits & (1 << (int)module)) != 0;
 
-    /// <summary>True when any module that can take over a bot is on. Only then is the brain hook installed.</summary>
+    /// <summary>True when any module that can take over a bot is on.</summary>
     public bool ControlsBots =>
         Has(ModuleId.Overwatch) || Has(ModuleId.Magpie) || Has(ModuleId.Errand) || Has(ModuleId.Developer);
+
+    /// <summary>Trailhead takes over no bots, but must know whose brain asks for a path.</summary>
+    public bool NeedsBrainHook => ControlsBots || Has(ModuleId.Trailhead);
 
     public ModuleSet With(ModuleId module, bool on = true) =>
         new(on ? Bits | (1 << (int)module) : Bits & ~(1 << (int)module));

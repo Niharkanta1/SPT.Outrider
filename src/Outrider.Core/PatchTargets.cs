@@ -17,8 +17,8 @@ public sealed record PatchTarget(
 {
     public bool NeededBy(ModuleSet modules) => Use switch
     {
-        PatchUse.WhenControllingBots => modules.ControlsBots,
-        PatchUse.WithBlackbox => modules.Has(ModuleId.Blackbox),
+        PatchUse.WithBrainHook => modules.NeedsBrainHook,
+        PatchUse.ForPaths => modules.Has(ModuleId.Trailhead) || modules.Has(ModuleId.Blackbox),
         _ => true,
     };
 }
@@ -26,16 +26,16 @@ public sealed record PatchTarget(
 public enum PatchUse
 {
     Always,
-    WhenControllingBots,
-    WithBlackbox,
+    WithBrainHook,
+    ForPaths,
 }
 
 public static class PatchTargets
 {
     public static readonly PatchTarget BrainUpdate = new(
         "brain-update", "AICoreAgent`1", "Update", [], "Void",
-        "Hold the native brain while a module controls the bot", true, ["BotLogicDecision"],
-        PatchUse.WhenControllingBots);
+        "Hold the native brain while a module controls the bot; know whose brain is running", true, ["BotLogicDecision"],
+        PatchUse.WithBrainHook);
 
     public static readonly PatchTarget BotActivate = new(
         "bot-activate", "EFT.BotOwner", "Activate", [], "Void", "Register a bot", true);
@@ -59,7 +59,7 @@ public static class PatchTargets
 
     public static readonly PatchTarget FindPath = new(
         "find-path", "BotPathFinderCorePoints", "FindPath", ["Vector3", "Vector3", "Il2CppStructArray`1&"], "Boolean",
-        "Record native path failures", false, Use: PatchUse.WithBlackbox);
+        "Skip hopeless path searches and record failures", false, Use: PatchUse.ForPaths);
 
     public static readonly IReadOnlyList<PatchTarget> All =
         [BrainUpdate, BotActivate, BotDispose, RaidStart, RaidEnd, BrainMeter, FindPath];

@@ -107,11 +107,12 @@ Each milestone ends with a gate. Do not start the next one until the gate passes
 ### M2: Trailhead basics
 
 - [ ] Decide how to fix failed paths. With build 0.1.1 on Woods and Interchange, 430 of 436 failures checked had a partial Unity path with both ends on the navmesh, so the two ends are not connected. The median path ended 42 m short on Woods and 10 m short on Interchange, and a few targets failed again and again. Find what separates them (locked doors or navmesh gaps) before choosing between accepting partial paths, picking better targets, door links and custom navmeshes.
-- [ ] Path queue, short-lived cache and limited retries. On Customs with 0.2.0, frames froze for up to 0.5 s inside the native bot brains, in bursts where several bots asked for a path to the same unreachable point every 3 s (7,319 of 11,898 requests failed). An earlier Customs raid had a 470 ms spike too. Confirmed with 0.2.1: one 474 ms frame spent 461 ms on 313 native path searches by a single bot, 300 of them failed (about 1.5 ms each). Outrider used 2 ms. Do this item first: remember failed targets for a short time and limit searches per bot and frame.
+- [ ] Path queue, short-lived cache and limited retries. On Customs with 0.2.0, frames froze for up to 0.5 s inside the native bot brains, in bursts where several bots asked for a path to the same unreachable point every 3 s (7,319 of 11,898 requests failed). An earlier Customs raid had a 470 ms spike too. Confirmed with 0.2.1: one 474 ms frame spent 461 ms on 313 native path searches by a single bot, 300 of them failed (about 1.5 ms each). Outrider used 2 ms. Built in 0.3.0: `PathGuard` remembers failed searches for 10-30 s and limits them per bot and per frame. Its first Customs raid ran without errors (longest brain frame 23 ms), but had no burst of slow failures, so it proves nothing yet. It also counted quick failures (0.01 ms), which could limit a bot for no gain; 0.3.1 counts lost time instead. Tested with 0.3.1 on Customs: six freezes of about 0.5 s in the raid with Trailhead off, none in two raids with it on (`M2_TEST.md`). The path queue is still to do.
 - [ ] Door handling and stuck recovery.
 - [ ] Navmesh gap report per map.
 
 **Gate:** fewer failed paths and stuck bots than vanilla on the same routes, and no bot retries forever.
+**How to run it:** see `M2_TEST.md`.
 
 ### M3: Overwatch, first playable
 

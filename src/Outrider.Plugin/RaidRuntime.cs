@@ -2,6 +2,7 @@ using System.Diagnostics;
 using BepInEx.Logging;
 using Comfort.Common;
 using EFT;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using Outrider.Core;
 using Outrider.Core.Recording;
 using UnityEngine;
@@ -39,6 +40,10 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     private FrameMeter _meter = new();
     private Blackbox? _blackbox;
     private PathMonitor? _paths;
+    private PathGuard? _pathGuard;
+    private bool _failureHasNoArray;
+    private long _searchStarted;
+    private (long Requests, long Failures, long Skipped, double Ms) _pathsAtPerf;
     private BotsController? _controller;
     private BotHandle? _thinking;
     private int _gameCollections;
@@ -84,16 +89,17 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _due = new int[settings.MaxEvaluations.Value];
         _name = $"{DateTime.Now:yyyyMMdd-HHmmss}-raid{_raidNumber}-{string.Concat(_map.Select(c => char.IsLetterOrDigit(c) ? c : '_'))}";
         _on = _role.RunsAi() ? settings.ReadModules() : default;
-        if (_on.ControlsBots && !patches.Enable(_on))
+        if (!patches.Enable(_on))
         {
-            log.LogError("[Raid] The brain hook is unavailable, so modules that control bots are off.");
-            _on = _on.With(ModuleId.Overwatch, false).With(ModuleId.Magpie, false).With(ModuleId.Errand, false).With(ModuleId.Developer, false);
+            log.LogError("[Raid] The brain hook is unavailable, so every module that needs it is off.");
+            _on = _on.With(ModuleId.Trailhead, false).With(ModuleId.Overwatch, false).With(ModuleId.Magpie, false).With(ModuleId.Errand, false).With(ModuleId.Developer, false);
         }
 
         CreateModules();
+        _pathsAtPerf = default;
+        _pathGuard = _on.Has(ModuleId.Trailhead) ? new PathGuard() : null;
         if (_on.Has(ModuleId.Blackbox))
         {
-            patches.Enable(_on);
             _blackbox = Blackbox.Open(
                 new HeaderRecord(0, HeaderRecord.CurrentFormat, ModInfo.Version, gameBuild, _map, _role, DateTime.UtcNow, _on.ToString(), Engine),
                 _name, settings.RecordingSize.Value * 1024L * 1024L, settings.RecordingsKept.Value, log);
@@ -135,6 +141,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _scheduler.Clear();
         _blackbox = null;
         _paths = null;
+        _pathGuard = null;
         _controller = null;
         _thinking = null;
         patches.ClearHits();
@@ -168,6 +175,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _byId.Remove(bot.Id);
         _scheduler.Remove(bot.Id);
         _held.Remove(bot);
+        _pathGuard?.RemoveBot(bot.Id);
         bot.Mind.SetLease(null);
         foreach (IBotModule module in _modules.ToArray())
         {
@@ -208,13 +216,49 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _meter.AddBrains(milliseconds);
     }
 
-    public void OnNativePathStarting() => _paths?.Starting();
-
-    public void OnNativePath(Vector3 from, Vector3 to, bool found)
+    /// <returns>False when the search should be skipped.</returns>
+    public bool OnNativePathStarting(Vector3 from, Vector3 to)
     {
+        if (_pathGuard is not null && !_halted)
+        {
+            long start = Stopwatch.GetTimestamp();
+            PathAnswer answer = _pathGuard.Ask(_thinking?.Id ?? 0, BotHandle.ToCore(from), BotHandle.ToCore(to), Now());
+            _meter.AddOutrider(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            if (answer != PathAnswer.Search)
+            {
+                _stats.CountSkipped(answer);
+                _paths?.Skipped();
+                return false;
+            }
+        }
+
+        _searchStarted = Stopwatch.GetTimestamp();
+        return true;
+    }
+
+    /// <summary>
+    /// What the game gets with a skipped search: the same kind of value its own failed searches give.
+    /// A search is only ever skipped after a real one failed, so that kind is known by then.
+    /// </summary>
+    public Il2CppStructArray<Vector3>? NoPath() => _failureHasNoArray ? null : new Il2CppStructArray<Vector3>(0);
+
+    public void OnNativePath(Vector3 from, Vector3 to, Il2CppStructArray<Vector3>? corners, bool found)
+    {
+        double milliseconds = Stopwatch.GetElapsedTime(_searchStarted).TotalMilliseconds;
+        if (_pathGuard is not null)
+        {
+            if (!found)
+            {
+                _failureHasNoArray = corners is null;
+                _stats.FailureCorners = Math.Max(_stats.FailureCorners, corners?.Length ?? -1);
+            }
+
+            _pathGuard.Report(_thinking?.Id ?? 0, BotHandle.ToCore(from), BotHandle.ToCore(to), Now(), found, (float)milliseconds);
+        }
+
         if (_paths is not null)
         {
-            _meter.AddOutrider(_paths.Found(from, to, found, Now(), _thinking?.Id ?? 0));
+            _meter.AddOutrider(_paths.Found(from, to, found, Now(), _thinking?.Id ?? 0, milliseconds));
         }
     }
 
@@ -251,9 +295,10 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _halted = true;
     }
 
-    /// <summary>Records a long frame with its known causes. Only with Blackbox on.</summary>
+    /// <summary>Closes the path counts of this frame. With Blackbox on, records a long frame with its known causes.</summary>
     private void WatchFrame(float now, double frameMs)
     {
+        _pathGuard?.NextFrame();
         if (_paths is null)
         {
             return;
@@ -266,7 +311,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             _stats.Stalls++;
             Record(new StallRecord(now, Math.Round(frameMs, 1), Math.Round(_meter.BrainsNow, 1), Math.Round(_paths.FrameMs, 1),
                 Math.Round(_meter.OutriderNow, 2), _paths.FrameRequests, _paths.FrameFailures, _paths.FrameBots,
-                game - _gameCollections, mod - _modCollections));
+                game - _gameCollections, mod - _modCollections, _paths.FrameSkipped));
         }
 
         _gameCollections = game;
@@ -602,13 +647,18 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             tiers[(int)bot.Mind.Tier]++;
         }
 
+        (long Requests, long Failures, long Skipped, double Ms) paths =
+            (_paths?.Requests ?? 0, _paths?.Failures ?? 0, _stats.SkippedTotal, _paths?.SearchMs ?? 0);
         Record(new PerfRecord(now, _bots.Count, tiers[0], tiers[1], tiers[2], tiers[3], Math.Round(frame, 3),
-            Math.Round(outrider, 4), Math.Round(brains, 4), _scheduler.MaxBacklog, _blackbox.Dropped));
+            Math.Round(outrider, 4), Math.Round(brains, 4), _scheduler.MaxBacklog, _blackbox.Dropped,
+            (int)(paths.Requests - _pathsAtPerf.Requests), (int)(paths.Failures - _pathsAtPerf.Failures),
+            (int)(paths.Skipped - _pathsAtPerf.Skipped), Math.Round(paths.Ms - _pathsAtPerf.Ms, 1)));
+        _pathsAtPerf = paths;
     }
 
     private void CreateModules()
     {
-        foreach (ModuleId id in new[] { ModuleId.Trailhead, ModuleId.Overwatch, ModuleId.Magpie, ModuleId.Errand })
+        foreach (ModuleId id in new[] { ModuleId.Overwatch, ModuleId.Magpie, ModuleId.Errand })
         {
             if (_on.Has(id))
             {
@@ -690,6 +740,13 @@ internal sealed class RaidStats
 
     public long Evaluations { get; set; }
 
+    public Dictionary<PathAnswer, long> Skipped { get; } = [];
+
+    public long SkippedTotal { get; private set; }
+
+    /// <summary>Most corners the game returned with a failed search; -1 when it returned no array.</summary>
+    public int FailureCorners { get; set; } = -1;
+
     public int Leases { get; set; }
 
     public int Stalls { get; set; }
@@ -701,6 +758,12 @@ internal sealed class RaidStats
     public bool RecordingFailed { get; set; }
 
     public Dictionary<string, int> Releases { get; } = [];
+
+    public void CountSkipped(PathAnswer answer)
+    {
+        SkippedTotal++;
+        Skipped[answer] = Skipped.GetValueOrDefault(answer) + 1;
+    }
 
     public void CountRelease(string reason) => Releases[reason] = Releases.GetValueOrDefault(reason) + 1;
 }

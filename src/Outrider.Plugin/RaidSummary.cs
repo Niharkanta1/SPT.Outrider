@@ -84,8 +84,22 @@ internal static class RaidSummary
             Line($"");
             Line($"## Native pathfinding");
             Line($"");
-            Line($"- Requests: {paths.Requests}; failed: {paths.Failures}");
+            Line($"- Searches done: {paths.Requests}; failed: {paths.Failures}; time spent: {paths.SearchMs:F0} ms");
             Line($"- Frames over 50 ms after the first 20 s: {s.Stalls}. The web page shows their causes.");
+        }
+
+        if (raid.Modules.Has(ModuleId.Trailhead))
+        {
+            Line($"");
+            Line($"## Trailhead");
+            Line($"");
+            Line($"- Searches skipped: {s.SkippedTotal}");
+            foreach ((PathAnswer answer, long count) in s.Skipped)
+            {
+                Line($"- Skipped, {answer}: {count}");
+            }
+
+            Line($"- Most corners in a failed native answer: {s.FailureCorners} (-1 means no array)");
         }
 
         Line($"");
