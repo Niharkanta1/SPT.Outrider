@@ -32,18 +32,14 @@ internal sealed class PatchRegistry(Harmony harmony, ManualLogSource log)
         }
     }
 
+    /// <summary>Applies the patches every raid needs, plus those of the modules that are on.</summary>
     /// <returns>False when a required patch could not be applied. All patches are then removed again.</returns>
-    public bool Install(PluginSettings settings)
+    public bool Install(ModuleSet modules)
     {
         bool ready = Apply(PatchTargets.RaidStart, postfix: nameof(GameHooks.RaidStarted))
             & Apply(PatchTargets.RaidEnd, prefix: nameof(GameHooks.RaidEnding))
             & Apply(PatchTargets.BotActivate, postfix: nameof(GameHooks.BotActivated))
             & Apply(PatchTargets.BotDispose, prefix: nameof(GameHooks.BotDisposing));
-        if (ready && settings.InstallBrainHook.Value)
-        {
-            ready = Apply(PatchTargets.BrainUpdate, prefix: nameof(GameHooks.BrainUpdating));
-        }
-
         if (!ready)
         {
             harmony.UnpatchSelf();
@@ -51,12 +47,25 @@ internal sealed class PatchRegistry(Harmony harmony, ManualLogSource log)
         }
 
         Apply(PatchTargets.BrainMeter, nameof(GameHooks.BrainsUpdating), nameof(GameHooks.BrainsUpdated));
-        if (settings.CountPaths.Value)
+        Enable(modules);
+        return true;
+    }
+
+    /// <summary>
+    /// Adds patches for modules that were turned on since the last raid. Patches of modules turned off
+    /// stay until the game restarts, but then do nothing.
+    /// </summary>
+    /// <returns>False when the brain hook is needed but unavailable.</returns>
+    public bool Enable(ModuleSet modules)
+    {
+        if (PatchTargets.FindPath.NeededBy(modules) && !_hits.ContainsKey(PatchTargets.FindPath.Id))
         {
             Apply(PatchTargets.FindPath, postfix: nameof(GameHooks.PathFound));
         }
 
-        return true;
+        return !PatchTargets.BrainUpdate.NeededBy(modules)
+            || _hits.ContainsKey(PatchTargets.BrainUpdate.Id)
+            || Apply(PatchTargets.BrainUpdate, prefix: nameof(GameHooks.BrainUpdating));
     }
 
     private bool Apply(PatchTarget target, string? prefix = null, string? postfix = null)

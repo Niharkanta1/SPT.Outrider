@@ -3,72 +3,98 @@ using BepInEx.Logging;
 using Comfort.Common;
 using EFT;
 using Outrider.Core;
+using Outrider.Core.Recording;
 using UnityEngine;
-using UnityEngine.AI;
 
 namespace Outrider.Plugin;
 
-/// <summary>Owns everything that lives for one raid. Runs on the Unity main thread only.</summary>
-internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches, ManualLogSource log)
+/// <summary>
+/// Owns everything that lives for one raid: the bots, the modules that are on, and the recording.
+/// Runs on the Unity main thread only.
+/// </summary>
+internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches, string gameBuild, ManualLogSource log)
 {
     private const float TickInterval = 0.1f;
-    private const float SlowInterval = 1f;
-    private const float SettleTime = 20f;
-    private const float MinTravel = 8f;
-    private const float MaxTravel = 20f;
-    private const float SampleRadius = 2f;
-    private const int MaxTakeoversPerBot = 5;
+    private const float SlowInterval = 1;
+    private const float PerfInterval = 5;
+    private const float WishInterval = 0.25f;
     private const int MaxLoggedErrors = 20;
-    private const int PathChecksPerSecond = 5;
-    private const int MaxPathGaps = 500;
-    private const float WishInterval = 0.5f;
-    private const float OnMeshDistance = 0.5f;
+    private static readonly EngineSettings Engine = new();
 
     private readonly Dictionary<IntPtr, BotHandle> _bots = [];
     private readonly Dictionary<IntPtr, BotHandle> _byAgent = [];
-    private readonly List<BotHandle> _work = [];
-    private readonly List<TakeoverSession> _sessions = [];
-    private readonly RaidMetrics _metrics = new();
-    private NavMeshPath? _path;
+    private readonly Dictionary<int, BotHandle> _byId = [];
+    private readonly List<IBotModule> _modules = [];
+    private readonly List<BotHandle> _held = [];
+    private readonly List<Vector3> _humans = [];
+    private readonly List<ActivityRequest> _requests = [];
+    private readonly HashSet<string> _typesSeen = [];
+    private readonly BotScheduler _scheduler = new();
+    private readonly DecisionEngine _engine = new(Engine);
+    private RaidStats _stats = new();
+    private FrameMeter _meter = new();
+    private Blackbox? _blackbox;
+    private PathMonitor? _paths;
+    private BotsController? _controller;
+    private int[] _due = [];
+    private ModuleSet _on;
     private bool _inRaid;
-    private bool _probesDone;
     private bool _halted;
     private IntPtr _world;
     private int _nextBotId;
     private int _raidNumber;
     private int _errors;
-    private int _wishErrors;
-    private float _nextWish;
-    private int _pathChecksLeft;
     private float _raidStart;
     private float _nextTick;
     private float _nextSlow;
+    private float _nextPerf;
+    private string _name = "";
     private string _map = "unknown";
     private RaidRole _role;
 
     public PatchRegistry Patches => patches;
 
-    public void StartRaid()
+    public void StartRaid(BotsController controller)
     {
         if (_inRaid)
         {
             EndRaid("new raid started");
         }
 
-        _inRaid = true;
-        _probesDone = false;
-        _halted = false;
-        _raidNumber++;
-        _raidStart = Time.time;
-        _nextTick = _nextSlow = _nextWish = 0;
-        _wishErrors = 0;
         FikaRole.Find();
-        _pathChecksLeft = 0;
         _role = FikaRole.Read();
         GameWorld? world = Singleton<GameWorld>.Instantiated ? Singleton<GameWorld>.Instance : null;
         _world = world?.Pointer ?? IntPtr.Zero;
         _map = world?.LocationId ?? "unknown";
-        log.LogInfo($"[Raid] Started #{_raidNumber} on {_map}. Role: {_role}. AI active: {_role.RunsAi()}.");
+        _controller = controller;
+        _raidNumber++;
+        _raidStart = Time.time;
+        _nextTick = _nextSlow = _nextPerf = 0;
+        _nextBotId = _errors = 0;
+        _halted = false;
+        _stats = new RaidStats();
+        _meter = new FrameMeter();
+        _due = new int[settings.MaxEvaluations.Value];
+        _name = $"{DateTime.Now:yyyyMMdd-HHmmss}-raid{_raidNumber}-{string.Concat(_map.Select(c => char.IsLetterOrDigit(c) ? c : '_'))}";
+        _on = _role.RunsAi() ? settings.ReadModules() : default;
+        if (_on.ControlsBots && !patches.Enable(_on))
+        {
+            log.LogError("[Raid] The brain hook is unavailable, so modules that control bots are off.");
+            _on = _on.With(ModuleId.Overwatch, false).With(ModuleId.Magpie, false).With(ModuleId.Errand, false).With(ModuleId.Developer, false);
+        }
+
+        CreateModules();
+        if (_on.Has(ModuleId.Blackbox))
+        {
+            patches.Enable(_on);
+            _blackbox = Blackbox.Open(
+                new HeaderRecord(0, HeaderRecord.CurrentFormat, ModInfo.Version, gameBuild, _map, _role, DateTime.UtcNow, _on.ToString(), Engine),
+                _name, settings.RecordingSize.Value * 1024L * 1024L, settings.RecordingsKept.Value, log);
+            _paths = new PathMonitor(Record);
+        }
+
+        _inRaid = true;
+        log.LogInfo($"[Raid] Started #{_raidNumber} on {_map}. Role: {_role}. AI active: {_role.RunsAi()}. Modules: {_on}.");
     }
 
     public void EndRaid(string reason)
@@ -79,44 +105,75 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
 
         _inRaid = false;
-        int botsLeft = _bots.Count;
-        foreach (BotHandle bot in _bots.Values)
+        float now = Now();
+        foreach (IBotModule module in _modules.ToArray())
         {
-            bot.Session?.BotLost(LostReason.RaidEnded, Time.time);
+            Guard(module, "raid end", () => module.RaidEnded(now));
         }
 
-        WriteReport(botsLeft);
+        _blackbox?.Close(now, reason);
+        if (_role.RunsAi())
+        {
+            RaidSummary.Write(Summarise(now), log);
+        }
+
+        log.LogInfo($"[Raid] Ended #{_raidNumber}: {reason}. Bots still registered at the end: {_bots.Count}.");
         _bots.Clear();
         _byAgent.Clear();
-        _work.Clear();
-        _sessions.Clear();
-        _metrics.Clear();
-        _path = null;
+        _byId.Clear();
+        _held.Clear();
+        _humans.Clear();
+        _typesSeen.Clear();
+        _modules.Clear();
+        _scheduler.Clear();
+        _blackbox = null;
+        _paths = null;
+        _controller = null;
         patches.ClearHits();
-        log.LogInfo($"[Raid] Ended #{_raidNumber}: {reason}. Bots still registered at the end: {botsLeft}.");
     }
 
     public void AddBot(BotOwner owner)
     {
-        if (_inRaid && _role.RunsAi() && !_bots.ContainsKey(owner.Pointer))
+        if (!_inRaid || !_role.RunsAi() || _bots.ContainsKey(owner.Pointer))
         {
-            _bots.Add(owner.Pointer, new BotHandle(owner, ++_nextBotId));
+            return;
         }
+
+        var bot = new BotHandle(owner, ++_nextBotId);
+        _bots.Add(owner.Pointer, bot);
+        _byId.Add(bot.Id, bot);
+        _scheduler.Add(bot.Id, Now(), Engine.MediumInterval);
+        _stats.Spawned++;
+        Record(new SpawnRecord(Now(), bot.Id, bot.BotType, bot.Protected));
     }
 
     public void RemoveBot(IntPtr pointer)
     {
-        if (_bots.Remove(pointer, out BotHandle? bot))
+        if (!_bots.Remove(pointer, out BotHandle? bot))
         {
-            bot.Session?.BotLost(bot.IsDead() ? LostReason.Died : LostReason.Removed, Time.time);
-            _byAgent.Remove(bot.AgentPointer);
+            return;
         }
+
+        bool died = bot.IsDead();
+        float now = Now();
+        _byAgent.Remove(bot.AgentPointer);
+        _byId.Remove(bot.Id);
+        _scheduler.Remove(bot.Id);
+        _held.Remove(bot);
+        bot.Mind.SetLease(null);
+        foreach (IBotModule module in _modules.ToArray())
+        {
+            Guard(module, "bot removal", () => module.BotRemoved(bot, died, now));
+        }
+
+        Record(new BotEndRecord(now, bot.Id, died ? "died" : "removed"));
     }
 
     /// <returns>True when the native brain should run.</returns>
     public bool OnBrainUpdate(IntPtr agent)
     {
         long start = Stopwatch.GetTimestamp();
+        _stats.BrainUpdates++;
         bool runNative = true;
         if (_byAgent.TryGetValue(agent, out BotHandle? bot))
         {
@@ -125,42 +182,23 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             {
                 bot.NativeUpdates++;
             }
+            else
+            {
+                _stats.BrainUpdatesHeld++;
+            }
         }
 
-        _metrics.HookMicroseconds.Add(Stopwatch.GetElapsedTime(start).TotalMicroseconds);
+        _meter.AddOutrider(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
         return runNative;
     }
 
     public void OnBrainsMeasured(double milliseconds)
     {
-        if (_inRaid)
-        {
-            _metrics.BrainsMilliseconds.Add(milliseconds);
-        }
+        _stats.BrainPasses++;
+        _meter.AddBrains(milliseconds);
     }
 
-    public void OnNativePath(Vector3 from, Vector3 to, bool found)
-    {
-        if (!_inRaid)
-        {
-            return;
-        }
-
-        _metrics.Paths++;
-        if (found)
-        {
-            return;
-        }
-
-        _metrics.PathFailures++;
-        if (_pathChecksLeft <= 0 || _metrics.PathGaps.Count >= MaxPathGaps)
-        {
-            return;
-        }
-
-        _pathChecksLeft--;
-        _metrics.PathGaps.Add(CheckPath(from, to));
-    }
+    public void OnNativePath(Vector3 from, Vector3 to, bool found) => _paths?.Found(from, to, found, Now());
 
     public void FrameUpdate()
     {
@@ -169,106 +207,270 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             return;
         }
 
+        long start = Stopwatch.GetTimestamp();
+        long bytes = GC.GetAllocatedBytesForCurrentThread();
         try
         {
-            float now = Time.time;
-            if (now >= _nextSlow && !WorldIsCurrent())
-            {
-                EndRaid("game world is gone");
-                return;
-            }
-
-            if (!_role.RunsAi())
-            {
-                return;
-            }
-
-            HandleKeys();
-            if (_halted)
-            {
-                ReleaseAll(now);
-            }
-
-            if (now >= _nextTick)
-            {
-                _nextTick = now + TickInterval;
-                TickSessions(now);
-            }
-
-            if (settings.WatchNative.Value && !_halted && now >= _nextWish)
-            {
-                _nextWish = now + WishInterval;
-                WatchNativeWishes();
-            }
-
-            if (now >= _nextSlow)
-            {
-                _nextSlow = now + SlowInterval;
-                SlowUpdate(now);
-            }
+            RunFrame(Now());
         }
         catch (Exception error)
         {
             Fail("frame update", error);
         }
+
+        _meter.AddOutrider(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        _meter.EndFrame(Now(), Time.unscaledDeltaTime * 1000.0, _bots.Count, GC.GetAllocatedBytesForCurrentThread() - bytes);
     }
 
     /// <summary>
-    /// Logs a limited number of errors and stops all takeovers for this raid. The native brains run again
+    /// Logs a limited number of errors and stops Outrider for this raid. The native brains run again
     /// from their next update; movement is cleaned up on the next frame.
     /// </summary>
     public void Fail(string operation, Exception error)
     {
-        _errors++;
-        if (_errors <= MaxLoggedErrors)
-        {
-            log.LogError($"[Runtime] {operation} failed; takeovers stop for this raid. {error}");
-        }
-
+        LogError($"[Runtime] {operation} failed; Outrider stops for this raid.", error);
         _halted = true;
     }
 
-    private bool WorldIsCurrent() =>
-        Singleton<GameWorld>.Instantiated && Singleton<GameWorld>.Instance.Pointer == _world;
+    private float Now() => Time.time - _raidStart;
 
-    private void SlowUpdate(float now)
+    private void RunFrame(float now)
     {
-        _pathChecksLeft = PathChecksPerSecond;
-        RaidRole current = FikaRole.Read();
-        if (current != _role)
+        if (now >= _nextSlow && !WorldIsCurrent())
         {
-            log.LogWarning($"[Raid] Role changed from {_role} to {current}.");
-            _role = current;
-            if (!current.RunsAi())
+            EndRaid("game world is gone");
+            return;
+        }
+
+        if (!_role.RunsAi())
+        {
+            return;
+        }
+
+        if (_halted)
+        {
+            ReleaseAll("Outrider stopped", now);
+            return;
+        }
+
+        if (settings.ReleaseAll.Value.IsDown())
+        {
+            ReleaseAll("released by key", now);
+        }
+
+        if (now >= _nextSlow)
+        {
+            _nextSlow = now + SlowInterval;
+            SlowUpdate(now);
+        }
+
+        if (now >= _nextTick)
+        {
+            _nextTick = now + TickInterval;
+            TickModules(now);
+        }
+
+        int count = _scheduler.Collect(now, _due);
+        for (int i = 0; i < count; i++)
+        {
+            if (_byId.TryGetValue(_due[i], out BotHandle? bot) && bot.AgentPointer != IntPtr.Zero && bot.IsAlive())
             {
-                ReleaseAll(now);
+                Evaluate(bot, now);
+            }
+        }
+
+        if (now >= _nextPerf)
+        {
+            _nextPerf = now + PerfInterval;
+            RecordPerformance(now);
+        }
+    }
+
+    private void Evaluate(BotHandle bot, float now)
+    {
+        if (bot.Held && now >= bot.NextWish)
+        {
+            bot.NextWish = now + WishInterval;
+            ReadWish(bot);
+        }
+
+        BotSnapshot snapshot = bot.ReadSnapshot(now, _humans);
+        if (_typesSeen.Add(bot.BotType))
+        {
+            Record(new LayersRecord(now, bot.BotType, bot.ReadLayers()));
+        }
+
+        _requests.Clear();
+        for (int i = _modules.Count - 1; i >= 0; i--)
+        {
+            IBotModule module = _modules[i];
+            try
+            {
+                if (module.Propose(bot, snapshot) is { } request)
+                {
+                    _requests.Add(request);
+                }
+            }
+            catch (Exception error)
+            {
+                Disable(module, "proposal", error);
+            }
+        }
+
+        Lease? before = bot.Mind.Lease;
+        Evaluation result = _engine.Evaluate(bot.Mind, snapshot, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_requests));
+        _stats.Evaluations++;
+        if (_blackbox is not null)
+        {
+            Record(new DecisionRecord(now, snapshot, _requests.Count == 0 ? null : _requests.ToArray(), result.Tier, result.Change,
+                result.Lease?.Owner, result.Change == LeaseChange.None && result.Lease is null ? null : result.Reason));
+        }
+
+        if (result.Change is LeaseChange.Release or LeaseChange.Transfer)
+        {
+            HandBack(bot, before!, result.Reason, now);
+        }
+
+        if (result.Change is LeaseChange.Grant or LeaseChange.Transfer)
+        {
+            Begin(bot, result.Lease!, now);
+        }
+
+        _scheduler.SetInterval(bot.Id, Engine.IntervalFor(result.Tier, bot.Held), now);
+    }
+
+    private void Begin(BotHandle bot, Lease lease, float now)
+    {
+        _stats.Leases++;
+        _held.Add(bot);
+        bot.Wish = default;
+        bot.NextWish = 0;
+        IBotModule module = _modules.First(candidate => candidate.Id == lease.Owner);
+        try
+        {
+            module.Start(bot, now);
+        }
+        catch (Exception error)
+        {
+            Disable(module, "start", error);
+        }
+    }
+
+    /// <summary>Cleans up after a lease. The mind has already let go of it.</summary>
+    private void HandBack(BotHandle bot, Lease lease, string reason, float now)
+    {
+        _held.Remove(bot);
+        _stats.CountRelease(reason);
+        IBotModule? module = _modules.Find(candidate => candidate.Id == lease.Owner);
+        if (module is not null)
+        {
+            Guard(module, "stop", () => module.Stop(bot, reason, now));
+        }
+
+        bot.ReturnToNative();
+    }
+
+    /// <summary>Ends a lease for a reason the engine did not decide.</summary>
+    private void Release(BotHandle bot, string reason, float now)
+    {
+        if (bot.Mind.Lease is not { } lease)
+        {
+            return;
+        }
+
+        bot.Mind.SetLease(null);
+        Record(new LeaseRecord(now, bot.Id, lease.Owner, reason));
+        HandBack(bot, lease, reason, now);
+        _scheduler.SetInterval(bot.Id, Engine.IntervalFor(bot.Mind.Tier, false), now);
+    }
+
+    private void ReleaseAll(string reason, float now)
+    {
+        foreach (BotHandle bot in _held.ToArray())
+        {
+            if (bot.IsAlive())
+            {
+                Release(bot, reason, now);
+            }
+        }
+    }
+
+    private void TickModules(float now)
+    {
+        for (int i = _held.Count - 1; i >= 0; i--)
+        {
+            // A failing module can release several bots at once.
+            if (i >= _held.Count)
+            {
+                continue;
+            }
+
+            BotHandle bot = _held[i];
+            if (!bot.IsAlive() || bot.Mind.Lease is not { } lease)
+            {
+                continue;
+            }
+
+            IBotModule module = _modules.First(candidate => candidate.Id == lease.Owner);
+            try
+            {
+                if (module.Tick(bot, now) is { } finished)
+                {
+                    Release(bot, finished, now);
+                }
+            }
+            catch (Exception error)
+            {
+                Disable(module, "tick", error);
                 return;
             }
         }
 
+        for (int i = _modules.Count - 1; i >= 0; i--)
+        {
+            IBotModule module = _modules[i];
+            Guard(module, "update", () => module.Update(now));
+        }
+    }
+
+    private void SlowUpdate(float now)
+    {
+        _paths?.EverySecond();
+        RaidRole current = FikaRole.Read();
+        if (current != _role)
+        {
+            log.LogWarning($"[Raid] Role changed from {_role} to {current}.");
+            Record(new NoteRecord(now, $"Role changed from {_role} to {current}"));
+            _role = current;
+            if (!current.RunsAi())
+            {
+                ReleaseAll("role changed", now);
+                return;
+            }
+        }
+
+        ReadHumans();
+        int alive = 0;
         foreach (BotHandle bot in _bots.Values)
         {
-            if (bot.IsAlive() && bot.RefreshAgent(out IntPtr previous))
+            if (!bot.IsAlive())
+            {
+                continue;
+            }
+
+            alive++;
+            if (bot.RefreshAgent(out IntPtr previous))
             {
                 FollowNewAgent(bot, previous, now);
             }
         }
 
-        MeasureSnapshots();
-        if (now - _raidStart < SettleTime)
+        _stats.MaxBots = Math.Max(_stats.MaxBots, alive);
+        _stats.MaxUntracked = Math.Max(_stats.MaxUntracked, CountUntracked());
+        if (_blackbox?.Error is { } error && !_stats.RecordingFailed)
         {
-            return;
-        }
-
-        if (settings.NativeProbes.Value && !_probesDone && _byAgent.Count > 0)
-        {
-            _probesDone = true;
-            _metrics.Probes.AddRange(NativeProbes.Run(_byAgent.Values.First().Position(), log));
-        }
-
-        if (settings.AutoProof.Value && settings.InstallBrainHook.Value && !_halted)
-        {
-            StartNextTakeover(now);
+            _stats.RecordingFailed = true;
+            log.LogError($"[Blackbox] Recording stopped: {error.Message}");
         }
     }
 
@@ -277,8 +479,8 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         if (previous != IntPtr.Zero)
         {
             _byAgent.Remove(previous);
-            _metrics.BrainRebuilds++;
-            log.LogInfo($"[Raid] Bot {bot.Id} ({bot.BotType}) got a new brain. Held at the time: {bot.Held}.");
+            _stats.BrainRebuilds++;
+            Record(new BrainRecord(now, bot.Id));
         }
 
         if (bot.AgentPointer != IntPtr.Zero)
@@ -288,285 +490,173 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
 
         if (previous != IntPtr.Zero)
         {
-            Release(bot, MoveResult.Interrupted, now);
+            Release(bot, "the game replaced the brain", now);
         }
     }
 
-    /// <summary>Measurement only: records what the native brain would do with each held bot.</summary>
-    private void WatchNativeWishes()
-    {
-        _work.Clear();
-        _work.AddRange(_byAgent.Values);
-        foreach (BotHandle bot in _work)
-        {
-            if (!bot.Held || !bot.IsAlive())
-            {
-                continue;
-            }
-
-            try
-            {
-                (string? wanted, int priority) = bot.FindNativeWish();
-                _metrics.NativeWishes.Add(_sessions.IndexOf(bot.Session!), bot.Session!.LayerBefore, wanted, priority);
-            }
-            catch (Exception error)
-            {
-                // Native behaviour code can throw by itself, so this must not stop the takeovers.
-                _metrics.NativeWishErrors++;
-                if (++_wishErrors <= MaxLoggedErrors)
-                {
-                    log.LogWarning($"[Watch] Native behaviour check failed for bot {bot.Id} ({bot.BotType}): {error.Message}");
-                }
-            }
-        }
-    }
-
-    private PathGap CheckPath(Vector3 from, Vector3 to)
-    {
-        _path ??= new NavMeshPath();
-        bool calculated = NavMesh.CalculatePath(from, to, NavMesh.AllAreas, _path);
-        PathOutcome outcome = !calculated ? PathOutcome.None : _path.status switch
-        {
-            NavMeshPathStatus.PathComplete => PathOutcome.Complete,
-            NavMeshPathStatus.PathPartial => PathOutcome.Partial,
-            _ => PathOutcome.None,
-        };
-        float shortBy = Vector3.Distance(from, to);
-        if (outcome != PathOutcome.None)
-        {
-            var corners = _path.corners;
-            if (corners.Length > 0)
-            {
-                shortBy = Vector3.Distance(corners[corners.Length - 1], to);
-            }
-        }
-
-        return new PathGap(BotHandle.ToCore(from), BotHandle.ToCore(to), outcome, shortBy, IsOnMesh(from), IsOnMesh(to));
-    }
-
-    private static bool IsOnMesh(Vector3 point) =>
-        NavMesh.SamplePosition(point, out _, OnMeshDistance, NavMesh.AllAreas);
-
-    private void MeasureSnapshots()
-    {
-        int count = 0;
-        long bytes = GC.GetAllocatedBytesForCurrentThread();
-        long start = Stopwatch.GetTimestamp();
-        foreach (BotHandle bot in _byAgent.Values)
-        {
-            if (bot.IsAlive())
-            {
-                bot.ReadSnapshot();
-                count++;
-            }
-        }
-
-        if (count > 0)
-        {
-            _metrics.SnapshotMicroseconds.Add(Stopwatch.GetElapsedTime(start).TotalMicroseconds / count);
-            _metrics.SnapshotBytes.Add((GC.GetAllocatedBytesForCurrentThread() - bytes) / (double)count);
-            _metrics.MaxBots = Math.Max(_metrics.MaxBots, count);
-        }
-    }
-
-    private void StartNextTakeover(float now)
-    {
-        int active = _sessions.Count(session => session.Phase != TakeoverPhase.Finished);
-        int useful = _sessions.Count(session => session.Release is not ReleaseResult.BotLost && session.Move != MoveResult.PathRejected);
-        if (active >= settings.ProofConcurrency.Value || useful >= settings.ProofCount.Value)
-        {
-            return;
-        }
-
-        BotHandle? next = null;
-        foreach (BotHandle bot in _byAgent.Values)
-        {
-            bool available = bot.Session is null or { Phase: TakeoverPhase.Finished };
-            if (available && bot.Takeovers < MaxTakeoversPerBot && bot.Takeovers < (next?.Takeovers ?? int.MaxValue)
-                && bot.IsAlive() && !bot.HasEnemy())
-            {
-                next = bot;
-            }
-        }
-
-        if (next is not null && TryPickDestination(next.Position(), out Vector3 destination))
-        {
-            TakeOver(next, destination, now);
-        }
-    }
-
-    private bool TryPickDestination(Vector3 origin, out Vector3 destination)
-    {
-        const int attempts = 6;
-        for (int i = 0; i < attempts; i++)
-        {
-            float angle = UnityEngine.Random.value * Mathf.PI * 2;
-            float distance = Mathf.Lerp(MinTravel, MaxTravel, UnityEngine.Random.value);
-            var offset = new Vector3(Mathf.Cos(angle) * distance, 0, Mathf.Sin(angle) * distance);
-            if (NavMesh.SamplePosition(origin + offset, out NavMeshHit hit, SampleRadius, NavMesh.AllAreas)
-                && HasCompletePath(origin, hit.position))
-            {
-                destination = hit.position;
-                return true;
-            }
-        }
-
-        destination = default;
-        return false;
-    }
-
-    private bool HasCompletePath(Vector3 from, Vector3 to)
-    {
-        _path ??= new NavMeshPath();
-        return NavMesh.CalculatePath(from, to, NavMesh.AllAreas, _path) && _path.status == NavMeshPathStatus.PathComplete;
-    }
-
-    private void TakeOver(BotHandle bot, Vector3 destination, float now)
-    {
-        bot.Session = new TakeoverSession(bot.Id, BotHandle.ToCore(bot.Position()), BotHandle.ToCore(destination), now, TakeoverSettings.Default)
-        {
-            BotType = bot.BotType,
-            LayerBefore = bot.ActiveLayer(),
-            DecisionBefore = bot.Decision(),
-        };
-        bot.Takeovers++;
-        _sessions.Add(bot.Session);
-        if (!bot.MoveTo(destination))
-        {
-            Release(bot, MoveResult.PathRejected, now);
-        }
-
-        log.LogDebug($"[Proof] Took over bot {bot.Id}: {bot.Session.Move}.");
-    }
-
-    private void TickSessions(float now)
-    {
-        _work.Clear();
-        _work.AddRange(_byAgent.Values);
-        foreach (BotHandle bot in _work)
-        {
-            if (bot.Session is not { } session || session.Phase == TakeoverPhase.Finished)
-            {
-                continue;
-            }
-
-            bool wasHeld = session.HoldsBot;
-            session.Tick(bot.Observe(now));
-            if (session.HoldsBot)
-            {
-                bot.LookAhead();
-            }
-            else if (wasHeld && session.Phase == TakeoverPhase.Observing)
-            {
-                bot.ReturnToNative();
-            }
-
-            if (session.Phase == TakeoverPhase.Finished)
-            {
-                log.LogInfo($"[Proof] Bot {bot.Id} ({bot.BotType}): move {session.Move}, release {session.Release}, moved {session.DistanceAfterRelease:F1} m afterwards.");
-            }
-        }
-    }
-
-    private static void Release(BotHandle bot, MoveResult result, float now)
-    {
-        if (bot.Held)
-        {
-            bot.Session!.EndMove(result, bot.Observe(now));
-            bot.ReturnToNative();
-        }
-    }
-
-    private void ReleaseAll(float now)
-    {
-        foreach (BotHandle bot in _bots.Values)
-        {
-            if (bot.Held && bot.IsAlive())
-            {
-                Release(bot, MoveResult.Interrupted, now);
-            }
-        }
-    }
-
-    private void HandleKeys()
-    {
-        if (settings.ReleaseAll.Value.IsDown())
-        {
-            ReleaseAll(Time.time);
-            log.LogInfo("[Developer] Released all bots.");
-        }
-
-        if (settings.WriteReport.Value.IsDown())
-        {
-            WriteReport(_bots.Count);
-        }
-
-        if (settings.TakeNearest.Value.IsDown())
-        {
-            SendNearestToAimPoint();
-        }
-    }
-
-    private void SendNearestToAimPoint()
-    {
-        Player? player = Singleton<GameWorld>.Instance.MainPlayer;
-        if (player == null || !settings.InstallBrainHook.Value || _halted)
-        {
-            return;
-        }
-
-        const float eyeHeight = 1.5f;
-        const float maxAim = 100f;
-        Vector3 look = player.LookDirection;
-        Vector3 eye = player.Position + (Vector3.up * eyeHeight) + look;
-        if (!Physics.Raycast(eye, look, out RaycastHit aim, maxAim)
-            || !NavMesh.SamplePosition(aim.point, out NavMeshHit ground, SampleRadius, NavMesh.AllAreas))
-        {
-            log.LogInfo("[Developer] No walkable ground at the aim point.");
-            return;
-        }
-
-        BotHandle? nearest = null;
-        float best = float.MaxValue;
-        foreach (BotHandle bot in _byAgent.Values)
-        {
-            if (!bot.Held && bot.IsAlive())
-            {
-                float distance = (bot.Position() - player.Position).sqrMagnitude;
-                if (distance < best)
-                {
-                    best = distance;
-                    nearest = bot;
-                }
-            }
-        }
-
-        if (nearest is null)
-        {
-            log.LogInfo("[Developer] No bot available.");
-            return;
-        }
-
-        nearest.Session?.BotLost(LostReason.Replaced, Time.time);
-        TakeOver(nearest, ground.position, Time.time);
-        log.LogInfo($"[Developer] Sent bot {nearest.Id}: {nearest.Session!.Move}.");
-    }
-
-    private void WriteReport(int registeredBots)
+    private void ReadWish(BotHandle bot)
     {
         try
         {
-            patches.SetHits(PatchTargets.BrainUpdate.Id, _metrics.HookMicroseconds.Count);
-            patches.SetHits(PatchTargets.BrainMeter.Id, _metrics.BrainsMilliseconds.Count);
-            patches.SetHits(PatchTargets.FindPath.Id, _metrics.Paths);
-            string file = ProofReport.Write(new ReportContext(
-                _raidNumber, _map, _role, _halted, patches.Hits.ContainsKey(PatchTargets.BrainUpdate.Id), Time.time - _raidStart, _raidStart,
-                registeredBots, _errors, _sessions, _metrics, patches.Hits));
-            log.LogInfo($"[Report] {file}");
+            bot.Wish = bot.FindNativeWish();
         }
         catch (Exception error)
         {
-            log.LogError($"[Report] Could not write the report: {error}");
+            // Native behaviour code can throw by itself. That must not cost the module its bot.
+            bot.Wish = default;
+            _stats.NativeErrors++;
+            if (_stats.NativeErrors <= MaxLoggedErrors)
+            {
+                log.LogWarning($"[Runtime] Native behaviour check failed for bot {bot.Id} ({bot.BotType}): {error.Message}");
+            }
         }
     }
+
+    private void ReadHumans()
+    {
+        _humans.Clear();
+        GameWorld world = Singleton<GameWorld>.Instance;
+        var players = world.AllAlivePlayersList;
+        IntPtr headless = _role == RaidRole.Headless ? world.MainPlayer?.Pointer ?? IntPtr.Zero : IntPtr.Zero;
+        for (int i = 0; i < players.Count; i++)
+        {
+            Player player = players[i];
+            if (player != null && !player.IsAI && player.Pointer != headless)
+            {
+                _humans.Add(player.Position);
+            }
+        }
+    }
+
+    /// <returns>Active bots the game knows but Outrider does not. Should always be zero.</returns>
+    private int CountUntracked()
+    {
+        int missing = 0;
+        var owners = _controller?.Bots?.BotOwners;
+        if (owners is null)
+        {
+            return 0;
+        }
+
+        foreach (BotOwner owner in owners)
+        {
+            missing += owner != null && owner.BotState == EBotState.Active && !_bots.ContainsKey(owner.Pointer) ? 1 : 0;
+        }
+
+        return missing;
+    }
+
+    private void RecordPerformance(float now)
+    {
+        (double frame, double outrider, double brains) = _meter.TakeAverages();
+        if (_blackbox is null)
+        {
+            return;
+        }
+
+        Span<int> tiers = stackalloc int[4];
+        foreach (BotHandle bot in _bots.Values)
+        {
+            tiers[(int)bot.Mind.Tier]++;
+        }
+
+        Record(new PerfRecord(now, _bots.Count, tiers[0], tiers[1], tiers[2], tiers[3], Math.Round(frame, 3),
+            Math.Round(outrider, 4), Math.Round(brains, 4), _scheduler.MaxBacklog, _blackbox.Dropped));
+    }
+
+    private void CreateModules()
+    {
+        foreach (ModuleId id in new[] { ModuleId.Trailhead, ModuleId.Overwatch, ModuleId.Magpie, ModuleId.Errand })
+        {
+            if (_on.Has(id))
+            {
+                _modules.Add(new StubModule(id));
+            }
+        }
+
+        if (_on.Has(ModuleId.Developer))
+        {
+            _modules.Add(new TakeoverTest(settings, log));
+        }
+    }
+
+    private void Guard(IBotModule module, string operation, Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception error)
+        {
+            Disable(module, operation, error);
+        }
+    }
+
+    /// <summary>Turns one module off for the rest of the raid and gives its bots back.</summary>
+    private void Disable(IBotModule module, string operation, Exception error)
+    {
+        if (!_modules.Remove(module))
+        {
+            return;
+        }
+
+        LogError($"[{module.Id}] {operation} failed; {module.Id} is off for this raid.", error);
+        foreach (BotHandle bot in _held.Where(bot => bot.Mind.Lease?.Owner == module.Id).ToArray())
+        {
+            Release(bot, $"{module.Id} failed", Now());
+        }
+    }
+
+    private void LogError(string text, Exception error)
+    {
+        _errors++;
+        if (_errors <= MaxLoggedErrors)
+        {
+            log.LogError($"{text} {error}");
+            Record(new NoteRecord(Now(), $"{text} {error.GetType().Name}: {error.Message}"));
+        }
+    }
+
+    private bool WorldIsCurrent() =>
+        Singleton<GameWorld>.Instantiated && Singleton<GameWorld>.Instance.Pointer == _world;
+
+    private void Record(BlackboxRecord record) => _blackbox?.Add(record);
+
+    private SummaryData Summarise(float duration)
+    {
+        patches.SetHits(PatchTargets.BrainUpdate.Id, _stats.BrainUpdates);
+        patches.SetHits(PatchTargets.BrainMeter.Id, _stats.BrainPasses);
+        patches.SetHits(PatchTargets.FindPath.Id, _paths?.Requests ?? 0);
+        return new SummaryData(_name, _map, _role, _on, duration, _bots.Count, _errors, _halted, _stats, _meter, _paths,
+            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault()?.Sessions ?? []);
+    }
+}
+
+internal sealed class RaidStats
+{
+    public int Spawned { get; set; }
+
+    public int MaxBots { get; set; }
+
+    public int MaxUntracked { get; set; }
+
+    public long BrainUpdates { get; set; }
+
+    public long BrainUpdatesHeld { get; set; }
+
+    public long BrainPasses { get; set; }
+
+    public long Evaluations { get; set; }
+
+    public int Leases { get; set; }
+
+    public int BrainRebuilds { get; set; }
+
+    public int NativeErrors { get; set; }
+
+    public bool RecordingFailed { get; set; }
+
+    public Dictionary<string, int> Releases { get; } = [];
+
+    public void CountRelease(string reason) => Releases[reason] = Releases.GetValueOrDefault(reason) + 1;
 }

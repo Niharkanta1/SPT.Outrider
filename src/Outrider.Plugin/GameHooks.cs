@@ -15,8 +15,8 @@ internal static class GameHooks
 
     public static RaidRuntime? Runtime { get; set; }
 
-    public static void RaidStarted() =>
-        Guard(PatchTargets.RaidStart.Id, static runtime => runtime.StartRaid());
+    public static void RaidStarted(BotsController __instance) =>
+        Guard(PatchTargets.RaidStart.Id, runtime => runtime.StartRaid(__instance));
 
     public static void RaidEnding() =>
         Guard(PatchTargets.RaidEnd.Id, static runtime => runtime.EndRaid("game world disposed"));

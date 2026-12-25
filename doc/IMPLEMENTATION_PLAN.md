@@ -1,6 +1,6 @@
 # Outrider: Implementation Plan
 
-**Status:** M0 passed on 2026-12-25; M1 not started
+**Status:** M0 passed on 2026-12-25; M1 built (0.2.0), its gate raids not run yet
 **Reads with:** `REQUIREMENTS.md` (what), `SPECS.md` (how), `SPT_GUIDELINES.md` (rules)
 
 This file is the only source for milestones and their order.
@@ -18,7 +18,7 @@ This file is the only source for milestones and their order.
 | **Overwatch** | Perception, memory, combat, squads | SAIN | Yes |
 | **Magpie** | Looting and gear upgrades | Looting Bots | Yes |
 | **Errand** | Objectives, quest locations, travel, extraction | Questing Bots (spawning comes in 1.1) | Yes |
-| **Blackbox** | Decision recording and test tools | None | Yes, off by default |
+| **Blackbox** | Decision recording and test tools | None | Yes; on during development, off by default from 1.0 |
 
 ## 2. Pinned target
 
@@ -92,15 +92,16 @@ Each milestone ends with a gate. Do not start the next one until the gate passes
 
 ### M1: Core and Blackbox
 
-- [ ] Bot registry, cleanup, snapshots, scheduler, LOD tiers.
-- [ ] Handle a brain that is rebuilt mid-raid (BigBrain 2.0 reports this when a bot changes zone): find the new agent and end the old lease. Build 0.1.1 checks once a second.
-- [ ] Decide which native reactions, such as healing and avoiding grenades, must still run while a module holds a bot, because the brain hook pauses the whole native brain. Build 0.1.1 records what the game would have picked: 2 switches in 36 takeovers, none to a survival behaviour. Only idle bots were held, so this still needs a test under fire.
-- [ ] Activity leases with stub modules.
-- [ ] Module switches and minimal validated config.
-- [ ] Blackbox recorder, replay tool and HTML report.
-- [ ] Benchmark mode and a vanilla baseline.
+- [x] Bot registry, cleanup, snapshots, scheduler, LOD tiers.
+- [x] Handle a brain that is rebuilt mid-raid (BigBrain 2.0 reports this when a bot changes zone): checked once a second; the old lease ends and the event is recorded. Not yet seen in a raid.
+- [ ] Decide which native reactions, such as healing and avoiding grenades, must still run while a module holds a bot, because the brain hook pauses the whole native brain. Built: the bot goes back to the game when it has an enemy (unless the module is fighting for it), or when a native behaviour with a higher priority than the interrupted one wants to run. Still needs a raid test under fire.
+- [x] Activity leases with stub modules.
+- [x] Module switches and minimal validated config. Switches apply from the next raid. Turning a module off mid-session leaves its patches in place, doing nothing, until the game restarts.
+- [x] Blackbox recorder, replay tool and HTML report.
+- [ ] Benchmark mode and a vanilla baseline. Built: every raid adds a line to `benchmark.csv`. The baseline raids are not run yet.
 
 **Gate:** all bots are tracked and recorded while behaving exactly as vanilla; every module on/off combination loads cleanly; numeric budgets are agreed from the baseline.
+**How to run it:** see `M1_TEST.md`.
 
 ### M2: Trailhead basics
 
@@ -186,20 +187,20 @@ Satellite needs its plugin on every player's game **and** the headless. Its page
 
 | Tool | Milestone | What it does |
 |---|---|---|
-| `outrider-audit` | M0 | Checks every patch target for existence, signature, `[InlinedInto]` and `[SharedBody]` |
+| `outrider audit` | M0 | Checks every patch target for existence, signature, `[InlinedInto]` and `[SharedBody]` |
 | `deploy.ps1` | M0 | Builds and copies to both installs; stops if a game is running or the builds differ |
 | Developer keys | M0 | Send the nearest bot to a point, release all, write a report; forced actions come in M3 |
 | Blackbox recorder | M1 | Writes snapshots, scores, leases, actions and failures to a size-limited file |
-| `outrider-replay` | M1 | Reruns a recording offline with other settings and lists changed decisions |
-| `outrider-report` | M1 | Makes one HTML file: per-bot timeline, scores, path trace and warnings |
-| Benchmark mode | M1 | Runs the section 8 comparisons and writes CSV |
+| `outrider replay` | M1 | Reruns a recording offline with other settings and lists changed decisions |
+| `outrider report` | M1 | Makes one HTML file: per-bot timeline, scores, path trace and warnings |
+| Benchmark table | M1 | Adds one CSV line per raid, for the section 8 comparisons |
 
-The report automatically flags stuck bots, rapid action switching, repeated path failures, targets with no supporting observation, abandoned loot, and leases that never end.
+The report flags bots that may be stuck, rapid action switching, repeated path failures, very long leases and incomplete recordings. Targets with no supporting observation (M3) and abandoned loot (M4) come with the modules that produce them.
 
 ### Daily test loop
 
 1. Run unit tests, then replay saved raids. No game needed.
-2. Run `outrider-audit`, then `deploy.ps1`.
+2. Run `deploy.ps1`, which includes the patch audit.
 3. Play or spectate a raid in solo with Dynamic Maps open.
 4. Review movement in Satellite and decisions in the Blackbox report.
 5. Save any bad moment as a replay test, fix it, and repeat.

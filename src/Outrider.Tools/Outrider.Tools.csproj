@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <AssemblyName>outrider-audit</AssemblyName>
+    <AssemblyName>outrider</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="report.html" LogicalName="report.html" />
     <ProjectReference Include="..\Outrider.Core\Outrider.Core.csproj" />
   </ItemGroup>
 </Project>

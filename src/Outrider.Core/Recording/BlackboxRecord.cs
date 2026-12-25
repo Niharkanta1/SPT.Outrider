@@ -1,0 +1,78 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Outrider.Core.Recording;
+
+/// <summary>One line of a recording. Holds copied values only.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "t")]
+[JsonDerivedType(typeof(HeaderRecord), "raid")]
+[JsonDerivedType(typeof(SpawnRecord), "spawn")]
+[JsonDerivedType(typeof(LayersRecord), "layers")]
+[JsonDerivedType(typeof(DecisionRecord), "bot")]
+[JsonDerivedType(typeof(LeaseRecord), "lease")]
+[JsonDerivedType(typeof(BotEndRecord), "gone")]
+[JsonDerivedType(typeof(BrainRecord), "brain")]
+[JsonDerivedType(typeof(PathFailRecord), "path")]
+[JsonDerivedType(typeof(PerfRecord), "perf")]
+[JsonDerivedType(typeof(NoteRecord), "note")]
+[JsonDerivedType(typeof(EndRecord), "end")]
+public abstract record BlackboxRecord(float Time);
+
+public sealed record HeaderRecord(
+    float Time, int Format, string Version, string GameBuild, string Map, RaidRole Role, DateTime Started,
+    string Modules, EngineSettings Settings) : BlackboxRecord(Time)
+{
+    public const int CurrentFormat = 1;
+}
+
+public sealed record SpawnRecord(float Time, int Bot, string Type, bool Protected) : BlackboxRecord(Time);
+
+/// <summary>The native behaviours of one bot type. Written once per type.</summary>
+public sealed record LayersRecord(float Time, string Type, IReadOnlyList<NativeLayer> Layers) : BlackboxRecord(Time);
+
+public readonly record struct NativeLayer(string Name, int Priority);
+
+/// <summary>One evaluation: the inputs, then what the engine decided.</summary>
+public sealed record DecisionRecord(
+    float Time, BotSnapshot In, IReadOnlyList<ActivityRequest>? Requests, BotTier Tier, LeaseChange Change,
+    ModuleId? Owner, string? Reason) : BlackboxRecord(Time);
+
+/// <summary>A lease that ended for a reason the engine did not decide.</summary>
+public sealed record LeaseRecord(float Time, int Bot, ModuleId Owner, string Reason) : BlackboxRecord(Time);
+
+public sealed record BotEndRecord(float Time, int Bot, string Reason) : BlackboxRecord(Time);
+
+/// <summary>The game replaced this bot's brain.</summary>
+public sealed record BrainRecord(float Time, int Bot) : BlackboxRecord(Time);
+
+public sealed record PathFailRecord(
+    float Time, Vec3 From, Vec3 To, string Unity, float ShortBy, bool FromOnMesh, bool ToOnMesh) : BlackboxRecord(Time);
+
+/// <summary>Averages since the previous record of this kind.</summary>
+public sealed record PerfRecord(
+    float Time, int Bots, int High, int Medium, int Low, int Dormant, double FrameMs, double OutriderMs,
+    double BrainsMs, int Backlog, long Dropped) : BlackboxRecord(Time);
+
+public sealed record NoteRecord(float Time, string Text) : BlackboxRecord(Time);
+
+public sealed record EndRecord(float Time, string Reason, long Dropped, bool Truncated) : BlackboxRecord(Time);
+
+public static class RecordJson
+{
+    public static readonly JsonSerializerOptions Options = new()
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+        Converters = { new JsonStringEnumConverter(), new ShortFloatConverter() },
+    };
+
+    /// <summary>Two decimals are enough for metres and seconds, and keep files small.</summary>
+    private sealed class ShortFloatConverter : JsonConverter<float>
+    {
+        public override float Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) => reader.GetSingle();
+
+        public override void Write(Utf8JsonWriter writer, float value, JsonSerializerOptions options) =>
+            writer.WriteNumberValue(float.IsFinite(value) ? Math.Round((decimal)Math.Clamp(value, -1e9f, 1e9f), 2) : -1);
+    }
+}

@@ -25,9 +25,9 @@ public sealed class OutriderPlugin : BasePlugin
         }
 
         var patches = new PatchRegistry(new Harmony(ModInfo.Guid), Log);
-        var runtime = new RaidRuntime(settings, patches, Log);
+        var runtime = new RaidRuntime(settings, patches, gameBuild, Log);
         GameHooks.Runtime = runtime;
-        if (!patches.Install(settings))
+        if (!patches.Install(settings.ReadModules()))
         {
             GameHooks.Runtime = null;
             Log.LogError("[PatchRegistry] A required patch is unavailable. Outrider is disabled; native AI is unchanged.");
@@ -36,7 +36,7 @@ public sealed class OutriderPlugin : BasePlugin
 
         ClassInjector.RegisterTypeInIl2Cpp<OutriderDriver>();
         AddComponent<OutriderDriver>();
-        Log.LogInfo($"{ModInfo.Name} {ModInfo.Version} technical proof loaded. Automatic proof: {settings.AutoProof.Value}.");
+        Log.LogInfo($"{ModInfo.Name} {ModInfo.Version} loaded. Modules: {settings.ReadModules()}.");
     }
 }
 

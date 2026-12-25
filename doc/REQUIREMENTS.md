@@ -21,7 +21,7 @@ The plugin owns its AI logic and integrates directly with EFT's native bot, navi
 | Overwatch | Perception, memory, combat, squads |
 | Magpie | Looting and gear upgrades |
 | Errand | Objectives, travel, extraction |
-| Blackbox | Decision recording and test tools (off by default) |
+| Blackbox | Decision recording and test tools (off by default from 1.0; on during development) |
 
 ## 2. User goals
 

@@ -6,7 +6,8 @@ Builds, tests and audits Outrider. Copies it into the game only when -Install is
 .\deploy.ps1 -Install        Copy to the game and the headless client.
 .\deploy.ps1 -Remove         Remove Outrider from both.
 .EXAMPLE
-.\deploy.ps1 -Collect        Copy raid reports and logs from both into the project's reports folder.
+.\deploy.ps1 -Collect        Copy raid reports, recordings and logs from both into the project's reports folder,
+                             and make a web page from each new recording.
 #>
 param(
     [string]$GamePath = 'F:\SPT-5.0',
@@ -37,6 +38,8 @@ function Invoke-DotNet([string[]]$Arguments) {
 if (@($Install, $Remove, $Collect | Where-Object { $_ }).Count -gt 1) { throw 'Use only one of -Install, -Remove or -Collect.' }
 
 if ($Collect) {
+    Invoke-DotNet @('build', "$source\Outrider.Tools", '-c', 'Release', '--nologo', '-v', 'q')
+    $tool = "$source\Outrider.Tools\bin\Release\net10.0\outrider.exe"
     foreach ($entry in @(@('game', $GamePath), @('headless', $HeadlessPath))) {
         $name, $root = $entry
         $target = Join-Path $PSScriptRoot "reports\$name"
@@ -55,6 +58,12 @@ if ($Collect) {
                 $stamp = (Get-Item -LiteralPath $log).LastWriteTime.ToString('yyyyMMdd-HHmmss')
                 Copy-Item -LiteralPath $log -Destination (Join-Path $target "$stamp-LogOutput.log") -Force
             }
+        }
+        foreach ($recording in Get-ChildItem -LiteralPath $target -Filter '*.jsonl' -File) {
+            $page = [IO.Path]::ChangeExtension($recording.FullName, '.html')
+            if ((Test-Path -LiteralPath $page) -and (Get-Item -LiteralPath $page).LastWriteTime -ge $recording.LastWriteTime) { continue }
+            & $tool report $recording.FullName $page
+            if ($LASTEXITCODE -ne 0) { Write-Warning "No web page for $($recording.Name). A raid may still be running." }
         }
         Write-Host "Collected $count report file(s) and the available logs into $target"
     }
@@ -79,7 +88,7 @@ foreach ($relative in 'GameAssembly.dll', 'BepInEx\interop\Assembly-CSharp.dll')
 Write-Host 'Game files match in both installs.'
 
 Invoke-DotNet @('test', "$source\Outrider.Tests", '--nologo', '-v', 'q')
-Invoke-DotNet @('run', '--project', "$source\Outrider.Tools", '--', $GamePath)
+Invoke-DotNet @('run', '--project', "$source\Outrider.Tools", '--', 'audit', $GamePath)
 Invoke-DotNet @('build', "$source\Outrider.Plugin", '-c', 'Release', '--nologo', '-v', 'q', "-p:SptPath=$GamePath")
 
 if (-not $Install) {

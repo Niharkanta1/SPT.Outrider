@@ -160,24 +160,3 @@ public class TakeoverSessionTests
         Assert.Equal(TakeoverPhase.Finished, dead.Phase);
     }
 }
-
-public class NativeWishLogTests
-{
-    [Fact]
-    public void CountsASwitchOncePerTakeover()
-    {
-        var log = new NativeWishLog();
-        log.Add(0, "Patrol", "Patrol", 10);
-        log.Add(0, "Patrol", "Grenade", 90);
-        log.Add(0, "Patrol", "Grenade", 90);
-        log.Add(1, "Patrol", "Grenade", 90);
-        log.Add(1, "Patrol", null, 0);
-
-        NativeWishLog.Entry first = log.Entries.First();
-        Assert.Equal("Grenade", first.Name);
-        Assert.Equal(3, first.Samples);
-        Assert.Equal(2, first.Changes);
-        Assert.Equal(5, log.Samples);
-        Assert.Equal(2, log.Entries.Sum(entry => entry.Changes));
-    }
-}

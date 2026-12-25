@@ -1,5 +1,6 @@
 using EFT;
 using Outrider.Core;
+using Outrider.Core.Recording;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -21,13 +22,19 @@ internal sealed class BotHandle(BotOwner owner, int id)
     /// <summary>Counts only updates that reached the native brain.</summary>
     public long NativeUpdates { get; set; }
 
-    public TakeoverSession? Session { get; set; }
+    public BotMind Mind { get; } = new();
 
-    public int Takeovers { get; set; }
+    /// <summary>True while a module controls the bot and its native brain is paused.</summary>
+    public bool Held => Mind.Lease is not null;
 
-    public bool Held => Session is { HoldsBot: true };
+    /// <summary>Last answer of <see cref="FindNativeWish"/>, and when it should be asked again.</summary>
+    public (string? Name, int Priority) Wish { get; set; }
+
+    public float NextWish { get; set; }
 
     public string BotType { get; } = owner.Role.ToString();
+
+    public bool Protected { get; } = BotTypes.IsProtected(owner.Role.ToString());
 
     /// <summary>
     /// The agent is created after activation, and the game can replace it during a raid, so it is looked up repeatedly.
@@ -43,8 +50,6 @@ internal sealed class BotHandle(BotOwner owner, int id)
     public bool IsAlive() => owner != null && !owner.IsDead && owner.BotState == EBotState.Active;
 
     public bool IsDead() => owner != null && owner.IsDead;
-
-    public string? ActiveLayer() => owner.Brain?.BaseBrain?.CurLayer?.Name();
 
     public string? Decision() => owner.Brain?.Agent?.LastNode;
 
@@ -99,20 +104,48 @@ internal sealed class BotHandle(BotOwner owner, int id)
         return (null, 0);
     }
 
-    /// <summary>Reads what a real decision would need, so its cost can be measured.</summary>
-    public int ReadSnapshot()
+    /// <summary>Copies everything one evaluation needs. Game objects are not read again until the next one.</summary>
+    public BotSnapshot ReadSnapshot(float time, IReadOnlyList<Vector3> humans)
     {
         Vector3 position = owner.Position;
-        Vector3 look = owner.LookDirection;
-        BotMover mover = owner.Mover;
-        BotMemory memory = owner.Memory;
-        int checksum = owner.IsDead ? 1 : 0;
-        checksum += (int)owner.BotState;
-        checksum += mover.IsMoving ? 2 : 0;
-        checksum += mover.HasPathAndNoComplete ? 4 : 0;
-        checksum += memory.GoalEnemy is not null ? 8 : 0;
-        checksum += position.x > look.x ? 16 : 0;
-        return checksum;
+        float nearest = float.MaxValue;
+        for (int i = 0; i < humans.Count; i++)
+        {
+            nearest = Math.Min(nearest, (humans[i] - position).sqrMagnitude);
+        }
+
+        BotMemory? memory = owner.Memory;
+        EnemyInfo? enemy = memory?.GoalEnemy;
+        Lease? lease = Mind.Lease;
+        AICoreLayer<BotLogicDecision>? layer = lease is null ? owner.Brain?.BaseBrain?.CurLayer : null;
+        return new BotSnapshot(
+            time,
+            Id,
+            ToCore(position),
+            humans.Count == 0 ? BotSnapshot.NoPlayer : MathF.Sqrt(nearest),
+            enemy is not null,
+            enemy is not null && enemy.IsVisible,
+            memory?.IsUnderFire ?? false,
+            owner.Mover?.IsMoving ?? false,
+            Protected,
+            lease is null ? layer?.Name() : lease.LayerBefore,
+            lease?.PriorityBefore ?? layer?.Priority ?? 0,
+            lease is null ? Decision() : null,
+            lease is null ? null : Wish.Name,
+            lease is null ? 0 : Wish.Priority).Rounded();
+    }
+
+    /// <summary>The native behaviours this bot has, in the game's own order.</summary>
+    public List<NativeLayer> ReadLayers()
+    {
+        var result = new List<NativeLayer>();
+        var layers = owner.Brain?.BaseBrain?._activeLayers;
+        for (int i = 0; i < (layers?.Count ?? 0); i++)
+        {
+            result.Add(new NativeLayer(layers![i].Name(), layers[i].Priority));
+        }
+
+        return result;
     }
 
     public static Vec3 ToCore(Vector3 value) => new(value.x, value.y, value.z);
