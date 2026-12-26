@@ -4,6 +4,7 @@
 **Target:** SPT 5.0.0 / EFT 1.3.5.1-48982; exact build declared per release  
 **Implementation:** Standalone C# BepInEx 6 IL2CPP client plugin (`net10.0`)  
 **Plan:** `IMPLEMENTATION_PLAN.md`  
+**Module specs:** `spec/README.md`. This file is the overview; where the two disagree about one module, its spec wins.  
 **External AI/navigation frameworks:** None
 
 ---
@@ -54,7 +55,7 @@ The framework owns its perception, memory, decision-making, tactical planning, s
 - Waypoints integration or dependency.
 - SAIN integration or dependency.
 - Replacing Unity's pathfinding engine. Custom navmesh data is allowed only for maps with measured gaps.
-- Bot spawn control in 1.0 (planned for 1.1).
+- Bot placement and loadouts in 1.0 (planned for 1.1, `spec/muster.md` and `spec/quartermaster.md`).
 - Copying or adapting code or data from other mods, whatever their licence.
 - Reimplementing weapon handling, animation, ballistics, or movement physics.
 - Runtime neural-network/LLM inference.
@@ -312,15 +313,7 @@ Coordination must avoid duplicate assignments, preserve local autonomy, allow co
 
 ## 10. Personality and difficulty
 
-Personality and difficulty are separate.
-
-Personality profiles: Aggressive, Cautious, Defensive, Tactical, Opportunistic, and Unpredictable. Profiles modify action preferences and risk tolerance, not information access.
-
-Difficulty may tune reaction delay, perception quality, memory retention, decision cadence, communication reliability, and supported native aim parameters. Never equate difficulty with wallhack vision or zero reaction time.
-
-Configuration precedence:
-
-`Global Defaults → Bot Type → Difficulty → Personality → Per-Profile Override`
+Two separate systems: difficulty sets how well a bot sees, reacts and shoots; personality and squad style set what it prefers to do. Neither changes what a bot may know. Design: `spec/difficulty.md` and `spec/squads.md`.
 
 ---
 
@@ -328,11 +321,11 @@ Configuration precedence:
 
 ### 11.1 Magpie
 
-Build one loot index at raid start and update it from loot events instead of repeated world scans. Flow: choose, reserve, approach, open, search, take, release. Use native inventory transactions. Combat may interrupt at any step, and cancellation must leave the inventory valid. Bots do not know a container's contents until they search it.
+Decides whether, where and for what a bot loots, and moves items through the game's own code. Design: `spec/magpie.md`.
 
 ### 11.2 Errand
 
-Objectives come from in-scene quest zones and project-owned map data. Score distance, value, direction, and crowding. Steps are travel, hold, search area, loot area, and extract. Errand requests looting through Core, and skips that step if Magpie is off. Objective choice never uses live player positions.
+Gives bots objectives and lets them leave the raid. Objective choice never uses live player positions. Design: `spec/errand.md`.
 
 ### 11.3 AI Director (after 1.0)
 
@@ -392,9 +385,7 @@ Record active bots per LOD tier, decision evaluations, raycasts, navigation quer
 
 ## 13. Configuration and diagnostics
 
-JSON configuration must have schema versioning, validation, safe defaults, preset import/export, and safe live reload for supported settings.
-
-UI sections: General, Performance, Perception, Memory, Combat, Cover and Movement, Squad Tactics, Personalities, Difficulty, Bot Types, AI Director, Diagnostics.
+Design: `spec/configuration.md`. JSON configuration must have schema versioning, validation, safe defaults, preset import/export, and safe live reload for supported settings.
 
 Developer mode should expose bot mode, active action, top action scores, enemy tracks/confidence/source, squad role/objective, LOD, next scheduled update, and failure reasons. Diagnostics must be bounded and optional.
 

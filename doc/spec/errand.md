@@ -1,0 +1,111 @@
+# Errand: objectives and extraction
+
+**State:** spec only (M5). Requirements: FR-024.
+
+## Purpose
+
+Bots that have a reason to be somewhere: they cross the map for a task, visit good loot spots, and leave the raid when they are done.
+
+## What the game already does
+
+- **Measured:** bots without an enemy hold their position 50% of the time and walk to a point 19% of the time.
+- **Found:** quest zones exist in the map as named triggers (`TriggerWithId`: quest, place item and visit zones). The game can walk a bot to an exit and has a "wants to leave" time (`BotExfiltrationData`). **To check:** whether bots leave that way today. Our recordings do not tell it apart from other removals.
+
+## Objectives
+
+| Kind | Steps | Source |
+|---|---|---|
+| **Visit** | Travel, look around 10 to 30 s | Quest zones |
+| **Plant or fix** | Travel, kneel 20 to 40 s, watch | Quest zones for placing items |
+| **Loot run** | Travel, loot the area with Magpie | The game's loot clusters |
+| **Hold** | Travel, guard a good place 1 to 4 min | Our own map data |
+| **Hunt** | Move between two busy places, attack who comes | Our own map data |
+| **Boss hunt** | Visit places where a boss may be. The bot does not know whether he is there | Boss zones of the map |
+| **Extract** | Travel to an exit, wait, leave | Exits open for that bot |
+
+### Our own map data
+
+One file per map, written by us from in-game coordinates. Per place: name, kind, position, radius, how attractive it is, how long to stay, and which floor. 15 to 40 places on a large map. **No data from Questing Bots or any other mod.** A developer key saves the place you stand on, so collecting them is quick.
+
+## A bot's raid
+
+1. **Spawn.** The bot, or the leader of a squad, draws two to five objectives.
+2. **Go.** The first is near its start, later ones lead towards an exit.
+3. **Meanwhile.** Fights and good loot interrupt it. After that it goes on where it stopped, unless more than 5 minutes have passed.
+4. **Leave.** When the list is done, the bag is full, it is badly hurt without medicine, or time runs out.
+
+### Choosing
+
+`score = attraction x personality x direction x freshness / (1 + distance / 200 m) / (1 + others going there)`
+
+- At most two groups go for one place at the same time; one on Factory.
+- A place counts as fresh again after 10 minutes.
+- **Never uses the live position of a player.** Only where an objective is, and how many bots chose it.
+
+### Who does what
+
+| | Scavs | Player scavs | PMCs |
+|---|---|---|---|
+| Objectives per raid | 0 to 1, near the start | 1 to 3, mostly loot | 2 to 5 |
+| Furthest from start | 150 m | 400 m | The whole map |
+| Leaves the raid | No | Yes | Yes |
+
+Bosses, followers, snipers and other special types stay with the game.
+
+### Moving
+
+- Long ways by `Navigator`, in parts.
+- Runs in the open, walks indoors, stops every 30 to 60 s to listen for 2 to 5 s.
+- Squad members follow at 5 to 15 m, not in one line. If the leader stops, they spread out.
+- No way there: two tries, then the next objective. That place stays blocked for this bot.
+
+## Extraction
+
+1. The bot picks an open exit that it may use, preferably near its last objective.
+2. Paid, shared and train exits are ignored in the first version.
+3. It waits at the exit as long as a player must, and can be shot there.
+4. Then it leaves the raid with its gear. That frees a place for Muster.
+
+| Leaves | Default |
+|---|---|
+| Earliest | After 30% of the raid time |
+| Latest start for the exit | 8 minutes before the end |
+| Spread | Bots draw their own time, so they do not all leave together |
+
+## Works together with
+
+- **Overwatch** always goes first. With it off, Errand gives the bot back as soon as the game has an enemy.
+- **Magpie** does loot steps. With it off, they are skipped.
+- **Muster** says where a bot started and counts the free place.
+- The **game's own loot patrol** pauses while Errand holds a bot.
+
+## Proof first
+
+| Question | How to find out |
+|---|---|
+| Which quest zones exist on each map, and can bots reach them? | List them at raid start and test the ways, on all maps |
+| How does a bot leave without counting as dead, also for Fika clients? | Try the game's own exit action on one bot |
+| Do distant bots keep walking, or does the game put them to sleep? | Send one bot 400 m away from the player and watch its stand-by state |
+
+## Settings
+
+| Setting | Default |
+|---|---|
+| Errand on or off | On |
+| Objectives for scavs, player scavs, PMCs | On |
+| Objectives per PMC | 2 to 5 |
+| Most groups per place | 2 |
+| Bots extract | On |
+| Boss hunts | On, for 5% of PMC groups |
+
+## Budget
+
+At most 0.05 ms per frame on average. An objective is chosen once, not on every evaluation.
+
+## Done when
+
+- [ ] On Customs, Woods and Interchange at least 70% of started objectives are finished or interrupted by a fight.
+- [ ] Never more than the allowed number of groups at one place.
+- [ ] A bot goes on with its objective after a fight.
+- [ ] Bots leave through exits, and no Fika client sees a frozen or dead copy.
+- [ ] No bot tries an unreachable place more than twice.

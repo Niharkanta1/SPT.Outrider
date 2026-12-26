@@ -4,6 +4,7 @@
 **Target:** SPT 5.0.0 / EFT 1.3.5.1-48982 (IL2CPP); exact build declared per release  
 **Implementation:** Standalone C# BepInEx 6 IL2CPP plugin (`net10.0`)  
 **Plan:** `IMPLEMENTATION_PLAN.md`  
+**Detailed specs:** `spec/README.md`, one file per module  
 **Third-party AI/navigation framework dependencies:** None
 
 ---
@@ -22,6 +23,8 @@ The plugin owns its AI logic and integrates directly with EFT's native bot, navi
 | Magpie | Looting and gear upgrades |
 | Errand | Objectives, travel, extraction |
 | Blackbox | Decision recording and test tools (off by default from 1.0; on during development) |
+| Muster (1.1) | Bot placement: numbers, places, times |
+| Quartermaster (1.1) | Loadouts that fit bot and player level |
 
 ## 2. User goals
 
@@ -134,11 +137,20 @@ P1: regroup with squad.
 
 Provide configurable Aggressive, Cautious, Defensive, Tactical, Opportunistic, and Unpredictable profiles. Personality changes action preferences and risk tolerance, not perception fairness.
 
+- Sliders from 0 to 100: Aggression, Courage, Composure, Persistence, Teamwork, Tactics.
+- Squad styles (Raiders, Operators, Ghosts, Rookies, Regulars) move the sliders of all members.
+- Details: `spec/difficulty.md`, `spec/squads.md`.
+
 **Acceptance:** Profiles produce measurable behavioural differences under equivalent scenarios without granting perfect information.
 
 ### FR-012 — Difficulty profiles [P1]
 
 Keep difficulty separate from personality. Difficulty may tune reaction delay, perception quality, memory retention, decision cadence, communication reliability, and supported native aim parameters.
+
+- Presets Easy, Normal, Hard and Realistic, and Vanilla, which changes nothing.
+- Sliders from 0 to 100, 50 being the game's own value: Reaction, Aim speed, Accuracy, Recoil control, Sight range, Hearing range.
+- At least 0.2 s from first sight to first shot at every setting.
+- Details: `spec/difficulty.md`.
 
 **Acceptance:** The same personality can be tested at multiple difficulty levels; difficulty does not equal wallhack vision or zero reaction time.
 
@@ -149,7 +161,7 @@ Keep difficulty separate from personality. Difficulty may tune reaction delay, p
 - Module switches (FR-021).
 - P1: preset import/export; per-bot-type, difficulty, and personality overrides; documented precedence.
 
-Precedence: `Global → Bot Type → Difficulty → Personality → Per-Profile Override`.
+Precedence, from weak to strong: `Default → Preset → Bot type → Squad style → Personality → User's slider`. Details: `spec/configuration.md`.
 
 **Acceptance:** Missing fields receive defaults; invalid values are rejected or safely clamped; older schemas are migrated or rejected clearly.
 
@@ -242,7 +254,7 @@ Presets are versioned, contain user-facing configuration only, validate on impor
 - Keep followers with their leader.
 - Do not use live player positions to choose objectives.
 
-Spawn control is out of scope for 1.0 and planned for 1.1.
+Spawn control is out of scope for 1.0 and planned for 1.1 (FR-029).
 
 **Acceptance:** Bots complete objectives on three maps, spread out across locations, and yield to combat and looting. Loot steps are skipped when Magpie is off.
 
@@ -272,6 +284,26 @@ Spawn control is out of scope for 1.0 and planned for 1.1.
 - Fika remains optional and is isolated in one adapter.
 
 **Acceptance:** Each bot has exactly one machine making its decisions in solo, hosted, and headless raids.
+
+### FR-029 — Muster placement [1.1]
+
+- Plan the number, kind, group size, place and time of PMC and scav groups for the whole raid.
+- Keep a least distance to every player and never spawn in a player's sight; drop a group rather than force it.
+- Respect limits per map, and pause when frames get slow.
+- Leave bosses and events to the game.
+- Turn off when another spawn mod is present, or when its server part is missing.
+
+**Acceptance:** In ten raids no bot appears too close to or in sight of a player, limits hold, and a raid is never without bots. Details: `spec/muster.md`.
+
+### FR-030 — Quartermaster loadouts [1.1]
+
+- Choose weapons, ammunition, armour and medicine by bot level, from ratings calculated from item data.
+- Set PMC levels relative to the players in the raid, also with a headless.
+- Change only a copy for each bot, never the server's database.
+- Leave bosses unchanged.
+- Turn off when another loadout mod is present.
+
+**Acceptance:** In 1,000 generated bots per tier each tier is better than the one before, and every bot has a working weapon with ammunition. Details: `spec/quartermaster.md`.
 
 ---
 

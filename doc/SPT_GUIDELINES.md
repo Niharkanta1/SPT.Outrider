@@ -681,6 +681,7 @@ Keep all project documents in `doc/` and collected raid reports in
     basic usage.
 -   `SPT_GUIDELINES.md` --- this document.
 -   `SPECS.md` --- architecture and system design.
+-   `spec/` --- one detailed spec per module; index in `spec/README.md`.
 -   `REQUIREMENTS.md` --- functional and non-functional requirements.
 -   `IMPLEMENTATION_PLAN.md` --- milestones and actionable tasks.
 -   `CHANGELOG.md` --- user-visible changes.

@@ -1,0 +1,90 @@
+# Overwatch: combat
+
+**State:** in progress (M3). Requirements: FR-004 to 008. Skill and character of a bot: [difficulty.md](difficulty.md). Teamwork: [squads.md](squads.md).
+
+## Purpose
+
+Bots that fight like people: they react to fire, break off when it goes badly, and come looking for you when they lose you.
+
+## What the game does and what we add
+
+Measured in recordings of 20 raids.
+
+| Part of a fight | The game | Overwatch |
+|---|---|---|
+| Seeing and hearing | Mostly fair: a player who moved unseen was known exactly in about 1% of samples | Stays native; strength set by difficulty |
+| Aiming and shooting | Works | Stays native; strength set by difficulty |
+| Holding, shooting from cover | Works; 57% of fighting time is holding | Stays native |
+| Losing the target | Bots stay where they are | **Search** |
+| Fire in the open | In 238 of 450 cases the bot was still within 3 m after 5 s | **Run to cover** |
+| Badly hurt | Nothing that looks like a retreat | **Retreat, reload, heal** |
+| Hearing a shot far away | To measure | Investigate |
+| Pushing a weak enemy | Partly | Push |
+| Suppressing, flanking | Partly | In squads |
+
+## Behaviours
+
+Most urgent first. A bot runs at most one. All of them end at once when the target is gone, and never apply to bosses, followers and other special types.
+
+### 1. Run to cover (built)
+
+- **Starts:** under fire or hit in the open for 0.3 to 0.8 s, the enemy is over 10 m away, and the bot can sprint. Bold bots wait until they are hit. Bots that shoot while moving are left alone.
+- **Does:** tests up to 24 of the game's cover places within 20 m, nearest first, for one where something solid stands between it and the enemy. Runs there.
+- **Ends:** on arrival; the game fights on from there. Also after 12 s, or when the bot is too slow.
+
+### 2. Retreat and recover (built, healing not proven)
+
+- **Starts:** health below 35 to 55%, depending on the bot, while exposed or in sight of the enemy.
+- **Does:** runs to a hidden place 12 to 40 m away and at least 8 m further from the enemy. Ducks, reloads, then treats its wounds.
+- **Ends:** nothing left to treat, found by the enemy, hit, or after 45 s.
+- **Success:** health is higher or a bleeding has stopped. "The game says finished" is not enough, because a cancelled treatment looks the same.
+
+### 3. Search (built, works)
+
+- **Starts:** nobody in the group has seen the target for 5 to 12 s but somebody did within 60 s, the place is 4 to 80 m away, and health is above 50%.
+- **Does:** walks to the last known place, looks around, then checks up to three places about 10 m further on. At most two bots per target.
+- **Ends:** sees the target, comes under fire, finds nothing, or after 75 s.
+- **Measured:** 30 of 47 searches in two raids ended with the bot seeing its target.
+
+### 4. Investigate (planned)
+
+- **Starts:** a shot or steps heard without a known enemy, or a dead teammate found.
+- **Does:** goes to an area, not a point. The area is larger the further away the sound was: radius about 10% of the distance for shots and 25% for steps, at least 3 m.
+- **Proof first:** in 0.5.0 a bot learned a player's exact place without sight 19 times. Confirm that hearing causes it, and add the same error there.
+
+### 5. Push (planned)
+
+- **Starts:** the enemy is known to be hurt, reloading or outnumbered, and the bot is healthy and aggressive enough. The bot must have seen or heard the reason.
+- **Does:** moves from cover to cover towards the enemy, at most 15 m at a time.
+- **Ends:** hit twice, loses the advantage, or arrives.
+
+### 6. Ambush (planned)
+
+- **Starts:** a careful bot heard somebody come near and was not seen.
+- **Does:** stays still behind cover with its weapon on the most likely way in, up to 40 s.
+
+## Rules against odd behaviour
+
+- After each behaviour a pause: 15 s for cover, 60 s for retreat, 30 s for search, 5 s after contact.
+- At most six changes of behaviour per bot and minute of fighting.
+- Values such as patience and courage are fixed per bot, so the same bot always reacts alike.
+
+## Settings
+
+| Setting | Default |
+|---|---|
+| Overwatch on or off | On |
+| Run to cover, Retreat, Search, Investigate, Push, Ambush: each on or off | On |
+| Difficulty preset and personality | See `difficulty.md` |
+
+## Budget
+
+At most 0.1 ms per frame on average and 2 ms for one choice of a place. The first use of its code loads before the raid.
+
+## Done when
+
+- [x] Bots that lose you come looking, without knowing where you went.
+- [ ] Of runs to cover, at least 70% arrive.
+- [ ] Of retreats that reach their place and are not disturbed, at least 70% end with more health.
+- [ ] No bot runs in sight of its enemy at walking pace.
+- [ ] At most six changes of behaviour per minute of fighting.

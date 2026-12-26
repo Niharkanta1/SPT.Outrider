@@ -1,7 +1,7 @@
 # Outrider: Implementation Plan
 
 **Status:** M0 passed on 2026-12-25; M1 passed on 2026-12-26; M2 passed on 2026-12-26; M3 in progress
-**Reads with:** `REQUIREMENTS.md` (what), `SPECS.md` (how), `SPT_GUIDELINES.md` (rules)
+**Reads with:** `REQUIREMENTS.md` (what), `SPECS.md` (overall design), `spec/` (one detailed spec per module), `SPT_GUIDELINES.md` (rules)
 
 This file is the only source for milestones and their order.
 
@@ -19,6 +19,8 @@ This file is the only source for milestones and their order.
 | **Magpie** | Looting and gear upgrades | Looting Bots | Yes |
 | **Errand** | Objectives, quest locations, travel, extraction | Questing Bots (spawning comes in 1.1) | Yes |
 | **Blackbox** | Decision recording and test tools | None | Yes; on during development, off by default from 1.0 |
+| **Muster** (1.1) | Bot placement: how many, where, when | Spawn mods | Yes |
+| **Quartermaster** (1.1) | Loadouts that fit bot and player level | Bot loadout mods | Yes |
 
 ## 2. Pinned target
 
@@ -125,9 +127,27 @@ Each milestone ends with a gate. Do not start the next one until the gate passes
 
 **Gate:** fairness tests pass; a bot that loses sight of you searches instead of tracking you; action switching stays within the agreed limit.
 
+### M3b: Difficulty and personality
+
+Moved up from M6 on 2026-12-26. Spec: `spec/difficulty.md`.
+
+- [ ] Count a heal only when health rose or a bleeding stopped.
+- [ ] Record the time from first sight to first shot, and hits by distance, for vanilla bots.
+- [ ] Prove that the game's settings can be changed for one bot without changing others, and in which direction each works.
+- [ ] Six difficulty sliders, presets (Easy, Normal, Hard, Realistic, Vanilla) and offsets per bot type.
+- [ ] Four personality sliders and six profiles, fed into the existing search and shelter rules.
+- [ ] Investigate, push and ambush (`spec/overwatch.md`).
+
+**Gate:** first shot delay and hit rate rise from Easy to Hard in recordings; Vanilla changes nothing; no reaction under 0.2 s.
+
 ### M4: Magpie
 
+Spec: `spec/magpie.md`.
+
+- [ ] Measure what the game's own looting already does.
+- [ ] Prove that a held bot can run and cancel the game's own item moves.
 - [ ] Loot index built at raid start and updated by loot events.
+- [ ] Avoid mines and locked doors while a module moves a bot.
 - [ ] Choose, reserve, approach, open, search and take.
 - [ ] Item value, space, weight and gear upgrade rules.
 - [ ] Safe cancel when combat starts mid-transaction.
@@ -137,35 +157,46 @@ Each milestone ends with a gate. Do not start the next one until the gate passes
 
 ### M5: Errand
 
+Spec: `spec/errand.md`.
+
+- [ ] Developer key that saves places for our own map data.
 - [ ] Objectives from in-scene quest zones plus our own per-map JSON.
 - [ ] Scoring by distance, value, direction and crowding.
 - [ ] Steps: travel, hold, search area, loot area (asks Magpie), extract.
 - [ ] Followers stay with their leader.
+- [ ] Extraction: bots leave through exits, also for Fika clients.
 
 **Gate:** bots complete objectives on three maps without crowding one location, and give way correctly to combat and looting.
 
 ### M6: Squads and depth
 
+Spec: `spec/squads.md`.
+
 - [ ] Delayed squad reports, roles, suppression, flanking.
-- [ ] Precomputed cover cache per map.
-- [ ] Personality and difficulty profiles.
+- [ ] Squad styles: Raiders, Operators, Ghosts, Rookies, Regulars.
+- [ ] Teamwork and Tactics sliders.
+- [ ] Precomputed cover cache per map, only if measurements show a need.
 
 **Gate:** squad scenarios in section 7 pass, and a recording can explain every order.
 
 ### M7: Release
 
-- [ ] Presets, settings page, documentation and a check that no third-party code or data is included.
+- [ ] Presets, settings page (`spec/configuration.md`), documentation and a check that no third-party code or data is included.
 - [ ] Full benchmark and soak test, solo and headless.
 - [ ] Custom navmeshes, only for maps with measured gaps.
 
-### 1.1: Spawning
+### 1.1: Placement and loadouts
 
-- [ ] Decide the scope: PMC and player Scav spawn timing, placement, group size and bot limits.
-- [ ] Add it as its own module that can be disabled, with a name chosen then.
-- [ ] Turn it off automatically when another spawn mod is detected.
+Specs: `spec/muster.md` and `spec/quartermaster.md`. Both need a small server part, `Outrider.Server`, in the same download.
+
+- [ ] Server project with a proof: one hook in bot generation, called once per bot.
+- [ ] Find out whose level the server uses in a headless raid.
+- [ ] Quartermaster: item ratings, tiers, level policy, offline test with 1,000 bots per tier.
+- [ ] Muster: order one group at a chosen point; then the plan for a whole raid, limits and distance checks.
+- [ ] Turn each off automatically when another mod does the same job.
 - [ ] Benchmark again, since more living bots cost more.
 
-**Gate:** bots never spawn in view of or right beside a player, and limits hold for a full raid.
+**Gate:** bots never spawn in view of or right beside a player; limits hold for a full raid; every loadout tier is better than the one before; with both off, raids and bots are as before.
 
 **Later:** low-cost simulation of distant bots, hotspot director.
 
