@@ -21,6 +21,10 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     private const float WishInterval = 0.25f;
     private const int MaxLoggedErrors = 20;
 
+    /// <summary>Outrider frames longer than this leave a note in the recording.</summary>
+    private const float SlowMs = 5;
+    private const int MaxSlowNotes = 20;
+
     /// <summary>Frames longer than this are recorded one by one.</summary>
     private const float StallMs = 50;
     private const float StallWarmUp = 20;
@@ -34,6 +38,8 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     private readonly List<Vector3> _humans = [];
     private readonly List<ActivityRequest> _requests = [];
     private readonly HashSet<string> _typesSeen = [];
+    private readonly Queue<BotHandle> _layerQueue = new();
+    private readonly List<NativeLayer> _layers = [];
     private readonly BotScheduler _scheduler = new();
     private readonly DecisionEngine _engine = new(Engine);
     private RaidStats _stats = new();
@@ -41,6 +47,10 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     private Blackbox? _blackbox;
     private PathMonitor? _paths;
     private PathGuard? _pathGuard;
+    private DoorMap? _doors;
+    private DoorWatch? _doorWatch;
+    private Navigator _navigator = new();
+    private int _slowNotes;
     private bool _failureHasNoArray;
     private long _searchStarted;
     private (long Requests, long Failures, long Skipped, double Ms) _pathsAtPerf;
@@ -82,7 +92,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _raidNumber++;
         _raidStart = Time.time;
         _nextTick = _nextSlow = _nextPerf = 0;
-        _nextBotId = _errors = 0;
+        _nextBotId = _errors = _slowNotes = 0;
         _halted = false;
         _stats = new RaidStats();
         _meter = new FrameMeter();
@@ -95,6 +105,9 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             _on = _on.With(ModuleId.Trailhead, false).With(ModuleId.Overwatch, false).With(ModuleId.Magpie, false).With(ModuleId.Errand, false).With(ModuleId.Developer, false);
         }
 
+        _navigator = new Navigator();
+        _doors = _on.Has(ModuleId.Blackbox) || _on.Has(ModuleId.Developer) ? new DoorMap() : null;
+        _doorWatch = _on.Has(ModuleId.Developer) ? new DoorWatch(_doors!, text => Record(new NoteRecord(Now(), text))) : null;
         CreateModules();
         _pathsAtPerf = default;
         _pathGuard = _on.Has(ModuleId.Trailhead) ? new PathGuard() : null;
@@ -103,7 +116,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             _blackbox = Blackbox.Open(
                 new HeaderRecord(0, HeaderRecord.CurrentFormat, ModInfo.Version, gameBuild, _map, _role, DateTime.UtcNow, _on.ToString(), Engine),
                 _name, settings.RecordingSize.Value * 1024L * 1024L, settings.RecordingsKept.Value, log);
-            _paths = new PathMonitor(Record);
+            _paths = new PathMonitor(Record, _doors!);
         }
 
         _inRaid = true;
@@ -137,11 +150,15 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _held.Clear();
         _humans.Clear();
         _typesSeen.Clear();
+        _layerQueue.Clear();
+        _layers.Clear();
         _modules.Clear();
         _scheduler.Clear();
         _blackbox = null;
         _paths = null;
         _pathGuard = null;
+        _doors = null;
+        _doorWatch = null;
         _controller = null;
         _thinking = null;
         patches.ClearHits();
@@ -176,6 +193,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _scheduler.Remove(bot.Id);
         _held.Remove(bot);
         _pathGuard?.RemoveBot(bot.Id);
+        _navigator.Cancel(bot);
         bot.Mind.SetLease(null);
         foreach (IBotModule module in _modules.ToArray())
         {
@@ -227,7 +245,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             if (answer != PathAnswer.Search)
             {
                 _stats.CountSkipped(answer);
-                _paths?.Skipped();
+                _paths?.Skipped(_thinking?.Id ?? 0);
                 return false;
             }
         }
@@ -304,6 +322,11 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             return;
         }
 
+        if (_meter.OutriderNow >= SlowMs && _slowNotes++ < MaxSlowNotes)
+        {
+            Record(new NoteRecord(now, FormattableString.Invariant($"Outrider itself used {_meter.OutriderNow:F1} ms in one frame")));
+        }
+
         int game = Il2CppSystem.GC.CollectionCount(0);
         int mod = GC.CollectionCount(0);
         if (frameMs >= StallMs && now >= StallWarmUp)
@@ -355,8 +378,12 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         {
             _nextTick = now + TickInterval;
             TickModules(now);
+            WatchDoors(now);
         }
 
+        _navigator.EveryFrame(now);
+        _paths?.FollowPartialPath(now);
+        ReadOneLayer(now);
         int count = _scheduler.Collect(now, _due);
         for (int i = 0; i < count; i++)
         {
@@ -382,9 +409,9 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
 
         BotSnapshot snapshot = bot.ReadSnapshot(now, _humans);
-        if (_typesSeen.Add(bot.BotType))
+        if (_blackbox is not null && _typesSeen.Add(bot.BotType))
         {
-            Record(new LayersRecord(now, bot.BotType, bot.ReadLayers()));
+            _layerQueue.Enqueue(bot);
         }
 
         _requests.Clear();
@@ -426,6 +453,36 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _scheduler.SetInterval(bot.Id, Engine.IntervalFor(result.Tier, bot.Held), now);
     }
 
+    /// <summary>
+    /// Lists the native behaviours of each bot type, one per frame. The first use of a behaviour class can take
+    /// milliseconds, so a boss with many of them would otherwise cause a visible hitch.
+    /// </summary>
+    private void ReadOneLayer(float now)
+    {
+        if (!_layerQueue.TryPeek(out BotHandle? bot))
+        {
+            return;
+        }
+
+        if (!bot.IsAlive())
+        {
+            // The next bot of this type gets another chance.
+            _typesSeen.Remove(bot.BotType);
+        }
+        else if (bot.ReadLayer(_layers.Count) is { } layer)
+        {
+            _layers.Add(layer);
+            return;
+        }
+        else
+        {
+            Record(new LayersRecord(now, bot.BotType, _layers.ToArray()));
+        }
+
+        _layerQueue.Dequeue();
+        _layers.Clear();
+    }
+
     private void Begin(BotHandle bot, Lease lease, float now)
     {
         _stats.Leases++;
@@ -453,6 +510,8 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         {
             Guard(module, "stop", () => module.Stop(bot, reason, now));
         }
+
+        _navigator.Cancel(bot);
 
         bot.ReturnToNative();
     }
@@ -520,9 +579,26 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
     }
 
+    private void WatchDoors(float now)
+    {
+        if (_doorWatch is null)
+        {
+            return;
+        }
+
+        foreach (BotHandle bot in _byId.Values)
+        {
+            if (bot.IsAlive())
+            {
+                _doorWatch.See(bot, now);
+            }
+        }
+    }
+
     private void SlowUpdate(float now)
     {
         _paths?.EverySecond();
+        _doors?.EverySecond();
         RaidRole current = FikaRole.Read();
         if (current != _role)
         {
@@ -668,7 +744,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
 
         if (_on.Has(ModuleId.Developer))
         {
-            _modules.Add(new TakeoverTest(settings, log));
+            _modules.Add(new TakeoverTest(settings, log, _navigator, _doors!));
         }
     }
 
@@ -720,7 +796,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         patches.SetHits(PatchTargets.BrainMeter.Id, _stats.BrainPasses);
         patches.SetHits(PatchTargets.FindPath.Id, _paths?.Requests ?? 0);
         return new SummaryData(_name, _map, _role, _on, duration, _bots.Count, _errors, _halted, _stats, _meter, _paths,
-            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault()?.Sessions ?? []);
+            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault(), _navigator, _doors, _doorWatch);
     }
 }
 

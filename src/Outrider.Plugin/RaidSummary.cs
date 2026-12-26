@@ -9,7 +9,7 @@ namespace Outrider.Plugin;
 internal sealed record SummaryData(
     string Name, string Map, RaidRole Role, ModuleSet Modules, float Duration, int BotsLeft, int Errors, bool Halted,
     RaidStats Stats, FrameMeter Meter, PathMonitor? Paths, int MaxBacklog, long Dropped,
-    IReadOnlyDictionary<string, long> Hits, IReadOnlyList<TakeoverSession> Tests);
+    IReadOnlyDictionary<string, long> Hits, TakeoverTest? Test, Navigator Navigator, DoorMap? Doors, DoorWatch? DoorWatch);
 
 /// <summary>Writes a short Markdown summary per raid and adds one line to the benchmark table.</summary>
 internal static class RaidSummary
@@ -85,6 +85,10 @@ internal static class RaidSummary
             Line($"## Native pathfinding");
             Line($"");
             Line($"- Searches done: {paths.Requests}; failed: {paths.Failures}; time spent: {paths.SearchMs:F0} ms");
+            Line($"- Doors known to the game's navigation: {raid.Doors?.Doors.Count}");
+            BurstStats bursts = raid.Paths.Bursts;
+            Line($"- Times a bot had a failed search in a frame: {bursts.Total}; a later search in that frame succeeded: {bursts.Recovered} (lost up to {bursts.MostLostBeforeSuccess:F1} ms first); cut short by Trailhead: {bursts.CutShort}");
+            Line($"- Long failed paths searched on from where they stopped: {raid.Paths.Followed.Values.Sum()}; goal reached: {raid.Paths.Followed.GetValueOrDefault(true)}");
             Line($"- Frames over 50 ms after the first 20 s: {s.Stalls}. The web page shows their causes.");
         }
 
@@ -111,24 +115,66 @@ internal static class RaidSummary
             Line($"- Ended, {reason}: {count}");
         }
 
-        if (raid.Tests.Count > 0)
+        if (raid.Navigator.Results.Count > 0)
+        {
+            Line($"");
+            Line($"## Outrider's own movement");
+            Line($"");
+            foreach ((JourneyResult result, int count) in raid.Navigator.Results.OrderByDescending(pair => pair.Value))
+            {
+                Line($"- {result}: {count}");
+            }
+
+            Line($"- Bots freed while moving: {raid.Navigator.Recoveries}; longest queue for a path search: {raid.Navigator.LongestQueue}");
+            Line($"- Partial paths followed on long ways: {raid.Navigator.Stages}; slow searches by the game: {raid.Navigator.Thorough}");
+        }
+
+        if (raid.Test is { } takeover)
+        {
+            Line($"");
+            Line($"## Doors checked for the test");
+            Line($"");
+            foreach ((string check, int count) in takeover.DoorChecks.OrderByDescending(pair => pair.Value))
+            {
+                Line($"- {check}: {count}");
+            }
+        }
+
+        if (raid.DoorWatch is { Crossings.Count: > 0 } watch)
+        {
+            Line($"");
+            Line($"## Doorways crossed");
+            Line($"");
+            Line($"| Bot controlled by | Door | Times | Average time near it, s |");
+            Line($"|---|---|---:|---:|");
+            foreach (((bool ours, string state), DoorWatch.Tally tally) in watch.Crossings.OrderBy(pair => pair.Key))
+            {
+                Line($"| {(ours ? "Outrider" : "Game")} | {state} | {tally.Count} | {tally.Seconds / tally.Count:F1} |");
+            }
+        }
+
+        IReadOnlyList<TakeoverSession> tests = raid.Test?.Sessions ?? [];
+        if (tests.Count > 0)
         {
             Line($"");
             Line($"## Takeover test");
             Line($"");
-            foreach (var group in raid.Tests.GroupBy(test => test.Release).OrderBy(group => group.Key))
+            foreach (var group in tests.GroupBy(test => test.Release).OrderBy(group => group.Key))
             {
                 Line($"- Release {group.Key}: {group.Count()}");
             }
 
             Line($"");
-            Line($"| Bot | Type | Move | Release | Moved afterwards | Before | After | Last position | Lost |");
-            Line($"|---:|---|---|---|---:|---|---|---|---|");
-            foreach (TakeoverSession test in raid.Tests)
+            Line($"| Bot | Type | Move | Release | Moved afterwards | Before | After | Door | Long trip | Freed | Last position | Lost |");
+            Line($"|---:|---|---|---|---:|---|---|---|---|---:|---|---|");
+            foreach (TakeoverSession test in tests)
             {
                 string lost = test.Lost == LostReason.None ? "" : string.Create(CultureInfo.InvariantCulture, $"{test.Lost} at {test.LostTime:F0} s");
                 Vec3 at = test.LastPosition;
-                Line($"| {test.BotId} | {test.BotType} | {test.Move} | {test.Release} | {test.DistanceAfterRelease:F1} m | {test.LayerBefore} | {test.DecisionAfter} | {at.X:F0}, {at.Y:F0}, {at.Z:F0} | {lost} |");
+                string door = test.DoorStates.Count == 0 ? "" : string.Create(CultureInfo.InvariantCulture,
+                    $"{string.Join(" > ", test.DoorStates)}; {(test.PassedWhile is null ? "not passed" : $"passed while {test.PassedWhile}")}, {test.DoorDistance:F1} m");
+                string trip = test.LongTrip == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $"{test.LongTrip:F0} m, {test.Stages} partial paths");
+                Line($"| {test.BotId} | {test.BotType} | {test.Move} | {test.Release} | {test.DistanceAfterRelease:F1} m | {test.LayerBefore} | {test.DecisionAfter} | {door} | {trip} | {test.Recoveries} | {at.X:F0}, {at.Y:F0}, {at.Z:F0} | {lost} |");
             }
         }
 

@@ -46,9 +46,13 @@ public sealed record BotEndRecord(float Time, int Bot, string Reason) : Blackbox
 /// <summary>The game replaced this bot's brain.</summary>
 public sealed record BrainRecord(float Time, int Bot) : BlackboxRecord(Time);
 
+/// <param name="End">Where the part of the path that Unity did find stops.</param>
+/// <param name="Door">State of the door closest to that end; null when none is near.</param>
+/// <param name="DoorDistance">Metres from that end to the door.</param>
 public sealed record PathFailRecord(
     float Time, Vec3 From, Vec3 To, string Unity, float ShortBy, bool FromOnMesh, bool ToOnMesh,
-    int Bot = 0) : BlackboxRecord(Time);
+    int Bot = 0, Vec3? End = null, string? Door = null, float DoorDistance = 0,
+    int Parts = 0, bool Reached = false) : BlackboxRecord(Time);
 
 /// <summary>Averages since the previous record of this kind. The path numbers are totals.</summary>
 public sealed record PerfRecord(

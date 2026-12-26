@@ -67,14 +67,29 @@ internal sealed class BotHandle(BotOwner owner, int id)
         return new TakeoverObservation(time, ToCore(Position()), true, HasEnemy(), NativeUpdates, Decision());
     }
 
-    public bool MoveTo(Vector3 destination)
+    /// <param name="thorough">Lets the game link a way through its own waypoints when a direct search fails. Can take over 10 ms.</param>
+    public bool MoveTo(Vector3 destination, bool thorough = false)
     {
         owner.Mover.Stop();
         owner.Mover.SetPose(StandingPose);
         owner.Mover.SetTargetMoveSpeed(WalkSpeed);
-        NavMeshPathStatus status = owner.Mover.GoToPoint(destination, true, ReachDistance);
+        NavMeshPathStatus status = owner.Mover.GoToPoint(destination, true, ReachDistance, onlyShortTrie: !thorough);
         return status == NavMeshPathStatus.PathComplete;
     }
+
+    /// <summary>
+    /// Runs the game's own door code: it opens the door in the bot's way. Native actions call it on every
+    /// brain update, so a held bot needs it from us, or it walks through shut doors.
+    /// </summary>
+    public void UseDoors() => owner.DoorOpener?.UpdateDoorInteractionStatus();
+
+    /// <summary>What the game's door code thinks, for notes.</summary>
+    public string DoorThoughts() => owner.DoorOpener is { } opener
+        ? $"near {opener.NearDoor}, door to open {opener.HaveDoorToOpen}, interacting {opener.Interacting}, last {opener._lastFrameDoorInteractionStatus}"
+        : "no door code";
+
+    /// <summary>True while the game's own door handling is busy with this bot.</summary>
+    public bool AtDoor() => owner.DoorOpener is { } opener && (opener.Interacting || opener.NearDoor);
 
     public void LookAhead() => owner.Steering.LookToMovingDirection();
 
@@ -135,17 +150,11 @@ internal sealed class BotHandle(BotOwner owner, int id)
             lease is null ? 0 : Wish.Priority).Rounded();
     }
 
-    /// <summary>The native behaviours this bot has, in the game's own order.</summary>
-    public List<NativeLayer> ReadLayers()
+    /// <returns>One native behaviour, in the game's own order, or null after the last one.</returns>
+    public NativeLayer? ReadLayer(int index)
     {
-        var result = new List<NativeLayer>();
         var layers = owner.Brain?.BaseBrain?._activeLayers;
-        for (int i = 0; i < (layers?.Count ?? 0); i++)
-        {
-            result.Add(new NativeLayer(layers![i].Name(), layers[i].Priority));
-        }
-
-        return result;
+        return index < (layers?.Count ?? 0) ? new NativeLayer(layers![index].Name(), layers[index].Priority) : null;
     }
 
     public static Vec3 ToCore(Vector3 value) => new(value.x, value.y, value.z);

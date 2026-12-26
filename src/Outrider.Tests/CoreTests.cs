@@ -83,7 +83,7 @@ public class TakeoverSessionTests
 {
     private static readonly Vec3 Goal = new(10, 0, 0);
 
-    private static TakeoverSession New() => new(1, default, Goal, 0, TakeoverSettings.Default);
+    private static TakeoverSession New() => new(1, default, Goal, new TakeoverSettings());
 
     private static TakeoverObservation At(float time, float x, long updates = 0, string? decision = null, bool alive = true, bool enemy = false) =>
         new(time, new Vec3(x, 0, 0), alive, enemy, updates, decision);
@@ -94,7 +94,7 @@ public class TakeoverSessionTests
         TakeoverSession session = New();
         session.Tick(At(1, 5));
         Assert.True(session.HoldsBot);
-        session.Tick(At(2, 9));
+        session.EndMove(MoveResult.Arrived, At(2, 9));
         Assert.Equal(MoveResult.Arrived, session.Move);
         Assert.False(session.HoldsBot);
         session.Tick(At(3, 9, 5, "patrol"));
@@ -106,7 +106,7 @@ public class TakeoverSessionTests
     public void ReleaseFailsWhenNativeBrainStaysSilent()
     {
         TakeoverSession session = New();
-        session.Tick(At(1, 9));
+        session.EndMove(MoveResult.Arrived, At(1, 9));
         session.Tick(At(47, 14));
         Assert.Equal(ReleaseResult.Failed, session.Release);
     }
@@ -115,32 +115,23 @@ public class TakeoverSessionTests
     public void MotionlessBotNeedsReview()
     {
         TakeoverSession session = New();
-        session.Tick(At(1, 9));
+        session.EndMove(MoveResult.Arrived, At(1, 9));
         session.Tick(At(47, 9, 500, "holdPosition"));
         Assert.Equal(ReleaseResult.Review, session.Release);
     }
 
     [Fact]
-    public void StallsWithoutProgress()
+    public void RecordsWhatTheDoorDidAndWhenItWasPassed()
     {
         TakeoverSession session = New();
-        session.Tick(At(3, 1));
-        session.Tick(At(8, 1.1f));
-        Assert.True(session.HoldsBot);
-        session.Tick(At(9, 1.1f));
-        Assert.Equal(MoveResult.Stalled, session.Move);
-    }
-
-    [Fact]
-    public void TimesOutEvenWithProgress()
-    {
-        TakeoverSession session = New();
-        for (int i = 1; i <= 40; i++)
-        {
-            session.Tick(At(i, -i));
-        }
-
-        Assert.Equal(MoveResult.TimedOut, session.Move);
+        session.SeeDoor("Shut", 5, false);
+        session.SeeDoor("Shut", 2, false);
+        session.SeeDoor("Interacting", 1, false);
+        session.SeeDoor("Open", 0.3f, true);
+        session.SeeDoor("Shut", 2, true);
+        Assert.Equal(["Shut", "Interacting", "Open", "Shut"], session.DoorStates);
+        Assert.Equal("Open", session.PassedWhile);
+        Assert.Equal(0.3f, session.DoorDistance);
     }
 
     [Fact]

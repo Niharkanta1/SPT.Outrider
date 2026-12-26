@@ -11,8 +11,8 @@ public enum MoveResult
 {
     Pending,
     Arrived,
-    PathRejected,
-    Stalled,
+    NoPath,
+    Stuck,
     TimedOut,
     Interrupted,
     BotLost,
@@ -51,16 +51,7 @@ public enum LostReason
     Replaced,
 }
 
-public readonly record struct TakeoverSettings(
-    float ArrivalDistance = 1.5f,
-    float MoveTimeout = 40f,
-    float StallTime = 6f,
-    float StallDistance = 0.4f,
-    float ObserveTime = 45f,
-    int MinNativeUpdates = 10)
-{
-    public static TakeoverSettings Default => new(1.5f);
-}
+public sealed record TakeoverSettings(float ActiveDistance = 0.4f, float ObserveTime = 45, int MinNativeUpdates = 10);
 
 /// <summary>What the game side saw this tick. Contains copied values only.</summary>
 public readonly record struct TakeoverObservation(
@@ -73,29 +64,24 @@ public readonly record struct TakeoverObservation(
     bool Dead = false);
 
 /// <summary>
-/// One takeover test: control a bot until it arrives or the move ends, then release it and
+/// One takeover test: control a bot until its journey ends, then release it and
 /// check that the native brain carries on. Contains no game calls.
 /// </summary>
 public sealed class TakeoverSession
 {
     private readonly TakeoverSettings _settings;
-    private readonly float _startTime;
-    private Vec3 _progressPosition;
-    private float _progressTime;
     private float _releaseTime;
     private Vec3 _releasePosition;
     private long _releaseUpdates;
     private string? _firstDecision;
     private bool _changedDecision;
+    private readonly List<string> _doorStates = [];
 
-    public TakeoverSession(int botId, Vec3 start, Vec3 destination, float time, TakeoverSettings settings)
+    public TakeoverSession(int botId, Vec3 start, Vec3 destination, TakeoverSettings settings)
     {
         BotId = botId;
         Destination = destination;
         _settings = settings;
-        _startTime = time;
-        _progressPosition = start;
-        _progressTime = time;
         LastPosition = start;
     }
 
@@ -108,7 +94,22 @@ public sealed class TakeoverSession
     /// <summary>The native behaviour that was active before the takeover.</summary>
     public string? LayerBefore { get; init; }
 
-    public string? DecisionBefore { get; init; }
+    /// <summary>Every state of the door on the way, in order; empty without a door.</summary>
+    public IReadOnlyList<string> DoorStates => _doorStates;
+
+    /// <summary>State of the door when the bot was first seen on its far side; null when it never got there.</summary>
+    public string? PassedWhile { get; private set; }
+
+    /// <summary>How close the bot came to the middle of the doorway.</summary>
+    public float DoorDistance { get; private set; } = float.MaxValue;
+
+    /// <summary>Straight distance to the goal at the start, for trips the game cannot search in one go; otherwise 0.</summary>
+    public float LongTrip { get; init; }
+
+    /// <summary>Partial paths followed on the way.</summary>
+    public int Stages { get; set; }
+
+    public int Recoveries { get; set; }
 
     /// <summary>The latest native decision seen after release.</summary>
     public string? DecisionAfter { get; private set; }
@@ -129,6 +130,21 @@ public sealed class TakeoverSession
 
     /// <summary>True while the native brain must be held back.</summary>
     public bool HoldsBot => Phase == TakeoverPhase.Moving;
+
+    /// <param name="beyond">The bot is on the far side of the doorway.</param>
+    public void SeeDoor(string state, float distance, bool beyond)
+    {
+        if (_doorStates.Count == 0 || _doorStates[^1] != state)
+        {
+            _doorStates.Add(state);
+        }
+
+        DoorDistance = Math.Min(DoorDistance, distance);
+        if (beyond)
+        {
+            PassedWhile ??= state;
+        }
+    }
 
     /// <summary>Ends the move early. Observation of the release still follows.</summary>
     public void EndMove(MoveResult result, TakeoverObservation now)
@@ -179,42 +195,14 @@ public sealed class TakeoverSession
         LastPosition = now.Position;
         if (Phase == TakeoverPhase.Moving)
         {
-            TickMove(now);
+            if (now.HasEnemy)
+            {
+                EndMove(MoveResult.Interrupted, now);
+            }
         }
         else
         {
             TickObserve(now);
-        }
-    }
-
-    private void TickMove(TakeoverObservation now)
-    {
-        if (now.HasEnemy)
-        {
-            EndMove(MoveResult.Interrupted, now);
-            return;
-        }
-
-        if (now.Position.DistanceTo(Destination) <= _settings.ArrivalDistance)
-        {
-            EndMove(MoveResult.Arrived, now);
-            return;
-        }
-
-        if (now.Time - _startTime >= _settings.MoveTimeout)
-        {
-            EndMove(MoveResult.TimedOut, now);
-            return;
-        }
-
-        if (now.Position.DistanceTo(_progressPosition) >= _settings.StallDistance)
-        {
-            _progressPosition = now.Position;
-            _progressTime = now.Time;
-        }
-        else if (now.Time - _progressTime >= _settings.StallTime)
-        {
-            EndMove(MoveResult.Stalled, now);
         }
     }
 
@@ -234,7 +222,7 @@ public sealed class TakeoverSession
         }
 
         bool resumed = now.NativeUpdates - _releaseUpdates >= _settings.MinNativeUpdates && _firstDecision is not null;
-        bool active = _changedDecision || DistanceAfterRelease >= _settings.StallDistance;
+        bool active = _changedDecision || DistanceAfterRelease >= _settings.ActiveDistance;
         Release = !resumed ? ReleaseResult.Failed : active ? ReleaseResult.Clean : ReleaseResult.Review;
         Phase = TakeoverPhase.Finished;
     }
