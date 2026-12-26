@@ -1,13 +1,14 @@
 # M2 Test Guide
 
-## Current check: build 0.4.5, looser path limits
+M2 passed on 2026-12-26. The current test is in `M3_TEST.md`.
 
-0.4.5 lets a bot lose 16 ms in a burst (was 8) and all bots together 30 ms in a frame (was 10). Any hosted raid on Interchange or Customs with Trailhead on, about 8 minutes, confirms it. It can be combined with the first M3 raid.
+## Finished: build 0.4.5, looser path limits
 
-| Look at | Where | Good | Bad |
-|---|---|---|---|
-| Limit too strict | Summary, "cut short by Trailhead" | A few | A quarter of all attempts, as on Interchange with 0.4.3 |
-| Limit too loose | Summary, all native bot brains, max | Below about 50 ms | Freezes of 100 ms or more from path searches |
+0.4.5 lets a bot lose 16 ms in a burst (was 8) and all bots together 30 ms in a frame (was 10). One hosted Interchange raid on 2026-12-26 (730 s, up to 30 bots), Trailhead on, no Outrider errors:
+
+- Trailhead cut 1 of 213 attempts short (61 of 208 with 0.4.3).
+- 10 of the 11 noted bursts found a way. The other one belonged to a bot that searched together with 10 others.
+- No freeze from path searches. The slowest frames took 52 to 62 ms, when 6 to 11 bots searched at once; most of those searches succeeded.
 
 ---
 

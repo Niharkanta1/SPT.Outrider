@@ -14,7 +14,7 @@ internal sealed class PluginSettings
     public PluginSettings(ConfigFile config)
     {
         Module(ModuleId.Trailhead, true, "Navigation. Skips path searches that are bound to fail, which freeze the game on large maps. Takes effect in the next raid.");
-        Module(ModuleId.Overwatch, true, "Combat." + NotBuilt);
+        Module(ModuleId.Overwatch, true, "Combat. Bots run to cover under fire, retreat to heal when badly hurt, and look for a target they lost. Takes effect in the next raid.");
         Module(ModuleId.Magpie, true, "Looting." + NotBuilt);
         Module(ModuleId.Errand, true, "Objectives." + NotBuilt);
         Module(ModuleId.Blackbox, true, "Records what every bot does, for the raid report. Changes no behaviour. Takes effect in the next raid.");

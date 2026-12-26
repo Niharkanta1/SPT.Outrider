@@ -10,6 +10,7 @@ namespace Outrider.Plugin;
 internal sealed class BotHandle(BotOwner owner, int id)
 {
     private const float WalkSpeed = 0.7f;
+    private const float RunSpeed = 1f;
     private const float StandingPose = 1f;
     private const float ReachDistance = 0.7f;
 
@@ -31,6 +32,8 @@ internal sealed class BotHandle(BotOwner owner, int id)
     public (string? Name, int Priority) Wish { get; set; }
 
     public float NextWish { get; set; }
+
+    public float NextKnowledge { get; set; }
 
     public string BotType { get; } = owner.Role.ToString();
 
@@ -68,11 +71,16 @@ internal sealed class BotHandle(BotOwner owner, int id)
     }
 
     /// <param name="thorough">Lets the game link a way through its own waypoints when a direct search fails. Can take over 10 ms.</param>
-    public bool MoveTo(Vector3 destination, bool thorough = false)
+    public bool MoveTo(Vector3 destination, bool thorough = false, bool run = false)
     {
+        if (owner.BotLay is { IsLay: true } lay)
+        {
+            lay.GetUp(false);
+        }
+
         owner.Mover.Stop();
         owner.Mover.SetPose(StandingPose);
-        owner.Mover.SetTargetMoveSpeed(WalkSpeed);
+        owner.Mover.SetTargetMoveSpeed(run ? RunSpeed : WalkSpeed);
         NavMeshPathStatus status = owner.Mover.GoToPoint(destination, true, ReachDistance, onlyShortTrie: !thorough);
         return status == NavMeshPathStatus.PathComplete;
     }
@@ -93,9 +101,126 @@ internal sealed class BotHandle(BotOwner owner, int id)
 
     public void LookAhead() => owner.Steering.LookToMovingDirection();
 
+    public Vector3 LookDirection() => owner.LookDirection;
+
+    public void LookTo(Vector3 direction) => owner.Steering.LookToDirection(direction);
+
+    /// <summary>The bot's current target, or zero.</summary>
+    public int TargetId() => owner.Memory?.GoalEnemy?.Person?.Id ?? 0;
+
+    public bool CanRun() => owner.CanSprintPlayer && !owner.Mover.NoSprint;
+
+    public void KeepRunning()
+    {
+        if (!owner.Mover.Sprinting && CanRun())
+        {
+            owner.Sprint(true);
+        }
+    }
+
+    public void StopRunning()
+    {
+        if (owner.Mover.Sprinting)
+        {
+            owner.Sprint(false);
+        }
+    }
+
+    public void LookAtTarget()
+    {
+        if (owner.Memory?.GoalEnemy is { } enemy)
+        {
+            owner.Steering.LookToPoint(enemy.EnemyLastPosition + Vector3.up);
+        }
+    }
+
+    /// <summary>All body parts together, 0 to 1.</summary>
+    public float Health() => owner.HealthController?.GetBodyPartHealth(EBodyPart.Common, false).Normalized ?? 1;
+
+    /// <summary>Seconds since the last hit, or a large number.</summary>
+    public float SinceHit() => owner.Memory is { LastTimeHit: > 0 } memory ? Time.time - memory.LastTimeHit : float.MaxValue;
+
+    public bool InCover() => owner.Memory?.IsInCover ?? false;
+
+    /// <summary>The game's own cover places around a point near the bot.</summary>
+    public Il2CppSystem.Collections.Generic.List<CustomNavigationPoint>? CoverPoints(Vector3 around, float distance) => owner.Covers?.GetClosePoints(around, distance);
+
+    /// <summary>Not blocked, and not taken by another bot. The game knows bots by its own numbers, not by <see cref="Id"/>.</summary>
+    public bool CanUse(CustomNavigationPoint point) => !point.IsSpotted && point.IsFreeById(owner.Id);
+
+    public void StandUp() => owner.Mover.SetPose(StandingPose);
+
+    /// <summary>Makes the bot as low as its cover.</summary>
+    public void DuckBehind(CoverLevel level) => owner.Mover.SetPose(level == CoverLevel.Stay ? StandingPose : 0);
+
+    /// <summary>Reserves the place, and lets the native brain go on from it afterwards.</summary>
+    public void TakeCoverPoint(CustomNavigationPoint point) => owner.Memory.SetCoverPoints(point, "Outrider");
+
+    public bool IsReloading() => owner.WeaponManager?.Reload?.Reloading ?? false;
+
+    /// <param name="below">Reloads only with less than this share of a magazine left.</param>
+    /// <returns>True when a reload started.</returns>
+    public bool TryReload(float below)
+    {
+        BotReload? reload = owner.WeaponManager?.IsWeaponReady == true ? owner.WeaponManager.Reload : null;
+        return reload is not null && !reload.Reloading && reload.MaxBulletCount > 0
+            && reload.BulletCount < reload.MaxBulletCount * below && reload.CanReload(false) && reload.TryReload();
+    }
+
+    public bool IsHealing() => owner.Medecine is { } medicine && (medicine.Using || medicine.FirstAid.Using || medicine.SurgicalKit.Using);
+
+    /// <summary>Wounds the bot has the means to treat.</summary>
+    public bool HasWounds() => owner.Medecine is { } medicine && 
+        ((medicine.FirstAid.Damaged && medicine.FirstAid.HaveSmth2Use) || medicine.SurgicalKit.HaveWork);
+
+    /// <returns>True when the bot started to treat a wound. The game can refuse without an error.</returns>
+    public bool TryHeal()
+    {
+        if (owner.Medecine is not { } medicine)
+        {
+            return false;
+        }
+
+        if (medicine.FirstAid.Have2Do && medicine.FirstAid.ShallStartUse())
+        {
+            medicine.FirstAid.TryApplyToCurrentPart(null, null);
+            if (medicine.FirstAid.Using)
+            {
+                return true;
+            }
+        }
+
+        if (medicine.SurgicalKit.HaveWork && medicine.SurgicalKit.ShallStartUse())
+        {
+            medicine.SurgicalKit.ApplyToCurrentPart(null);
+            return medicine.SurgicalKit.Using;
+        }
+
+        return false;
+    }
+
+    public void CancelHealing()
+    {
+        if (owner.Medecine is not { } medicine)
+        {
+            return;
+        }
+
+        if (medicine.FirstAid.Using)
+        {
+            medicine.FirstAid.CancelCurrent();
+        }
+
+        if (medicine.SurgicalKit.Using)
+        {
+            medicine.SurgicalKit.CancelCurrent();
+        }
+    }
+
     /// <summary>Leaves no movement of ours behind and asks the native brain for a fresh decision.</summary>
     public void ReturnToNative()
     {
+        StopRunning();
         owner.Mover.Stop();
         owner.Brain.BaseBrain?.CalcActionNextFrame();
     }
@@ -117,6 +242,39 @@ internal sealed class BotHandle(BotOwner owner, int id)
         }
 
         return (null, 0);
+    }
+
+    /// <summary>What the bot knows about its target, or null without one. Changes nothing.</summary>
+    /// <param name="time">Raid time for the record. The game stores its own times in Unity time.</param>
+    public KnowledgeRecord? ReadKnowledge(float time)
+    {
+        const float never = 9999;
+        EnemyInfo? enemy = owner.Memory?.GoalEnemy;
+        IPlayer? person = enemy?.Person;
+        if (enemy is null || person is null)
+        {
+            return null;
+        }
+
+        float unityTime = Time.time;
+        // The game also sets this mark for bots that only sensed the target; their time is then far in the past.
+        float sinceOwn = unityTime - enemy.PersonalLastSeenTime;
+        bool seenItself = enemy.HaveSeenPersonal && enemy.PersonalLastSeenTime > 0;
+        float since = unityTime - enemy.TimeLastSeenReal;
+        return new KnowledgeRecord(
+            time,
+            Id,
+            person.Id,
+            !person.IsAI,
+            enemy.VisibleType.ToString(),
+            seenItself,
+            seenItself ? Round(sinceOwn) : -1,
+            enemy.HaveSeen ? Round(Math.Clamp(since, 0, never)) : never,
+            ToCore(enemy.EnemyLastPosition),
+            ToCore(enemy.CurrPosition),
+            Held ? null : Decision());
+
+        static float Round(float value) => MathF.Round(value, 1);
     }
 
     /// <summary>Copies everything one evaluation needs. Game objects are not read again until the next one.</summary>

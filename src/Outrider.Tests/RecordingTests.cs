@@ -70,6 +70,7 @@ public class RecordingTests
             new BrainRecord(2, 1),
             new PathFailRecord(3, new Vec3(1.25f, 2, 3), default, "Partial", 4.5f, true, false),
             new PathFailRecord(3, default, default, "Partial", 4.5f, true, false, 2, new Vec3(1, 2, 3), "Locked", 1.5f, 3, true),
+            new KnowledgeRecord(4, 1, 7, true, "Sence", false, -1, 9999, new Vec3(1, 2, 3), new Vec3(4, 5, 6), "search"),
             new PerfRecord(4, 3, 1, 1, 1, 0, 8.3, 0.02, 0.1, 0, 0),
             new StallRecord(4, 410, 400, 390, 0.2, 200, 190, 20, 0, 1),
             new NoteRecord(5, "text"),

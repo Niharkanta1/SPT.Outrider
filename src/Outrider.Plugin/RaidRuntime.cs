@@ -44,6 +44,8 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     private readonly DecisionEngine _engine = new(Engine);
     private RaidStats _stats = new();
     private FrameMeter _meter = new();
+    /// <summary>Seconds between two samples of what one bot knows about its target.</summary>
+    private const float KnowledgeInterval = 0.5f;
     private Blackbox? _blackbox;
     private PathMonitor? _paths;
     private PathGuard? _pathGuard;
@@ -109,6 +111,19 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _doors = _on.Has(ModuleId.Blackbox) || _on.Has(ModuleId.Developer) ? new DoorMap() : null;
         _doorWatch = _on.Has(ModuleId.Developer) ? new DoorWatch(_doors!, text => Record(new NoteRecord(Now(), text))) : null;
         CreateModules();
+        try
+        {
+            if (_on.Has(ModuleId.Overwatch) && WarmUp.Run() is { } warmUp)
+            {
+                log.LogInfo(FormattableString.Invariant($"[Raid] Warm-up took {warmUp:F0} ms."));
+            }
+        }
+        catch (Exception error)
+        {
+            // Only a hitch in the first fight depends on it.
+            log.LogWarning($"[Raid] Warm-up stopped early: {error.Message}");
+        }
+
         _pathsAtPerf = default;
         _pathGuard = _on.Has(ModuleId.Trailhead) ? new PathGuard() : null;
         if (_on.Has(ModuleId.Blackbox))
@@ -440,6 +455,16 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
                 result.Lease?.Owner, result.Change == LeaseChange.None && result.Lease is null ? null : result.Reason));
         }
 
+        if (_blackbox is not null && snapshot.HasEnemy && now >= bot.NextKnowledge)
+        {
+            bot.NextKnowledge = now + KnowledgeInterval;
+            if (bot.ReadKnowledge(now) is { } knowledge)
+            {
+                Record(knowledge);
+                (knowledge.Human ? _stats.AboutHumans : _stats.AboutBots).Add(knowledge);
+            }
+        }
+
         if (result.Change is LeaseChange.Release or LeaseChange.Transfer)
         {
             HandBack(bot, before!, result.Reason, now);
@@ -738,7 +763,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         {
             if (_on.Has(id))
             {
-                _modules.Add(new StubModule(id));
+                _modules.Add(id == ModuleId.Overwatch ? new Overwatch(_navigator) : new StubModule(id));
             }
         }
 
@@ -796,12 +821,17 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         patches.SetHits(PatchTargets.BrainMeter.Id, _stats.BrainPasses);
         patches.SetHits(PatchTargets.FindPath.Id, _paths?.Requests ?? 0);
         return new SummaryData(_name, _map, _role, _on, duration, _bots.Count, _errors, _halted, _stats, _meter, _paths,
-            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault(), _navigator, _doors, _doorWatch);
+            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault(), _modules.OfType<Overwatch>().FirstOrDefault(), _navigator, _doors, _doorWatch);
     }
 }
 
 internal sealed class RaidStats
 {
+    /// <summary>What bots knew about players, and about other bots.</summary>
+    public KnowledgeStats AboutHumans { get; } = new();
+
+    public KnowledgeStats AboutBots { get; } = new();
+
     public int Spawned { get; set; }
 
     public int MaxBots { get; set; }

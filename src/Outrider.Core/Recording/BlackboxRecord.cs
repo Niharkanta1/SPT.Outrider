@@ -13,6 +13,7 @@ namespace Outrider.Core.Recording;
 [JsonDerivedType(typeof(BotEndRecord), "gone")]
 [JsonDerivedType(typeof(BrainRecord), "brain")]
 [JsonDerivedType(typeof(PathFailRecord), "path")]
+[JsonDerivedType(typeof(KnowledgeRecord), "enemy")]
 [JsonDerivedType(typeof(PerfRecord), "perf")]
 [JsonDerivedType(typeof(StallRecord), "stall")]
 [JsonDerivedType(typeof(NoteRecord), "note")]
@@ -53,6 +54,16 @@ public sealed record PathFailRecord(
     float Time, Vec3 From, Vec3 To, string Unity, float ShortBy, bool FromOnMesh, bool ToOnMesh,
     int Bot = 0, Vec3? End = null, string? Door = null, float DoorDistance = 0,
     int Parts = 0, bool Reached = false) : BlackboxRecord(Time);
+
+/// <summary>What a bot knows about its current target, next to the truth.</summary>
+/// <param name="Sight">The game's own word: Visible, Sence, GreenSence or NotVisible.</param>
+/// <param name="SinceOwn">Seconds since the bot itself saw the target; -1 for never.</param>
+/// <param name="SinceGroup">Seconds since anybody in the bot's group saw it; a large number for never.</param>
+/// <param name="Believed">Where the bot thinks the target is.</param>
+/// <param name="Real">Where the target really is.</param>
+public sealed record KnowledgeRecord(
+    float Time, int Bot, int Enemy, bool Human, string Sight, bool SeenItself, float SinceOwn, float SinceGroup,
+    Vec3 Believed, Vec3 Real, string? Decision) : BlackboxRecord(Time);
 
 /// <summary>Averages since the previous record of this kind. The path numbers are totals.</summary>
 public sealed record PerfRecord(

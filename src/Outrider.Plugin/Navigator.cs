@@ -14,7 +14,11 @@ internal sealed class Navigator
     private const float SampleRadius = 1;
     private const float ShortestStage = 15;
     private const float LongWay = 60;
+    private const float StopRunningAt = 2;
     private static readonly JourneySettings Settings = new();
+
+    /// <summary>A run ends at an exact place, such as behind a wall.</summary>
+    private static readonly JourneySettings RunSettings = new(ArrivalDistance: 1);
     private readonly Dictionary<int, Trip> _trips = [];
     private readonly Queue<Trip> _searches = new();
     private readonly NavMeshPath _path = new();
@@ -32,8 +36,8 @@ internal sealed class Navigator
     public int Thorough { get; private set; }
 
     /// <summary>Replaces any earlier goal of this bot.</summary>
-    public void Go(BotHandle bot, Vector3 goal, float now) =>
-        _trips[bot.Id] = new Trip(bot, goal, new Journey(BotHandle.ToCore(bot.Position()), BotHandle.ToCore(goal), now, Settings));
+    public void Go(BotHandle bot, Vector3 goal, float now, bool run = false) =>
+        _trips[bot.Id] = new Trip(bot, goal, new Journey(BotHandle.ToCore(bot.Position()), BotHandle.ToCore(goal), now, run ? RunSettings : Settings), run);
 
     /// <summary>Call about ten times a second for a bot with a goal.</summary>
     public (JourneyResult Result, int Recoveries, int Stages) Follow(BotHandle bot, float now)
@@ -43,7 +47,20 @@ internal sealed class Navigator
             throw new InvalidOperationException($"Bot {bot.Id} has no goal.");
         }
 
-        switch (trip.Journey.Tick(now, BotHandle.ToCore(bot.Position()), bot.AtDoor()))
+        bool atDoor = bot.AtDoor();
+        if (trip.Run)
+        {
+            if (atDoor || Vector3.Distance(bot.Position(), trip.Goal) < StopRunningAt)
+            {
+                bot.StopRunning();
+            }
+            else
+            {
+                bot.KeepRunning();
+            }
+        }
+
+        switch (trip.Journey.Tick(now, BotHandle.ToCore(bot.Position()), atDoor))
         {
             case JourneyOrder.Search:
                 _searches.Enqueue(trip);
@@ -101,14 +118,14 @@ internal sealed class Navigator
         {
             trip.Next = null;
             bool toGoal = next.Equals(trip.Goal);
-            bool found = trip.Bot.MoveTo(next);
+            bool found = trip.Bot.MoveTo(next, run: trip.Run);
             Stages += found && !toGoal ? 1 : 0;
             trip.Journey.Searched(now, found, toGoal ? null : BotHandle.ToCore(next));
             return;
         }
 
         Vector3 from = trip.Bot.Position();
-        if (Vector3.Distance(from, trip.Goal) <= LongWay && trip.Bot.MoveTo(trip.Goal))
+        if (Vector3.Distance(from, trip.Goal) <= LongWay && trip.Bot.MoveTo(trip.Goal, run: trip.Run))
         {
             trip.Journey.Searched(now, true);
             return;
@@ -125,7 +142,7 @@ internal sealed class Navigator
         bool thorough = !trip.TriedThorough;
         trip.TriedThorough = true;
         Thorough += thorough ? 1 : 0;
-        trip.Journey.Searched(now, thorough && trip.Bot.MoveTo(trip.Goal, true));
+        trip.Journey.Searched(now, thorough && trip.Bot.MoveTo(trip.Goal, true, trip.Run));
     }
 
     /// <returns>The goal, the end of a useful first part, or null.</returns>
@@ -156,7 +173,7 @@ internal sealed class Navigator
         }
     }
 
-    private sealed record Trip(BotHandle Bot, Vector3 Goal, Journey Journey)
+    private sealed record Trip(BotHandle Bot, Vector3 Goal, Journey Journey, bool Run)
     {
         public Vector3? Next { get; set; }
 

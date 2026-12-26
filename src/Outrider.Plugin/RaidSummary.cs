@@ -9,7 +9,7 @@ namespace Outrider.Plugin;
 internal sealed record SummaryData(
     string Name, string Map, RaidRole Role, ModuleSet Modules, float Duration, int BotsLeft, int Errors, bool Halted,
     RaidStats Stats, FrameMeter Meter, PathMonitor? Paths, int MaxBacklog, long Dropped,
-    IReadOnlyDictionary<string, long> Hits, TakeoverTest? Test, Navigator Navigator, DoorMap? Doors, DoorWatch? DoorWatch);
+    IReadOnlyDictionary<string, long> Hits, TakeoverTest? Test, Overwatch? Overwatch, Navigator Navigator, DoorMap? Doors, DoorWatch? DoorWatch);
 
 /// <summary>Writes a short Markdown summary per raid and adds one line to the benchmark table.</summary>
 internal static class RaidSummary
@@ -106,6 +106,61 @@ internal static class RaidSummary
             Line($"- Most corners in a failed native answer: {s.FailureCorners} (-1 means no array)");
         }
 
+        if (s.AboutHumans.Samples + s.AboutBots.Samples > 0)
+        {
+            Line($"");
+            Line($"## What bots know about their target");
+            Line($"");
+            Line($"| Target | Samples | Bot sees it | Only its group sees it | Nobody sees it | Never seen by the bot itself | Target moved unseen | Exact place known anyway | Average error then, m |");
+            Line($"|---|---:|---:|---:|---:|---:|---:|---:|---:|");
+            Knowledge("Player", s.AboutHumans);
+            Knowledge("Bot", s.AboutBots);
+        }
+
+        if (raid.Overwatch is { Search.Searches.Count: > 0 } overwatch)
+        {
+            Line($"");
+            Line($"## Searches for a lost target");
+            Line($"");
+            foreach (var group in overwatch.Search.Searches.GroupBy(search => search.Ended).OrderByDescending(group => group.Count()))
+            {
+                Line($"- Ended, {group.Key}: {group.Count()}");
+            }
+
+            Line($"");
+            Line($"| At, s | Bot | Type | Target | Lost for, s | Distance, m | Came within, m | Places checked | Restarts | Took, s | Ended |");
+            Line($"|---:|---:|---|---|---:|---:|---:|---:|---:|---:|---|");
+            foreach (SearchBehaviour.Search search in overwatch.Search.Searches)
+            {
+                Line($"| {search.Time:F0} | {search.Bot} | {search.BotType} | {(search.Human ? "Player" : "Bot")} | {search.LostFor:F0} | {search.Distance:F0} | {search.Nearest:F0} | {search.Checked} | {search.Restarts} | {search.Seconds:F0} | {search.Ended} |");
+            }
+        }
+
+        if (raid.Overwatch is { } fights && fights.Shelter.Runs.Count + fights.Shelter.NoPlace + fights.Shelter.CannotRun > 0)
+        {
+            Line($"");
+            Line($"## Runs to cover and retreats");
+            Line($"");
+            foreach (var group in fights.Shelter.Runs.GroupBy(run => (run.Kind, run.Ended)).OrderByDescending(group => group.Count()))
+            {
+                Line($"- {group.Key.Kind}, {group.Key.Ended}: {group.Count()}");
+            }
+
+            Line($"- No hiding place near: {fights.Shelter.NoPlace}");
+            Line($"- Could not run and fought on: {fights.Shelter.CannotRun}");
+            Line($"- Slowest choice of a place: {fights.Shelter.SlowestChoiceMs:F2} ms, of it the game's list of places: at most {fights.Shelter.SlowestListMs:F2} ms");
+            ShelterBehaviour.PlaceCounts places = fights.Shelter.Places;
+            Line($"- Choices: {places.Choices}; places listed: {places.Listed}; in range: {places.InRange}; tested: {places.Tested}; hiding: {places.Hiding}");
+            Line($"");
+            Line($"| At, s | Bot | Type | Kind | Before | Threat, m | Place, m | Health, % | After, % | Reloaded | Heals | Refused | Took, s | Ended |");
+            Line($"|---:|---:|---|---|---|---:|---:|---:|---:|---|---:|---:|---:|---|");
+            foreach (ShelterBehaviour.Run run in fights.Shelter.Runs)
+            {
+                string after = run.HealthAfter is { } left ? FormattableString.Invariant($"{left * 100:F0}") : "-";
+                Line($"| {run.Time:F0} | {run.Bot} | {run.BotType} | {run.Kind} | {run.Before} | {run.Threat:F0} | {run.Distance:F0} | {run.Health * 100:F0} | {after} | {(run.Reloaded ? "Yes" : "")} | {run.Heals} | {run.FailedHeals} | {run.Seconds:F1} | {run.Ended} |");
+            }
+        }
+
         Line($"");
         Line($"## Control");
         Line($"");
@@ -187,6 +242,9 @@ internal static class RaidSummary
         }
 
         return text.ToString();
+
+        void Knowledge(string target, KnowledgeStats known) =>
+            Line($"| {target} | {known.Samples} | {known.Seeing} | {known.GroupSees} | {known.NobodySees} | {known.NeverSeenItself} | {known.MovedUnseen} | {known.KnownAnyway} | {known.AverageError:F1} |");
 
         void Row(string name, SampleStats stats) =>
             Line($"| {name} | {stats.Average:F3} | {stats.Percentile(0.95):F3} | {stats.Max:F3} | {stats.Count} |");
