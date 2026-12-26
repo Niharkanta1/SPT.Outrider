@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Deterministic>true</Deterministic>
-    <Version>0.7.0</Version>
+    <Version>0.8.0</Version>
     <SptPath Condition="'$(SptPath)' == ''">F:\SPT-5.0</SptPath>
     <Interop>$(SptPath)\BepInEx\interop</Interop>
     <BepInExCore>$(SptPath)\BepInEx\core</BepInExCore>

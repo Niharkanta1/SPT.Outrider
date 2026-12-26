@@ -32,12 +32,14 @@ Most urgent first. A bot runs at most one. All of them end at once when the targ
 - **Does:** tests up to 24 of the game's cover places within 20 m, nearest first, for one where something solid stands between it and the enemy. Runs there.
 - **Ends:** on arrival; the game fights on from there. Also after 12 s, or when the bot is too slow.
 
-### 2. Retreat and recover (built, healing does not work yet)
+### 2. Retreat and recover (built, new treatment order in 0.7.1 not tested)
 
 - **Starts:** health below 35 to 55%, depending on the bot, while exposed or in sight of the enemy.
-- **Does:** runs to a hidden place 12 to 40 m away and at least 8 m further from the enemy. Ducks, reloads, then treats its wounds.
-- **Ends:** nothing left to treat, found by the enemy, hit, or after 45 s.
-- **Success:** health is higher or a bleeding has stopped. "The game says finished" is not enough, because a cancelled treatment looks the same.
+- **Does:** runs to a hidden place 12 to 40 m away and at least 8 m further from the enemy. Ducks, reloads, then treats its wounds: all first aid first (6 s each, 5 s apart by the game's own rule), surgery last (33 s).
+- **Ends:** nothing left to treat, found by the enemy, hit, or after 90 s.
+- **Success:** health is higher, a bleeding has stopped, or part of the medicine was used. "The game says finished" is not enough, because a cancelled treatment looks the same.
+- **Stuck treatments (built in 0.7.2, not tested):** the game cancels a treatment when the bot is hit, and Outrider does when the bot is found. If the weapon is still being put away at that moment, the treatment never reports its end. First aid then blocks the bot until the game's 30 s timer; no such timer was found for surgery. **Measured** once: 30.04 s, nothing treated, enemy in sight for much of it. Outrider ends a cancelled treatment that still runs after 2 to 3 s, for every bot, also those the game controls. The raid summary counts them and says whether the weapon was ready.
+- **To check with recordings:** other healing faults players report: body parts under 5% health are not healed, a bleeding costs more than the item has left, and surgery is tried on parts that cannot have it.
 
 ### 3. Search (built, works)
 
@@ -46,7 +48,9 @@ Most urgent first. A bot runs at most one. All of them end at once when the targ
 - **Ends:** sees the target, comes under fire, finds nothing, or after 75 s.
 - **Measured:** 30 of 47 searches in two raids ended with the bot seeing its target.
 
-### 4. Investigate (planned)
+### 4. Investigate (not needed for now)
+
+**Measured** in 10 raids: the game does this itself. Calm scavs spend about 64% of their time in its "target" behaviour, mostly holding after a sound; PMCs check sounds too. Kept here as an idea.
 
 - **Starts:** a shot or steps heard without a known enemy, or a dead teammate found.
 - **Does:** goes to an area, not a point. The area is larger the further away the sound was: radius about 10% of the distance for shots and 25% for steps, at least 3 m.
@@ -58,10 +62,19 @@ Most urgent first. A bot runs at most one. All of them end at once when the targ
 - **Does:** moves from cover to cover towards the enemy, at most 15 m at a time.
 - **Ends:** hit twice, loses the advantage, or arrives.
 
-### 6. Ambush (planned)
+### 6. Ambush (not needed for now)
+
+The game's own holding after a sound already looks like this.
 
 - **Starts:** a careful bot heard somebody come near and was not seen.
 - **Does:** stays still behind cover with its weapon on the most likely way in, up to 40 s.
+
+### 7. Peek (built in 0.8.0, not tested)
+
+- **Starts:** the bot is in cover, lost sight of its enemy 2 to 25 s ago, the place is 5 to 90 m away, and it is not healing, reloading or under fire.
+- **Does:** leans around the edge that the game knows for that cover place: slowly (3 s), quickly (0.9 s) or three very short times. Behind low cover without an edge it stands up for 1.4 s. Calm bots watch, bold ones look briefly, nervous ones jiggle.
+- **Ends:** sees the enemy (the game's combat takes over at once), comes under fire, or is done. Then a pause of 6 to 22 s.
+- **Left out:** jump peeks. The game lets bots jump, but they lose their aim. Maybe later for the Elite preset.
 
 ## Rules against odd behaviour
 

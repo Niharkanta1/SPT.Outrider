@@ -118,8 +118,8 @@ Every bot draws a profile when it spawns, plus -10 to +10 on each slider.
 
 | Question | How to find out |
 |---|---|
-| Do the multipliers reach the bot? | 0.7.0 reads them back and refuses values that two bots share; see the raid summary |
-| Does the game replace them during a raid? | 0.7.0 checks every 10 s, sets them again and counts it |
+| Do the multipliers reach the bot? | **Yes** (Customs, 0.7.0): 26 bots changed, read back as intended, none shared |
+| Does the game replace them during a raid? | **No** in one raid of 947 s; still checked every 10 s |
 | How do aim time, spread and first shot delay look in a raid? | The "Shooting" table of the summary, compared between presets as raids come in |
 
 If the multipliers fail, change a copy of the settings files per bot instead. The sliders stay the same.

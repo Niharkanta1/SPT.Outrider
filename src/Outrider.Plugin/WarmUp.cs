@@ -17,6 +17,7 @@ internal static class WarmUp
         typeof(EFT.BotMemory), typeof(EnemyInfo), typeof(BotReload), typeof(BotWeaponManager), typeof(BotMedecine), typeof(BotFirstAid),
         typeof(BotSurgicalKit), typeof(BotAbstractMeds), typeof(BotCoversData), typeof(CustomNavigationPoint), typeof(GroupPoint),
         typeof(BotLay), typeof(BotCurrentSettings), typeof(BotSettingsInGameModif), typeof(BotAimingData), typeof(AimingManager), typeof(ShootData), typeof(BotMover), typeof(BotSteering), typeof(LayersMaskController),
+        typeof(BotTilt), typeof(BotFollower), typeof(BotStandBy),
     ];
 
     private static bool _done;

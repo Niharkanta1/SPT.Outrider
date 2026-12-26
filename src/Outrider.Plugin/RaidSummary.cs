@@ -10,7 +10,8 @@ namespace Outrider.Plugin;
 internal sealed record SummaryData(
     string Name, string Map, RaidRole Role, ModuleSet Modules, float Duration, int BotsLeft, int Errors, bool Halted,
     RaidStats Stats, FrameMeter Meter, PathMonitor? Paths, int MaxBacklog, long Dropped,
-    IReadOnlyDictionary<string, long> Hits, TakeoverTest? Test, Overwatch? Overwatch, Navigator Navigator, DoorMap? Doors, DoorWatch? DoorWatch, FightWatch? Fights);
+    IReadOnlyDictionary<string, long> Hits, TakeoverTest? Test, Overwatch? Overwatch, Navigator Navigator, DoorMap? Doors, DoorWatch? DoorWatch, FightWatch? Fights, HealRescue? Rescue,
+    FallGuard? Falls, Errand? Errand, bool Practice);
 
 /// <summary>Writes a short Markdown summary per raid and adds one line to the benchmark table.</summary>
 internal static class RaidSummary
@@ -31,6 +32,60 @@ internal static class RaidSummary
         {
             log.LogError($"[Report] Could not write the summary: {error.Message}");
         }
+    }
+
+    /// <summary>One line per feature, so that a normal raid shows what worked, what did not, and what never came up.</summary>
+    private static void WriteChecks(SummaryData raid, Action<FormattableString> line)
+    {
+        line($"");
+        line($"## Feature checks");
+        line($"");
+        line($"- Practice mode (you take no damage): {(raid.Practice ? "ON for at least a part of this raid" : "off")}");
+        line($"");
+        line($"| Feature | Came up | Good | Notes |");
+        line($"|---|---:|---:|---|");
+        if (raid.Overwatch is { } fights)
+        {
+            var searches = fights.Search.Searches;
+            Row("Search", searches.Count, searches.Count(search => search.Ended == "saw the target"), "good: saw the target");
+            var cover = fights.Shelter.Runs.Where(run => run.Kind == ShelterKind.Cover).ToArray();
+            Row("Run to cover", cover.Length, cover.Count(run => run.Ended == "reached cover"), "good: reached cover");
+            var retreats = fights.Shelter.Runs.Where(run => run.Kind == ShelterKind.Retreat).ToArray();
+            Row("Retreat", retreats.Length, retreats.Count(run => run.Helped > 0 || run.Reloaded), "good: healed or reloaded");
+            PeekBehaviour peek = fights.Peek;
+            Row("Peek", peek.Started.Values.Sum(), peek.Saw, $"good: saw the target; drew fire {peek.DrewFire}; {string.Join(", ", peek.Started.Select(pair => $"{pair.Key} {pair.Value}"))}");
+        }
+
+        if (raid.Rescue is { } rescue)
+        {
+            Row("Stuck treatment ended", rescue.Rescued, rescue.Rescued, "each one is a bot that could not fight or heal");
+        }
+
+        if (raid.Errand is { } errand)
+        {
+            Row("PMC trips", errand.Trips, errand.Reached, $"good: got there; no way {errand.Unreachable}; asleep {errand.Asleep}");
+            var tasks = errand.Places.Where(place => place.Kind == PlaceKind.PlayerTask).ToArray();
+            Row("Your task places", tasks.Length, tasks.Count(place => place.Visits > 0), "good: a PMC group got there");
+            Row("Scavs sent back to their post", errand.ReturnsToPost, errand.ReturnsToPost, FormattableString.Invariant($"farthest calm scav {errand.FarthestCalmScav:F0} m from its post"));
+        }
+
+        if (raid.Falls is { } falls)
+        {
+            Row("Bot fell out of the map", falls.Rescued, falls.Rescued, $"put back; appeared off the ground: {falls.SpawnedOffGround}");
+        }
+
+        if (raid.Stats.Marks.Count > 0)
+        {
+            line($"");
+            line($"### Moments you marked");
+            line($"");
+            foreach ((float time, string text) in raid.Stats.Marks)
+            {
+                line($"- {time:F0} s: {text}");
+            }
+        }
+
+        void Row(string feature, int seen, int good, string note) => line($"| {feature} | {(seen == 0 ? "never" : seen.ToString(CultureInfo.InvariantCulture))} | {(seen == 0 ? "-" : good.ToString(CultureInfo.InvariantCulture))} | {note} |");
     }
 
     private static void AppendBenchmark(SummaryData raid)
@@ -197,6 +252,12 @@ internal static class RaidSummary
             Line($"");
             Line($"## Treatments");
             Line($"");
+            if (raid.Rescue is { } rescue)
+            {
+                Line($"- Cancelled treatments that never ended, freed by Outrider: {rescue.Rescued}; bots without a ready weapon among them: {rescue.Unarmed}");
+                Line($"");
+            }
+
             Line($"| Controlled by | Kind | Count | Helped | Interrupted by a hit | Median length, s | Longest, s |");
             Line($"|---|---|---:|---:|---:|---:|---:|");
             foreach (var group in fight.Treatments.GroupBy(treatment => (treatment.Held, treatment.Kind)))
@@ -206,6 +267,7 @@ internal static class RaidSummary
             }
         }
 
+        WriteChecks(raid, Line);
         Line($"");
         Line($"## Control");
         Line($"");

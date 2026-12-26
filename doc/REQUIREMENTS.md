@@ -293,7 +293,7 @@ Spawn control is out of scope for 1.0 and planned for 1.1 (FR-029).
 - Leave bosses and events to the game.
 - Turn off when another spawn mod is present, or when its server part is missing.
 
-**Acceptance:** In ten raids no bot appears too close to or in sight of a player, limits hold, and a raid is never without bots. Details: `spec/muster.md`.
+**Acceptance:** In ten raids no bot appears too close to or in sight of a player, limits hold, PMCs do not wipe out the scavs, and a raid is never without bots. Details: `spec/muster.md`.
 
 ### FR-030 — Quartermaster loadouts [1.1]
 

@@ -99,6 +99,20 @@ public class ShelterTests
     }
 
     [Fact]
+    public void OnlyACancelledTreatmentThatGoesOnIsStuck()
+    {
+        var watch = new StuckWatch();
+        Assert.False(watch.IsStuck(1, true, 10));
+        Assert.False(watch.IsStuck(1, true, 11));
+        Assert.False(watch.IsStuck(1, false, 11.5f)); // It ended by itself.
+        Assert.False(watch.IsStuck(1, true, 20));
+        Assert.False(watch.IsStuck(2, true, 21.5f));
+        Assert.True(watch.IsStuck(1, true, 22));
+        Assert.False(watch.IsStuck(1, true, 23)); // Tried once, now waits again.
+        Assert.True(watch.IsStuck(1, true, 25));
+    }
+
+    [Fact]
     public void NothingLastsForever()
     {
         var run = new ShelterPlan(ShelterKind.Retreat, 0, Settings);
@@ -107,6 +121,7 @@ public class ShelterTests
         Assert.Equal(ShelterOrder.Finished, blocked.Tick(1, JourneyResult.Stuck, 20, 2, false));
         var heal = new ShelterPlan(ShelterKind.Retreat, 0, Settings);
         heal.Tick(5, JourneyResult.Arrived, 20, 2, false);
-        Assert.Equal(ShelterOrder.Finished, heal.Tick(50, JourneyResult.Arrived, 20, 2, false));
+        Assert.Equal(ShelterOrder.Recover, heal.Tick(50, JourneyResult.Arrived, 20, 2, false)); // Surgery alone takes 33 s.
+        Assert.Equal(ShelterOrder.Finished, heal.Tick(95, JourneyResult.Arrived, 20, 2, false));
     }
 }

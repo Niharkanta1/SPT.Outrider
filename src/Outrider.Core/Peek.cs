@@ -1,0 +1,75 @@
+namespace Outrider.Core;
+
+public enum PeekKind
+{
+    /// <summary>Leans out carefully and watches.</summary>
+    Slow,
+
+    /// <summary>A short look.</summary>
+    Quick,
+
+    /// <summary>Several very short looks, to draw a shot or to see without being hit.</summary>
+    Jiggle,
+
+    /// <summary>Stands up behind low cover for a moment.</summary>
+    Over,
+}
+
+public static class PeekRules
+{
+    public const float SoonestAfterLoss = 2;
+    public const float LatestAfterLoss = 25;
+    public const float Nearest = 5;
+    public const float Farthest = 90;
+    public const float HealthNeeded = 0.3f;
+
+    /// <param name="side">The cover has an edge to lean around.</param>
+    /// <param name="low">The bot can look over the cover.</param>
+    /// <param name="dice">0 to 1.</param>
+    public static PeekKind? Choose(Personality who, bool side, bool low, float dice)
+    {
+        if (!side)
+        {
+            return low ? PeekKind.Over : null;
+        }
+
+        // Calm bots watch, bold ones look briefly, nervous ones jiggle.
+        float slow = 0.1f + (who.Composure / 250);
+        float quick = 0.15f + (who.Aggression / 400);
+        return dice < slow ? PeekKind.Slow : dice < slow + quick ? PeekKind.Quick : PeekKind.Jiggle;
+    }
+
+    public static float Pause(Personality who, float dice) => 6 + ((100 - who.Aggression) / 10) + (dice * 6);
+}
+
+/// <summary>When a bot is out of its cover during one peek. Contains no game calls.</summary>
+public sealed class PeekPlan
+{
+    private readonly float _start;
+    private readonly float _out;
+    private readonly float _in;
+    private readonly int _times;
+
+    public PeekPlan(PeekKind kind, float now)
+    {
+        Kind = kind;
+        _start = now;
+        (_times, _out, _in) = kind switch
+        {
+            PeekKind.Slow => (1, 3.0f, 0.4f),
+            PeekKind.Quick => (1, 0.9f, 0.4f),
+            PeekKind.Jiggle => (3, 0.5f, 0.6f),
+            _ => (1, 1.4f, 0.4f),
+        };
+    }
+
+    public PeekKind Kind { get; }
+
+    /// <returns>True while out, false while in, null when finished.</returns>
+    public bool? IsOut(float now)
+    {
+        float time = Math.Max(0, now - _start);
+        float cycle = _out + _in;
+        return time >= cycle * _times ? null : time % cycle < _out;
+    }
+}

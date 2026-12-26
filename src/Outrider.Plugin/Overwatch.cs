@@ -11,14 +11,14 @@ internal sealed class Overwatch : IBotModule
     private readonly ICombatBehaviour[] _behaviours;
     private readonly Dictionary<int, State> _states = [];
 
-    public Overwatch(Navigator navigator, Characters characters)
+    public Overwatch(Navigator navigator, Characters characters, bool peeks)
     {
         Characters = characters;
         Search = new SearchBehaviour(navigator);
         Shelter = new ShelterBehaviour(navigator);
 
         // Most urgent first.
-        _behaviours = [Shelter, Search];
+        _behaviours = peeks ? [Shelter, Search, Peek] : [Shelter, Search];
     }
 
     public ModuleId Id => ModuleId.Overwatch;
@@ -28,6 +28,8 @@ internal sealed class Overwatch : IBotModule
     public SearchBehaviour Search { get; }
 
     public ShelterBehaviour Shelter { get; }
+
+    public PeekBehaviour Peek { get; } = new();
 
     public ActivityRequest? Propose(BotHandle bot, in BotSnapshot snapshot)
     {

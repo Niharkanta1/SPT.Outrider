@@ -14,9 +14,9 @@ internal sealed class PluginSettings
     public PluginSettings(ConfigFile config)
     {
         Module(ModuleId.Trailhead, true, "Navigation. Skips path searches that are bound to fail, which freeze the game on large maps. Takes effect in the next raid.");
-        Module(ModuleId.Overwatch, true, "Combat. Bots run to cover under fire, retreat to heal when badly hurt, and look for a target they lost. Takes effect in the next raid.");
+        Module(ModuleId.Overwatch, true, "Combat. Bots run to cover under fire, peek out of it, retreat to heal when badly hurt, and look for a target they lost. Takes effect in the next raid.");
         Module(ModuleId.Magpie, true, "Looting." + NotBuilt);
-        Module(ModuleId.Errand, true, "Objectives." + NotBuilt);
+        Module(ModuleId.Errand, true, "Objectives. PMC groups travel between task places and other parts of the map; scavs stay near their post. Takes effect in the next raid.");
         Module(ModuleId.Blackbox, true, "Records what every bot does, for the raid report. Changes no behaviour. Takes effect in the next raid.");
 
         Difficulty = config.Bind("Difficulty", "Preset", DifficultyPreset.Normal,
@@ -29,6 +29,11 @@ internal sealed class PluginSettings
         ChangeBosses = config.Bind("Difficulty", "Also change bosses", false, "Bosses and their followers have their own values in the game.");
         Personality = config.Bind("Personality", "Profile", PersonalityChoice.Mixed,
             "What bots prefer to do. Mixed: every bot draws its own, depending on its type. Needs Overwatch. Takes effect in the next raid.");
+        Peek = config.Bind("Combat", "Peek", true, "Bots in cover lean out or look over it when they lost sight of their enemy.");
+        ScavLeash = config.Bind("Objectives", "Scavs stay within, metres", 60,
+            new ConfigDescription("How far a calm scav may go from the place where it appeared. 0: it roams as the game likes. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 300)));
+        PlayerTasks = config.Bind("Objectives", "PMCs visit your task places", true,
+            "PMC groups prefer places where you have an open task. They know the place, never where you are. Works for the player on this machine, not for Fika clients. Takes effect in the next raid.");
         MaxEvaluations = config.Bind("Performance", "Bot evaluations per frame", 4,
             new ConfigDescription("Upper limit. Lower spreads the work over more frames.", new AcceptableValueRange<int>(1, 20)));
         RecordingSize = config.Bind("Blackbox", "Largest recording in MB", 32,
@@ -43,6 +48,10 @@ internal sealed class PluginSettings
             new ConfigDescription("Number of completed takeovers to aim for.", new AcceptableValueRange<int>(1, 100)));
         TestConcurrency = config.Bind("Developer", "Bots at once", 3,
             new ConfigDescription("How many bots may be under test together.", new AcceptableValueRange<int>(1, 10)));
+        Practice = config.Bind("Developer", "Practice mode", false,
+            "For testing: you take no damage. Bots still see you and shoot. Works at once, in solo or as host only. The raid report says that it was on.");
+        Mark = config.Bind("Developer", "Mark this moment",
+            new KeyboardShortcut(KeyCode.F7, KeyCode.LeftControl), "Press when a bot does something odd. The recording then names the time, the place and the nearest bots. Solo or host only.");
         TakeNearest = config.Bind("Developer", "Send nearest bot to aim point",
             new KeyboardShortcut(KeyCode.F5, KeyCode.LeftControl), "Needs the takeover test to be on. Solo or host only.");
         ReleaseAll = config.Bind("Developer", "Release all bots",
@@ -70,6 +79,16 @@ internal sealed class PluginSettings
     public ConfigEntry<bool> ChangeBosses { get; }
 
     public ConfigEntry<PersonalityChoice> Personality { get; }
+
+    public ConfigEntry<bool> Peek { get; }
+
+    public ConfigEntry<int> ScavLeash { get; }
+
+    public ConfigEntry<bool> PlayerTasks { get; }
+
+    public ConfigEntry<bool> Practice { get; }
+
+    public ConfigEntry<KeyboardShortcut> Mark { get; }
 
     public ConfigEntry<int> MaxEvaluations { get; }
 

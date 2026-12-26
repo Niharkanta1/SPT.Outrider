@@ -70,11 +70,64 @@ Among the good points the choice is random, with more weight on empty parts of t
 
 A player's position is used only to keep bots away. It never becomes a target for them.
 
+## Falling and bad places
+
+- Built in 0.8.0, not tested (Trailhead, for every bot the game or we place): a bot that falls more than 15 m below its last safe place is put back there. The recording also names bots that appear off the walkable ground.
+- **Measured** in 25 raids: no ordinary bot fell. So the raid report decides whether more is needed.
+
 ## Without hitches
+
+- **Measured** in 25 raids: 22 of 649 long frames came within a second of a new bot (after the first 25 s). That is hardly more than by chance, so creating single bots is not the main cause of long frames. The first 25 s are not covered.
 
 - Bot profiles are ordered from the server ahead of time, one group at a time, so that the next two groups are always ready.
 - At most one bot is created per half second after the start.
 - **To check:** whether creating a bot causes the freezes of 0.1 to 0.3 s that some raids show.
+
+## Who fights whom
+
+**Found:** on every map checked, the game's table says PMC groups attack scavs with a chance of 80 to 90%. SPT's server replaces that list with one that names only PMCs, so scavs fall back to "warn" (`DEFAULT_SAVAGE_BEHAVIOUR`). For scavs, PMCs are neutral until attacked. **Measured** in 6 raids: PMCs targeted scavs 60 times, but nine times a PMC and a scav stayed within 15 m without any enemy. They may not have seen each other.
+
+**Decided by the user (2026-12-26):** PMCs must not always attack scavs, because they could empty the map of them. SPT's own `pmc.json` stays unchanged. Hostility and the number of scavs are planned together.
+
+### Hostility setting
+
+Set by the server part before the raid, when Muster is on:
+
+| Choice | PMCs attack scavs | Scavs attack PMCs |
+|---|---|---|
+| As SPT | Untouched | Untouched |
+| **Balanced** (default) | 60% | 40% |
+| Wiki | 100% | 100% |
+| Own values | 0 to 100% | 0 to 100% |
+
+The percentages are starting values, to be tuned with recordings. A bot that is not hostile still defends itself. **To check:** whether the game draws the chance once per group or per bot, and whether scavs accept a chance at all.
+
+### Keeping scavs on the map
+
+- **Least number:** at least 40% of the map's scav places should be alive until 5 minutes before the end. PMC groups never take these places.
+- **Refill:** below that number the next scav wave comes after 60 to 120 s instead of 3 to 6 minutes. All distance and sight checks still count, and so do the living limit and the performance brake.
+- **Not endless:** refills add at most 50% of the raid's planned scavs, so a fight cannot feed itself for the whole raid.
+- **Away from the fight:** a refill appears at least 100 m from living PMC groups.
+- Scavs killed by players are refilled in the same way.
+- The recording notes who killed each scav (player, PMC, boss, other), so that the percentages can be tuned.
+
+### Who should fight whom
+
+
+**Reference**, from the Tarkov wiki (given by the user, 2026-12-26). It says who is an enemy at all; the setting above says how often. "Now" was read from the Customs map table and SPT's `pmc.json`; other maps can differ.
+
+| Bot | Should attack | Should leave alone | Now |
+|---|---|---|---|
+| USEC | BEAR, scavs, raiders, bosses and guards, cultists, Black Division | Own squad; rogues at a distance | Scavs dropped from the list; cultists neutral; rogues always enemies |
+| BEAR | USEC, scavs, raiders, rogues, bosses and guards, cultists, Black Division | Own squad | Scavs dropped from the list; cultists neutral |
+| Scavs | USEC, BEAR, cultists, Black Division | Scavs, bosses and guards | USEC and BEAR neutral |
+| Raiders | USEC, BEAR, Black Division | Scavs | Not checked |
+| Rogues | BEAR, Black Division | USEC get a warning first | Not checked |
+| Bosses and guards | USEC, BEAR, Black Division | Scavs | As wanted for Reshala; others not checked |
+| Cultists | Everyone | Cultists | Not checked |
+| Black Division | Everyone | Black Division | Not checked |
+
+Rules for player scavs (karma, warnings) stay with the game. Before building, check which bot types stand for raiders and Black Division in this game version.
 
 ## Working with others
 
@@ -102,6 +155,9 @@ A player's position is used only to keep bots away. It never becomes a target fo
 | Least distance to players, per map | List above |
 | PMC groups later in the raid | On |
 | Player scavs | On |
+| Hostility between PMCs and scavs | Balanced |
+| Least number of living scavs | 40% of the scav places, from 0 to 80% |
+| Most refilled scavs | 50% of the planned scavs, from 0 to 200% |
 | Boss chances | Unchanged; or one factor for all |
 | Performance brake | On |
 
@@ -110,5 +166,6 @@ A player's position is used only to keep bots away. It never becomes a target fo
 - [ ] In ten raids no bot appeared closer than allowed or in sight of a player.
 - [ ] The number of living bots never exceeds the limit.
 - [ ] At half time a raid still has at least 60% of the bots it had after 5 minutes, unless players killed more.
+- [ ] With "Balanced", PMCs do not wipe out the scavs: in ten raids the least number holds at half time, except while a refill is on its way or its limit is used up.
 - [ ] No new long frame caused by spawning.
 - [ ] With Muster off, or its server part missing, raids are exactly as before.

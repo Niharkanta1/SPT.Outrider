@@ -1,6 +1,6 @@
 # Errand: objectives and extraction
 
-**State:** spec only (M5). Requirements: FR-024.
+**State:** first part built in 0.8.0, not tested: PMC trips to task places and zones, your own task places, scavs at their post. Loot runs, hunts and extraction are spec only (M5). Requirements: FR-024.
 
 ## Purpose
 
@@ -22,6 +22,18 @@ Bots that have a reason to be somewhere: they cross the map for a task, visit go
 | **Hunt** | Move between two busy places, attack who comes | Our own map data |
 | **Boss hunt** | Visit places where a boss may be. The bot does not know whether he is there | Boss zones of the map |
 | **Extract** | Travel to an exit, wait, leave | Exits open for that bot |
+
+### Places the map already has
+
+**Found:** every map names its areas and says where bots appear in them (Customs 16, Woods 13, Shoreline 22, Streets 21 areas), with patrol routes. Task places are in the scene too. Both are read from the running game, so nothing has to be collected or copied for a first version.
+
+### Your own task places
+
+Decided by the user (2026-12-26): you should meet PMCs or scavs where your tasks lead you. A place with an open task of yours attracts PMC groups six times as much until one group was there, and they stay three times as long. They know the place, **never where you are**. Works for the player on the machine that runs the AI. Fika clients need a message to the host, which comes later.
+
+### Scavs stay at their post
+
+Decided by the user (2026-12-26). **Measured** in 25 raids: the game lets scavs wander; the median per raid is 14 to 199 m from where they appeared, the most 439 m. A calm scav further than 60 m away goes back and then guards the area within 30 m. It does not search for a lost target more than 90 m from its post. The distance can be set; 0 lets it roam. Player scavs are not told apart yet.
 
 ### Our own map data
 

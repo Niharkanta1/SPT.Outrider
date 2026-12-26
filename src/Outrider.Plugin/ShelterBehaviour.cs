@@ -21,7 +21,7 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
     private const float Spacing = 1.5f;
     private const float ReloadBelow = 0.7f;
     private const float HealRetry = 0.5f;
-    private const int MostHeals = 6;
+    private const int MostHeals = 10;
     private const int MostFailedHeals = 10;
     private static readonly ShelterSettings Settings = new();
     private readonly Dictionary<int, State> _states = [];
@@ -182,7 +182,8 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
         state.NextTry = now + Settings.CoverPause;
         if (state.Kind == ShelterKind.Retreat)
         {
-            state.NextRetreat = now + Settings.RetreatPause;
+            bool useless = reason == "recovered" && state.Run is { Heals: 0, Reloaded: false };
+            state.NextRetreat = now + (useless ? Settings.UselessPause : Settings.RetreatPause);
         }
 
         if (state.Run is { } run)
@@ -250,8 +251,7 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
         {
             state.Healing = false;
             state.Run!.Heals++;
-            (float health, bool bleeding) = bot.Wounds();
-            state.Run.Helped += health > state.HealthBefore + 0.005f || (state.BleedingBefore && !bleeding) ? 1 : 0;
+            state.Run.Helped += state.Before!.HelpedBy(bot.ReadTreatment(state.Before)) ? 1 : 0;
         }
 
         if (now < state.NextHeal)
@@ -261,15 +261,29 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
 
         // The game refuses for a moment after a sprint, so one failure means nothing.
         state.NextHeal = now + HealRetry;
-        if (state.Run!.Heals == MostHeals || !bot.HasWounds() || state.FailedHeals == MostFailedHeals)
+        HealStep step = bot.NextTreatment();
+        if (state.Run!.Heals == MostHeals || step == HealStep.Done || state.FailedHeals == MostFailedHeals)
         {
             return true;
         }
 
-        (state.HealthBefore, state.BleedingBefore) = bot.Wounds();
-        state.Healing = bot.TryHeal();
-        state.FailedHeals += state.Healing ? 0 : 1;
-        state.Run.FailedHeals += state.Healing ? 0 : 1;
+        if (step == HealStep.Wait)
+        {
+            return false;
+        }
+
+        state.Healing = bot.TryTreat(step);
+        if (state.Healing)
+        {
+            state.FailedHeals = 0;
+            state.Before = bot.ReadTreatment();
+        }
+        else
+        {
+            state.FailedHeals++;
+            state.Run.FailedHeals++;
+        }
+
         return false;
     }
 
@@ -407,7 +421,6 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
         public bool Settled;
         public bool Reloaded;
         public bool Healing;
-        public float HealthBefore;
-        public bool BleedingBefore;
+        public BotHandle.Treatment? Before;
     }
 }

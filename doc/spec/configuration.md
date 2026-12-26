@@ -12,7 +12,7 @@ A player should get a good raid with **two choices**: which modules are on, and 
 |---|---|---|
 | F12 page (BepInEx) | Module switches, preset choices, main sliders | Easy to reach |
 | `BepInEx/config/Outrider/*.json` | Values per bot type, profiles, styles, your own presets | Too much for F12 |
-| Server mod folder, `config.json` | Quartermaster and the server part of Muster | The server cannot read the game's files |
+| Server mod folder, `config.json` | Quartermaster and the server part of Muster, including hostility between PMCs and scavs | The server cannot read the game's files |
 
 On Fika only the settings of the machine that runs the AI count: the host or the headless. The headless has no F12 page, so its files are what counts there. `deploy.ps1` gets an option to copy them.
 
@@ -26,7 +26,7 @@ On Fika only the settings of the machine that runs the AI count: the host or the
 | Combat | One switch per behaviour |
 | Looting | Who loots, swap gear |
 | Objectives | Who has objectives, extraction |
-| Placement | Amounts, limits, distances |
+| Placement | Amounts, limits, distances, least number of scavs |
 | Performance | Evaluations per frame |
 | Recording, Developer | As today |
 

@@ -100,7 +100,8 @@ public sealed record TreatmentRecord(
     float Time, int Bot, bool Held, string Kind, string Item, string Part, float Seconds, float Health, float HealthAfter,
     float PartHealth, float PartHealthAfter, bool Bleeding, bool BleedingAfter, float Resource, float ResourceAfter, bool Hit) : BlackboxRecord(Time)
 {
-    public bool Helped => HealthAfter > Health + 0.005f || PartHealthAfter > PartHealth + 0.01f || (Bleeding && !BleedingAfter);
+    /// <summary>A used up part of the item counts too: with several bleedings, one treatment stops only one of them.</summary>
+    public bool Helped => HealthAfter > Health + 0.005f || PartHealthAfter > PartHealth + 0.01f || (Bleeding && !BleedingAfter) || ResourceAfter < Resource;
 }
 
 public sealed record NoteRecord(float Time, string Text) : BlackboxRecord(Time);

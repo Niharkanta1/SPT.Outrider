@@ -123,7 +123,7 @@ Each milestone ends with a gate. Do not start the next one until the gate passes
 - [ ] Throttle native vision by LOD. Postponed: its cost has not been measured, and it needs a patch on a busy method. Measure first.
 - [ ] Gate `BotsGroup.ReportAboutEnemy` so native group reporting can't bypass fairness rules. Moved to M6 with delayed squad reports: 0.5.0 showed that groups share a target at once, but it is no way to see through walls.
 - [ ] Actions: engage, take cover, search, retreat, hold. Measured in 20 raids first: native bots already hold (57% of combat time), use cover, shoot from it and heal, so those stay native. But in 238 of 450 cases a bot that came under fire was still within 3 m after 5 s, and nothing native looks like a retreat. Built: search (0.5.1), run to cover and retreat (0.6.0). On Interchange with 0.6.0 search worked: 24 searches, 14 of them found the target. Shelter never started: 34 times no place passed the game's hiding check. 0.6.1 uses its own check, tests up to 24 places that are not next to each other, and counts how many places each step removes. On Customs it gave 8 runs from 16 choices, and search again found the target in 16 of 23 cases. 0.6.2 lets only bots that can sprint run, gives up on slow runs, drops a wall test that removed nearly every place, and loads its code before the raid (the first use had cost 96 ms in one frame).
-- [ ] Reload and heal through native systems. Built in 0.6.0 for bots that retreat; in the 0.6.1 raid the game refused treatment right after a sprint, and one treatment was cut off after 25 s. 0.6.2 tries again and waits up to 45 s. Tested on Factory: starting works, but the two bots that nobody disturbed ended with less health (48 to 34% and 42 to 26%), after one finished treatment each in 24 and 45 s. Nobody hit them in their shelter. Our calls match the game's own heal action, so 0.7.0 records every treatment, by the game and by us, to find the cause.
+- [ ] Reload and heal through native systems. Built in 0.6.0 for bots that retreat; in the 0.6.1 raid the game refused treatment right after a sprint, and one treatment was cut off after 25 s. 0.6.2 tries again and waits up to 45 s. Tested on Factory: starting works, but the two bots that nobody disturbed ended with less health (48 to 34% and 42 to 26%), after one finished treatment each in 24 and 45 s. Nobody hit them in their shelter. Our calls match the game's own heal action, so 0.7.0 records every treatment, by the game and by us. It showed the cause: first aid takes 6 s and treats one wound, then the game blocks the next one for 5 s (`HEAL_DELAY_SEC`). We took that pause for a refusal and began surgery, 33 s long, on a bot that still bled. 0.7.1 does all first aid first, waits out the pause, allows 90 s, and no longer retreats again soon when there was nothing to treat. The 0.7.1 raid (Customs, 335 s) could not show it: the only retreat was found by the enemy as its first aid began. It showed a fault of the game instead: a treatment cancelled that early stays "running" for 30 s. 0.7.2 ends such treatments after 2 to 3 s; raid pending.
 
 **Gate:** fairness tests pass; a bot that loses sight of you searches instead of tracking you; action switching stays within the agreed limit.
 
@@ -134,9 +134,11 @@ Moved up from M6 on 2026-12-26. Spec: `spec/difficulty.md`.
 - [x] Count a heal only when health rose or a bleeding stopped (0.7.0).
 - [ ] Record the time from first sight to first shot, and aim time and spread by distance. Built in 0.7.0; raid pending. Hits need a patch and are left out for now.
 - [x] Find out how to change one bot's values without changing others, and in which direction. The game's code shows it: `BotCurrentSettings` belongs to one bot, and `Apply` multiplies it, as the game does for flash and smoke. The detailed groups (`Look`, `Shoot`, `Aiming`) are shared, so they are never written. 0.7.0 reads the values back in the raid.
-- [ ] Difficulty sliders, presets and offsets per bot type. Built in 0.7.0 with five sliders; raid pending. Recoil control waits, because its values are shared.
+- [ ] Difficulty sliders, presets and offsets per bot type. Built in 0.7.0 with five sliders. Customs raid: 26 bots changed, values read back as intended, none shared, none reset. Comparing presets needs raids with other presets. Recoil control waits, because its values are shared.
 - [ ] Four personality sliders and six profiles, fed into the existing search and shelter rules. Built in 0.7.0; raid pending.
-- [ ] Investigate, push and ambush (`spec/overwatch.md`).
+- [x] Investigate and ambush: measured in 10 raids, the game does both (`spec/overwatch.md`). Not built.
+- [ ] Peek around and over cover. Built in 0.8.0; raid pending.
+- [ ] Push (`spec/overwatch.md`).
 
 **Gate:** first shot delay and hit rate rise from Easy to Hard in recordings; Vanilla changes nothing; no reaction under 0.2 s.
 
@@ -160,7 +162,8 @@ Spec: `spec/magpie.md`.
 Spec: `spec/errand.md`.
 
 - [ ] Developer key that saves places for our own map data.
-- [ ] Objectives from in-scene quest zones plus our own per-map JSON.
+- [ ] Objectives from in-scene quest zones plus our own per-map JSON. Built in 0.8.0 from quest zones and the map's bot areas, including places of the player's own tasks; raid pending. Our own JSON only if these are not enough.
+- [ ] Scavs stay near their post (0.8.0; raid pending).
 - [ ] Scoring by distance, value, direction and crowding.
 - [ ] Steps: travel, hold, search area, loot area (asks Magpie), extract.
 - [ ] Followers stay with their leader.
@@ -192,7 +195,7 @@ Specs: `spec/muster.md` and `spec/quartermaster.md`. Both need a small server pa
 - [ ] Server project with a proof: one hook in bot generation, called once per bot.
 - [ ] Find out whose level the server uses in a headless raid.
 - [ ] Quartermaster: item ratings, tiers, level policy, offline test with 1,000 bots per tier.
-- [ ] Muster: order one group at a chosen point; then the plan for a whole raid, limits and distance checks.
+- [ ] Muster: order one group at a chosen point; then the plan for a whole raid, limits and distance checks. Hostility between PMCs and scavs comes with a least number of living scavs, so that PMCs cannot empty the map.
 - [ ] Turn each off automatically when another mod does the same job.
 - [ ] Benchmark again, since more living bots cost more.
 

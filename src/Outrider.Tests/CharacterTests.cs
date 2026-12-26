@@ -106,7 +106,16 @@ public class CharacterTests
         Assert.False(none.Helped);
         Assert.True((none with { HealthAfter = 0.5f }).Helped);
         Assert.True((none with { BleedingAfter = false }).Helped);
+        Assert.True((none with { ResourceAfter = 70 }).Helped);
     }
+
+    [Theory]
+    [InlineData(true, true, true, HealStep.FirstAid)]
+    [InlineData(true, false, true, HealStep.Wait)] // Surgery must not start while the bot still bleeds.
+    [InlineData(false, false, true, HealStep.Surgery)]
+    [InlineData(false, true, false, HealStep.Done)]
+    public void FirstAidComesBeforeSurgery(bool wounds, bool ready, bool surgery, HealStep expected) =>
+        Assert.Equal(expected, HealRules.Next(wounds, ready, surgery));
 
     [Fact]
     public void BurstsAreCountedByDistance()

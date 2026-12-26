@@ -38,6 +38,7 @@ internal sealed class SearchBehaviour(Navigator navigator) : ICombatBehaviour
         state.NextTry = snapshot.Time + CheckInterval;
         if (bot.ReadKnowledge(snapshot.Time) is not { } known
             || bot.Health() < HealthToSearch
+            || known.Believed.DistanceTo(bot.Home) > bot.SearchLimit
             || !SearchRules.ShouldStart(known, snapshot.Position, bot.Personality.Search)
             || _states.Values.Count(other => other.Search?.Target == known.Enemy) >= bot.Personality.Search.SearchersPerTarget
             || !NavMesh.SamplePosition(ToUnity(known.Believed), out NavMeshHit ground, SampleRadius, NavMesh.AllAreas))

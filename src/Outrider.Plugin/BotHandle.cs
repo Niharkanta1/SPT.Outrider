@@ -14,6 +14,7 @@ internal sealed class BotHandle(BotOwner owner, int id)
     private const float RunSpeed = 1f;
     private const float StandingPose = 1f;
     private const float ReachDistance = 0.7f;
+    private const float FullLean = 5;
     private BotSettingsInGameModif? _skill;
     private BotSettingsInGameModif? _panic;
 
@@ -35,6 +36,12 @@ internal sealed class BotHandle(BotOwner owner, int id)
     public (string? Name, int Priority) Wish { get; set; }
 
     public float NextWish { get; set; }
+
+    /// <summary>Where the bot appeared.</summary>
+    public Vec3 Home { get; } = ToCore(owner.Position);
+
+    /// <summary>The bot does not search for a lost target further than this from <see cref="Home"/>.</summary>
+    public float SearchLimit { get; set; } = float.MaxValue;
 
     public float NextKnowledge { get; set; }
 
@@ -163,6 +170,42 @@ internal sealed class BotHandle(BotOwner owner, int id)
     /// <summary>Reserves the place, and lets the native brain go on from it afterwards.</summary>
     public void TakeCoverPoint(CustomNavigationPoint point) => owner.Memory.SetCoverPoints(point, "Outrider");
 
+    /// <summary>Which side of its cover the bot can lean around (-1 left, 1 right, 0 none), and whether it can look over it.</summary>
+    public (int Side, bool Low)? ReadCoverEdges()
+    {
+        if (owner.Memory?.CurCustomCoverPoint is not { } point)
+        {
+            return null;
+        }
+
+        int side = point.CanLookLeft && point.CanLookRight ? (point.TiltType == BotTiltType.left ? -1 : 1)
+            : point.CanLookLeft ? -1
+            : point.CanLookRight ? 1
+            : 0;
+        return (side, point.CoverLevel != CoverLevel.Stay);
+    }
+
+    /// <param name="side">-1 left, 1 right, 0 upright.</param>
+    public void Lean(int side) => owner.GetPlayer?.MovementContext?.SetTilt(side * FullLean, false);
+
+    /// <summary>The game's own lean, which it ends itself after a moment.</summary>
+    public void LeanBriefly(int side) => owner.Tilt?.Set(side < 0 ? BotTiltType.left : BotTiltType.right);
+
+    /// <param name="share">0 crouched, 1 standing.</param>
+    public void SetHeight(float share) => owner.Mover.SetPose(share);
+
+    /// <summary>The bot belongs to a group and follows somebody else.</summary>
+    public bool HasLeader() => owner.BotFollower is { HaveBoss: true };
+
+    /// <summary>The game stops bots that are far from every player.</summary>
+    public bool IsAsleep() => owner.StandBy is { StandByType: BotStandByType.paused };
+
+    public void PutAt(Vector3 place)
+    {
+        owner.Mover.Stop();
+        owner.GetPlayer.Teleport(place + (Vector3.up * 0.1f), true);
+    }
+
     public bool IsReloading() => owner.WeaponManager?.Reload?.Reloading ?? false;
 
     /// <param name="below">Reloads only with less than this share of a magazine left.</param>
@@ -176,28 +219,31 @@ internal sealed class BotHandle(BotOwner owner, int id)
 
     public bool IsHealing() => owner.Medecine is { } medicine && (medicine.Using || medicine.FirstAid.Using || medicine.SurgicalKit.Using);
 
-    /// <summary>Wounds the bot has the means to treat.</summary>
-    public bool HasWounds() => owner.Medecine is { } medicine && 
-        ((medicine.FirstAid.Damaged && medicine.FirstAid.HaveSmth2Use) || medicine.SurgicalKit.HaveWork);
-
-    /// <returns>True when the bot started to treat a wound. The game can refuse without an error.</returns>
-    public bool TryHeal()
+    /// <summary>What to treat next, by the game's own view of the wounds.</summary>
+    public HealStep NextTreatment()
     {
         if (owner.Medecine is not { } medicine)
         {
-            return false;
+            return HealStep.Done;
         }
 
-        if (medicine.FirstAid.Have2Do && medicine.FirstAid.ShallStartUse())
+        // The game itself looks for new wounds only every 20 s.
+        medicine.FirstAid.FindDamagedPart();
+        medicine.SurgicalKit.FindDamagedPart();
+        return HealRules.Next(medicine.FirstAid.Damaged && medicine.FirstAid.HaveSmth2Use, medicine.FirstAid.CanUseByTime(), medicine.SurgicalKit.HaveWork);
+    }
+
+    /// <returns>True when the bot started. The game can refuse without an error.</returns>
+    public bool TryTreat(HealStep step)
+    {
+        BotMedecine medicine = owner.Medecine;
+        if (step == HealStep.FirstAid && medicine.FirstAid.ShallStartUse())
         {
             medicine.FirstAid.TryApplyToCurrentPart(null, null);
-            if (medicine.FirstAid.Using)
-            {
-                return true;
-            }
+            return medicine.FirstAid.Using;
         }
 
-        if (medicine.SurgicalKit.HaveWork && medicine.SurgicalKit.ShallStartUse())
+        if (step == HealStep.Surgery && medicine.SurgicalKit.ShallStartUse())
         {
             medicine.SurgicalKit.ApplyToCurrentPart(null);
             return medicine.SurgicalKit.Using;
@@ -221,6 +267,30 @@ internal sealed class BotHandle(BotOwner owner, int id)
         if (medicine.SurgicalKit.Using)
         {
             medicine.SurgicalKit.CancelCurrent();
+        }
+    }
+
+    /// <summary>The game asked to stop the treatment, but still counts it as running.</summary>
+    public bool IsCancelledTreatmentRunning() => owner.Medecine is { } medicine
+        && ((medicine.FirstAid.Using && medicine.FirstAid._lastIsCanceled) || (medicine.SurgicalKit.Using && medicine.SurgicalKit._lastIsCanceled));
+
+    public bool IsWeaponReady() => owner.WeaponManager?.Selector is { IsWeaponReady: true };
+
+    /// <summary>Does for a cancelled treatment what the game does when one ends normally.</summary>
+    public void EndCancelledTreatment()
+    {
+        BotMedecine medicine = owner.Medecine;
+        if (medicine.FirstAid.Using && medicine.FirstAid._lastIsCanceled)
+        {
+            medicine.FirstAid.StopUse();
+        }
+
+        if (medicine.SurgicalKit.Using && medicine.SurgicalKit._lastIsCanceled)
+        {
+            // Surgery has no such function of its own.
+            medicine.SurgicalKit._using = false;
+            medicine.SurgicalKit._callback?.Invoke(false);
+            owner.WeaponManager?.Selector?.TakePrevWeapon();
         }
     }
 
@@ -252,9 +322,6 @@ internal sealed class BotHandle(BotOwner owner, int id)
             medicine.FirstAid.IsBleeding,
             item?.MedKitComponent?.HpResource ?? 0);
     }
-
-    /// <summary>Wounds as the game counts them, to see whether a treatment helped.</summary>
-    public (float Health, bool Bleeding) Wounds() => (Health(), owner.Medecine?.FirstAid.IsBleeding ?? false);
 
     /// <summary>When the bot last pulled the trigger, in game time.</summary>
     public float LastTrigger() => owner.ShootData?.LastTriggerPressd ?? 0;
@@ -314,6 +381,9 @@ internal sealed class BotHandle(BotOwner owner, int id)
     internal sealed record Treatment(string Kind, Meds? Item, string ItemName, EBodyPart Part, float Health, float PartHealth, bool Bleeding, float Resource)
     {
         public string PartName => Part.ToString();
+
+        public bool HelpedBy(Treatment after) => after.Health > Health + 0.005f || after.PartHealth > PartHealth + 0.01f
+            || (Bleeding && !after.Bleeding) || after.Resource < Resource;
     }
 
     /// <summary>Leaves no movement of ours behind and asks the native brain for a fresh decision.</summary>

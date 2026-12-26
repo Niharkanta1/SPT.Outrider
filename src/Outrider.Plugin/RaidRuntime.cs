@@ -58,6 +58,12 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     private (long Requests, long Failures, long Skipped, double Ms) _pathsAtPerf;
     private BotsController? _controller;
     private FightWatch? _fights;
+    private HealRescue? _rescue;
+    private FallGuard? _falls;
+    private Practice? _practice;
+    private bool _tasksRead;
+    private long _stepStarted;
+    private (string Name, double Ms) _slowestStep;
     private BotHandle? _thinking;
     private int _gameCollections;
     private int _modCollections;
@@ -136,6 +142,11 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
 
         _fights = _on.Has(ModuleId.Blackbox) ? new FightWatch(Record) : null;
+        _rescue = _on.Has(ModuleId.Overwatch) ? new HealRescue(Record) : null;
+        _falls = _on.Has(ModuleId.Trailhead) ? new FallGuard(Record) : null;
+        _practice = new Practice(settings, _role, log);
+        _tasksRead = false;
+        PrepareErrand();
         _inRaid = true;
         log.LogInfo($"[Raid] Started #{_raidNumber} on {_map}. Role: {_role}. AI active: {_role.RunsAi()}. Modules: {_on}.");
     }
@@ -174,6 +185,9 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _blackbox = null;
         _paths = null;
         _fights = null;
+        _rescue = null;
+        _falls = null;
+        _practice = null;
         _pathGuard = null;
         _doors = null;
         _doorWatch = null;
@@ -190,6 +204,11 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
 
         var bot = new BotHandle(owner, ++_nextBotId);
+        if (bot.Group == BotGroup.Scav && _modules.OfType<Errand>().FirstOrDefault() is { } errand)
+        {
+            bot.SearchLimit = errand.Post.SearchLimit;
+        }
+
         _bots.Add(owner.Pointer, bot);
         _byId.Add(bot.Id, bot);
         _scheduler.Add(bot.Id, Now(), Engine.MediumInterval);
@@ -211,6 +230,8 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _scheduler.Remove(bot.Id);
         _held.Remove(bot);
         _fights?.Remove(bot.Id);
+        _rescue?.Remove(bot.Id);
+        _falls?.Remove(bot.Id);
         _pathGuard?.RemoveBot(bot.Id);
         _navigator.Cancel(bot);
         bot.Mind.SetLease(null);
@@ -308,6 +329,8 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
 
         long start = Stopwatch.GetTimestamp();
         long bytes = GC.GetAllocatedBytesForCurrentThread();
+        _stepStarted = start;
+        _slowestStep = default;
         try
         {
             RunFrame(Now());
@@ -343,7 +366,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
 
         if (_meter.OutriderNow >= SlowMs && _slowNotes++ < MaxSlowNotes)
         {
-            Record(new NoteRecord(now, FormattableString.Invariant($"Outrider itself used {_meter.OutriderNow:F1} ms in one frame")));
+            Record(new NoteRecord(now, FormattableString.Invariant($"Outrider itself used {_meter.OutriderNow:F1} ms in one frame; slowest step: {_slowestStep.Name ?? "-"}, {_slowestStep.Ms:F1} ms")));
         }
 
         int game = Il2CppSystem.GC.CollectionCount(0);
@@ -382,6 +405,11 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             return;
         }
 
+        if (settings.Mark.Value.IsDown())
+        {
+            MarkMoment(now);
+        }
+
         if (settings.ReleaseAll.Value.IsDown())
         {
             ReleaseAll("released by key", now);
@@ -391,25 +419,32 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         {
             _nextSlow = now + SlowInterval;
             SlowUpdate(now);
+            EndStep("once a second");
         }
 
         if (now >= _nextTick)
         {
             _nextTick = now + TickInterval;
             TickModules(now);
+            EndStep("modules");
             WatchDoors(now);
             WatchFights(now);
+            EndStep("watching fights");
         }
 
         _navigator.EveryFrame(now);
+        EndStep("navigator");
         _paths?.FollowPartialPath(now);
+        EndStep("following a partial path");
         ReadOneLayer(now);
+        EndStep("listing behaviours");
         int count = _scheduler.Collect(now, _due);
         for (int i = 0; i < count; i++)
         {
             if (_byId.TryGetValue(_due[i], out BotHandle? bot) && bot.AgentPointer != IntPtr.Zero && bot.IsAlive())
             {
                 Evaluate(bot, now);
+                EndStep("evaluating a bot");
             }
         }
 
@@ -417,6 +452,18 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         {
             _nextPerf = now + PerfInterval;
             RecordPerformance(now);
+        }
+    }
+
+    /// <summary>Remembers the slowest step of this frame, to explain our own slow frames.</summary>
+    private void EndStep(string name)
+    {
+        long now = Stopwatch.GetTimestamp();
+        double milliseconds = Stopwatch.GetElapsedTime(_stepStarted, now).TotalMilliseconds;
+        _stepStarted = now;
+        if (milliseconds > _slowestStep.Ms)
+        {
+            _slowestStep = (name, milliseconds);
         }
     }
 
@@ -634,6 +681,108 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
     }
 
+    private void PrepareErrand()
+    {
+        if (_modules.OfType<Errand>().FirstOrDefault() is not { } errand)
+        {
+            return;
+        }
+
+        long start = Stopwatch.GetTimestamp();
+        Guard(errand, "preparation", errand.Prepare);
+        log.LogInfo(FormattableString.Invariant($"[Errand] {errand.Places.Count} places found in {Stopwatch.GetElapsedTime(start).TotalMilliseconds:F0} ms."));
+    }
+
+    /// <summary>Once per raid, when the player is there. A headless has no player of its own.</summary>
+    private void ReadTasks(float now)
+    {
+        if (_tasksRead || now < 5 || !settings.PlayerTasks.Value || _role == RaidRole.Headless
+            || _modules.OfType<Errand>().FirstOrDefault() is not { } errand
+            || Singleton<GameWorld>.Instance.MainPlayer is not { } player || player == null)
+        {
+            return;
+        }
+
+        _tasksRead = true;
+        try
+        {
+            errand.UseTasksOf(player);
+        }
+        catch (Exception error)
+        {
+            // Bots then treat all places alike.
+            LogError("[Errand] Reading your tasks failed.", error);
+        }
+    }
+
+    /// <summary>For the person playing: remembers a moment worth looking at later.</summary>
+    private void MarkMoment(float now)
+    {
+        if (Singleton<GameWorld>.Instance.MainPlayer is not { } player || player == null)
+        {
+            return;
+        }
+
+        Vector3 here = player.Position;
+        var near = _byId.Values.Where(bot => bot.IsAlive())
+            .Select(bot => (Bot: bot, Distance: Vector3.Distance(bot.Position(), here)))
+            .OrderBy(pair => pair.Distance).Take(5)
+            .Select(pair => FormattableString.Invariant($"{pair.Bot.Id} {pair.Bot.BotType} {pair.Distance:F0} m {(pair.Bot.Held ? pair.Bot.Mind.Lease!.Reason : pair.Bot.Decision())}"));
+        string text = FormattableString.Invariant($"MARK at {here.x:F0}, {here.y:F0}, {here.z:F0}: {string.Join("; ", near)}");
+        _stats.Marks.Add((now, text));
+        Record(new NoteRecord(now, text));
+        log.LogMessage($"[Mark] {text}");
+    }
+
+    private void CatchFalls(float now)
+    {
+        if (_falls is null)
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (BotHandle bot in _byId.Values)
+            {
+                if (bot.IsAlive())
+                {
+                    _falls.See(bot, now);
+                }
+            }
+        }
+        catch (Exception error)
+        {
+            LogError("[Trailhead] Watching for falling bots failed; it is off for this raid.", error);
+            _falls = null;
+        }
+    }
+
+    private void RescueHealing(float now)
+    {
+        if (_rescue is null || !_role.RunsAi())
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (BotHandle bot in _byId.Values)
+            {
+                if (bot.IsAlive())
+                {
+                    _rescue.See(bot, now);
+                }
+            }
+        }
+        catch (Exception error)
+        {
+            // Bots then heal as the game lets them.
+            LogError("[Overwatch] Ending stuck treatments failed; it is off for this raid.", error);
+            _rescue = null;
+        }
+    }
+
     private void WatchDoors(float now)
     {
         if (_doorWatch is null)
@@ -668,6 +817,10 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
 
         _modules.OfType<Overwatch>().FirstOrDefault()?.Characters.Update(_byId.Values, now);
+        RescueHealing(now);
+        CatchFalls(now);
+        _practice?.EverySecond();
+        ReadTasks(now);
         ReadHumans();
         int alive = 0;
         foreach (BotHandle bot in _bots.Values)
@@ -794,7 +947,10 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         {
             if (_on.Has(id))
             {
-                _modules.Add(id == ModuleId.Overwatch ? new Overwatch(_navigator, new Characters(settings, Record)) : new StubModule(id));
+                _modules.Add(id == ModuleId.Overwatch
+                    ? new Overwatch(_navigator, new Characters(settings, Record), settings.Peek.Value)
+                    : id == ModuleId.Errand ? new Errand(settings, _navigator, text => Record(new NoteRecord(Now(), text)))
+                    : new StubModule(id));
             }
         }
 
@@ -852,7 +1008,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         patches.SetHits(PatchTargets.BrainMeter.Id, _stats.BrainPasses);
         patches.SetHits(PatchTargets.FindPath.Id, _paths?.Requests ?? 0);
         return new SummaryData(_name, _map, _role, _on, duration, _bots.Count, _errors, _halted, _stats, _meter, _paths,
-            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault(), _modules.OfType<Overwatch>().FirstOrDefault(), _navigator, _doors, _doorWatch, _fights);
+            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault(), _modules.OfType<Overwatch>().FirstOrDefault(), _navigator, _doors, _doorWatch, _fights, _rescue, _falls, _modules.OfType<Errand>().FirstOrDefault(), _practice?.WasOn ?? false);
     }
 }
 
@@ -883,6 +1039,8 @@ internal sealed class RaidStats
 
     /// <summary>Most corners the game returned with a failed search; -1 when it returned no array.</summary>
     public int FailureCorners { get; set; } = -1;
+
+    public List<(float Time, string Text)> Marks { get; } = [];
 
     public int Leases { get; set; }
 

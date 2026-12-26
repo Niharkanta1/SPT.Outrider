@@ -31,7 +31,8 @@ public readonly record struct Danger(
 /// <param name="TooClose">Turning your back on somebody this near is worse than fighting.</param>
 /// <param name="Bold">Bots above this share of boldness stand and fight until they are really hit.</param>
 /// <param name="LowHealth">Boldest bots retreat below this; careful ones earlier, by up to <paramref name="LowHealthSpread"/>.</param>
-/// <param name="LongestRecovery">Surgery alone can take over 20 s.</param>
+/// <param name="LongestRecovery">Measured: first aid takes 6 s per wound with 5 s between two, surgery 33 s.</param>
+/// <param name="UselessPause">Wait after a retreat that found nothing to reload or treat, so that the bot does not run off for nothing again.</param>
 /// <param name="SlowDistance">A bot that got less far than this after <paramref name="SlowAfter"/> seconds is only a target, so it fights instead.</param>
 /// <param name="RetreatGain">A retreat must end at least this much further from the threat.</param>
 public sealed record ShelterSettings(
@@ -46,12 +47,72 @@ public sealed record ShelterSettings(
     float RetreatShortest = 12,
     float RetreatGain = 8,
     float LongestRun = 12,
-    float LongestRecovery = 45,
+    float LongestRecovery = 90,
     float SlowAfter = 2.5f,
     float SlowDistance = 5,
     float CoverNearest = 2,
     float CoverPause = 15,
-    float RetreatPause = 60);
+    float RetreatPause = 60,
+    float UselessPause = 240);
+
+public enum HealStep
+{
+    /// <summary>Nothing left that the bot can treat.</summary>
+    Done,
+
+    /// <summary>First aid is needed, but the game does not allow it yet.</summary>
+    Wait,
+    FirstAid,
+    Surgery,
+}
+
+public static class HealRules
+{
+    /// <summary>
+    /// First aid goes first, one wound at a time. Surgery takes half a minute, in which a bleeding bot loses more than it gains.
+    /// </summary>
+    /// <param name="wounds">A wound or bleeding that the bot has first aid for.</param>
+    /// <param name="ready">The game's pause between two first aids is over.</param>
+    /// <param name="surgery">A destroyed body part that the bot has a kit for.</param>
+    public static HealStep Next(bool wounds, bool ready, bool surgery) =>
+        wounds ? ready ? HealStep.FirstAid : HealStep.Wait
+        : surgery ? HealStep.Surgery
+        : HealStep.Done;
+}
+
+/// <summary>Finds bots whose cancelled treatment does not end by itself.</summary>
+public sealed class StuckWatch
+{
+    /// <summary>A normal cancel needs a moment, because the bot puts the medicine away first.</summary>
+    public const float Patience = 2;
+    private readonly Dictionary<int, float> _since = [];
+
+    /// <returns>True when it is time to end the treatment. Starts counting again afterwards.</returns>
+    public bool IsStuck(int bot, bool cancelledButRunning, float now)
+    {
+        if (!cancelledButRunning)
+        {
+            _since.Remove(bot);
+            return false;
+        }
+
+        if (!_since.TryGetValue(bot, out float since))
+        {
+            _since.Add(bot, now);
+            return false;
+        }
+
+        if (now - since < Patience)
+        {
+            return false;
+        }
+
+        _since.Remove(bot);
+        return true;
+    }
+
+    public void Remove(int bot) => _since.Remove(bot);
+}
 
 public static class ShelterRules
 {
