@@ -53,7 +53,7 @@ internal static class ReportCommand
                     break;
                 case BotEndRecord gone when bots.TryGetValue(gone.Bot, out BotRow? bot):
                     bot.End = gone.Time;
-                    bot.Fate = gone.Reason;
+                    bot.Fate = gone.Cause is null ? gone.Reason : $"{gone.Reason}: {gone.Cause}";
                     break;
                 case PerfRecord sample:
                     perf.Add(sample);

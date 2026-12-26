@@ -34,6 +34,8 @@ public readonly record struct Danger(
 /// <param name="LongestRecovery">Measured: first aid takes 6 s per wound with 5 s between two, surgery 33 s.</param>
 /// <param name="UselessPause">Wait after a retreat that found nothing to reload or treat, so that the bot does not run off for nothing again.</param>
 /// <param name="SlowDistance">A bot that got less far than this after <paramref name="SlowAfter"/> seconds is only a target, so it fights instead.</param>
+/// <param name="HideTime">A bot that just arrived still has to duck, and the game keeps an enemy "visible" for a moment.</param>
+/// <param name="FoundPause">Wait before a bot whose shelter was found tries another one.</param>
 /// <param name="RetreatGain">A retreat must end at least this much further from the threat.</param>
 public sealed record ShelterSettings(
     float Reaction = 0.3f,
@@ -48,12 +50,14 @@ public sealed record ShelterSettings(
     float RetreatGain = 8,
     float LongestRun = 12,
     float LongestRecovery = 90,
-    float SlowAfter = 2.5f,
+    float SlowAfter = 3.5f,
     float SlowDistance = 5,
     float CoverNearest = 2,
     float CoverPause = 15,
     float RetreatPause = 60,
-    float UselessPause = 240);
+    float UselessPause = 240,
+    float HideTime = 3,
+    float FoundPause = 15);
 
 public enum HealStep
 {
@@ -80,17 +84,35 @@ public static class HealRules
         : HealStep.Done;
 }
 
-/// <summary>Finds bots whose cancelled treatment does not end by itself.</summary>
-public sealed class StuckWatch
+/// <summary>When a calm bot stops to treat itself.</summary>
+public static class TendRules
+{
+    public const float CheckEvery = 3;
+
+    /// <summary>First aid takes 6 s per wound with 5 s between two, surgery 33 s.</summary>
+    public const float Longest = 120;
+    public const float PauseAfterSuccess = 20;
+    public const float PauseAfterFailure = 90;
+    private const float Hurt = 0.75f;
+    private const float QuietFor = 8;
+
+    public static bool ShouldStart(float health, bool bleeding, float sinceHit) => sinceHit >= QuietFor && (bleeding || health < Hurt);
+}
+
+/// <summary>Finds bots whose treatment does not end by itself.</summary>
+public sealed class StuckWatch(float patience)
 {
     /// <summary>A normal cancel needs a moment, because the bot puts the medicine away first.</summary>
-    public const float Patience = 2;
+    public const float CancelPatience = 2;
+
+    /// <summary>Measured: every first aid that worked took 5.7 to 6.0 s.</summary>
+    public const float FirstAidPatience = 9;
     private readonly Dictionary<int, float> _since = [];
 
     /// <returns>True when it is time to end the treatment. Starts counting again afterwards.</returns>
-    public bool IsStuck(int bot, bool cancelledButRunning, float now)
+    public bool IsStuck(int bot, bool running, float now)
     {
-        if (!cancelledButRunning)
+        if (!running)
         {
             _since.Remove(bot);
             return false;
@@ -102,7 +124,7 @@ public sealed class StuckWatch
             return false;
         }
 
-        if (now - since < Patience)
+        if (now - since < patience)
         {
             return false;
         }
@@ -181,6 +203,13 @@ public sealed class ShelterPlan(ShelterKind kind, float time, ShelterSettings se
     public bool Arrived => _arrived >= 0;
 
     public string Outcome { get; private set; } = "";
+
+    /// <returns>Why the shelter is worth nothing any more, or null.</returns>
+    public string? Exposure(float now, bool enemyVisible, float sinceHit) =>
+        !Arrived ? null
+        : enemyVisible && now - _arrived >= settings.HideTime ? "found by the enemy"
+        : sinceHit < Math.Min(0.5f, now - _arrived) ? "hit in shelter"
+        : null;
 
     /// <param name="moved">Metres from where the run began.</param>
     /// <param name="left">Metres to the shelter.</param>

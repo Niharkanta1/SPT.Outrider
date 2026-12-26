@@ -1,4 +1,6 @@
 using EFT;
+using EFT.Ballistics;
+using EFT.HealthSystem;
 using EFT.InventoryLogic;
 using Outrider.Core;
 using Outrider.Core.Recording;
@@ -37,8 +39,11 @@ internal sealed class BotHandle(BotOwner owner, int id)
 
     public float NextWish { get; set; }
 
-    /// <summary>Where the bot appeared.</summary>
-    public Vec3 Home { get; } = ToCore(owner.Position);
+    /// <summary>The game's own id of the bot's profile.</summary>
+    public string ProfileId { get; } = owner.ProfileId;
+
+    /// <summary>Where the bot appeared. Only the scripted test moves it.</summary>
+    public Vec3 Home { get; set; } = ToCore(owner.Position);
 
     /// <summary>The bot does not search for a lost target further than this from <see cref="Home"/>.</summary>
     public float SearchLimit { get; set; } = float.MaxValue;
@@ -124,6 +129,8 @@ internal sealed class BotHandle(BotOwner owner, int id)
 
     public bool CanRun() => owner.CanSprintPlayer && !owner.Mover.NoSprint;
 
+    public void Halt() => owner.Mover.Stop();
+
     public void KeepRunning()
     {
         if (!owner.Mover.Sprinting && CanRun())
@@ -140,6 +147,8 @@ internal sealed class BotHandle(BotOwner owner, int id)
         }
     }
 
+    public bool IsRunning() => owner.Mover.Sprinting || owner.GetPlayer.IsSprintEnabled;
+
     public void LookAtTarget()
     {
         if (owner.Memory?.GoalEnemy is { } enemy)
@@ -151,13 +160,33 @@ internal sealed class BotHandle(BotOwner owner, int id)
     /// <summary>All body parts together, 0 to 1.</summary>
     public float Health() => owner.HealthController?.GetBodyPartHealth(EBodyPart.Common, false).Normalized ?? 1;
 
+    public bool IsBleeding() => owner.Medecine?.FirstAid?.IsBleeding ?? false;
+
+    /// <summary>What killed the bot, for reports.</summary>
+    public string CauseOfDeath()
+    {
+        try
+        {
+            Player body = owner.GetPlayer;
+            string killer = body.LastAggressor is not { } other ? "nobody known"
+                : other.IsAI ? $"{other.Profile?.Info?.Settings?.Role} (player {other.Id})"
+                : "a human";
+            return $"{body.LastDamageType} by {killer}, {body.LastDamagedBodyPart}";
+        }
+        catch (Exception error)
+        {
+            // The body can already be gone. The death itself still counts.
+            return $"unknown ({error.Message})";
+        }
+    }
+
     /// <summary>Seconds since the last hit, or a large number.</summary>
     public float SinceHit() => owner.Memory is { LastTimeHit: > 0 } memory ? Time.time - memory.LastTimeHit : float.MaxValue;
 
     public bool InCover() => owner.Memory?.IsInCover ?? false;
 
-    /// <summary>The game's own cover places around a point near the bot.</summary>
-    public Il2CppSystem.Collections.Generic.List<CustomNavigationPoint>? CoverPoints(Vector3 around, float distance) => owner.Covers?.GetClosePoints(around, distance);
+    /// <summary>The game keeps one copy of every cover place per bot.</summary>
+    public CustomNavigationPoint? OwnView(GroupPoint place) => place._childs is { } copies && copies.ContainsKey(owner.Id) ? place.GetById(owner.Id) : null;
 
     /// <summary>Not blocked, and not taken by another bot. The game knows bots by its own numbers, not by <see cref="Id"/>.</summary>
     public bool CanUse(CustomNavigationPoint point) => !point.IsSpotted && point.IsFreeById(owner.Id);
@@ -200,11 +229,143 @@ internal sealed class BotHandle(BotOwner owner, int id)
     /// <summary>The game stops bots that are far from every player.</summary>
     public bool IsAsleep() => owner.StandBy is { StandByType: BotStandByType.paused };
 
+    /// <summary>Moves the bot at once, the way the game brings followers back to their boss.</summary>
     public void PutAt(Vector3 place)
     {
         owner.Mover.Stop();
-        owner.GetPlayer.Teleport(place + (Vector3.up * 0.1f), true);
+        if (!owner.Mover.Teleport(place, true))
+        {
+            owner.GetPlayer.Teleport(place + (Vector3.up * 0.1f), true);
+        }
     }
+
+    /// <summary>Takes the bot out of the raid without a body, as when a bot leaves the map.</summary>
+    public void Leave() => owner.LeaveData.RemoveFromMap();
+
+    /// <summary>Tells the bot where this player is, as if it had just seen them.</summary>
+    /// <returns>False when the bot does not count the player as an enemy.</returns>
+    public bool Notice(Player player)
+    {
+        IPlayer person = player.Cast<IPlayer>();
+        if (owner.BotsGroup is not { } group || !group.IsEnemy(person))
+        {
+            return false;
+        }
+
+        group.ReportAboutEnemy(person, EEnemyPartVisibleType.Visible, owner);
+        return true;
+    }
+
+    public bool SeesEnemy() => owner.Memory?.GoalEnemy is { IsVisible: true };
+
+    /// <summary>A hit from somebody, with everything that follows from it in the game.</summary>
+    public void Hit(EBodyPart part, EBodyPartColliderType spot, float damage, Player from)
+    {
+        var hit = new DamageInfo
+        {
+            DamageType = EDamageType.Bullet,
+            Damage = damage,
+            Player = Comfort.Common.Singleton<GameWorld>.Instance.GetAlivePlayerBridgeByRaidID(from.RaidId),
+            Weapon = from.HandsController?.Item,
+            Direction = (Position() - from.Position).normalized,
+            HitPoint = Position() + Vector3.up,
+        };
+        owner.GetPlayer.ApplyDamageInfo(hit, part, spot, 0);
+    }
+
+    public void KilledBy(BotHandle killer) => Hit(EBodyPart.Head, EBodyPartColliderType.HeadCommon, 1000, killer.Body);
+
+    /// <summary>Leaves this share of health in arms, legs and body, and a bleeding. The head stays whole, so nobody dies of it.</summary>
+    public void Wound(float share)
+    {
+        ActiveHealthController health = owner.GetPlayer.ActiveHealthController;
+        foreach (EBodyPart part in new[] { EBodyPart.LeftArm, EBodyPart.RightArm, EBodyPart.LeftLeg, EBodyPart.RightLeg, EBodyPart.Stomach, EBodyPart.Chest })
+        {
+            float now = health.GetBodyPartHealth(part, false).Current;
+            health.ApplyDamage(part, now * (1 - share), new DamageInfo { DamageType = EDamageType.Undefined });
+        }
+
+        health.DoBleed(false, EBodyPart.LeftArm);
+    }
+
+    private Player Body => owner.GetPlayer;
+
+    public int PlayerId() => owner.GetPlayer.Id;
+
+    /// <summary>Every body the game's bots know about.</summary>
+    public Il2CppSystem.Collections.Generic.List<DeadBody>? Bodies() => owner.BotsGroup?.DeadBodiesController?.Bodies;
+
+    /// <summary>Nobody else works on this body, and this bot on no other one.</summary>
+    public bool CanSearch(DeadBody body) =>
+        body.IsOnNavMesh && body.IsFreeFor(owner) && owner.DeadBodyWork is { } work && (work._activeBody is null || work._activeBody.Pointer == body.Pointer);
+
+    /// <summary>Gives the body to the game's own search, as if the game had chosen it.</summary>
+    public void BeginSearch(DeadBody body)
+    {
+        BotDeadBodyWork work = owner.DeadBodyWork;
+        body.SetUnderWork(owner);
+        work._activeBody = body;
+        work._isStay = false;
+        work._lookInProgress = false;
+        work._nextCheckClose = 0;
+        work._nextPosibleGo = 0;
+        work.ShallUse = true;
+    }
+
+    /// <returns>False when the game is finished with the body.</returns>
+    public bool ContinueSearch()
+    {
+        BotDeadBodyWork work = owner.DeadBodyWork;
+        if (work._activeBody is null || work.ShallLeave)
+        {
+            return false;
+        }
+
+        work.ManualUpdate();
+        return true;
+    }
+
+    /// <param name="finished">False leaves the body for a later visit, by this bot or another one.</param>
+    public void EndSearch(bool finished)
+    {
+        BotDeadBodyWork work = owner.DeadBodyWork;
+        if (finished)
+        {
+            work.LeaveBody();
+        }
+        else
+        {
+            // The game's own cancel lets a running item move end cleanly.
+            work.CancelLootingProcessIfNeeded();
+            if (work._activeBody is { } body && body._observer == owner.Id)
+            {
+                body._observer = 0;
+            }
+
+            work._activeBody = null;
+            work._isStay = false;
+            work._lookInProgress = false;
+            work.ShallUse = false;
+        }
+
+        StandUp();
+    }
+
+    /// <summary>Reads the whole inventory, so call it rarely.</summary>
+    public Belongings ReadBelongings()
+    {
+        var items = new Il2CppSystem.Collections.Generic.List<Item>();
+        owner.GetPlayer.Inventory.GetPlayerItemsNonAlloc(items, EPlayerItems.Equipment);
+        double value = 0;
+        for (int i = 0; i < items.Count; i++)
+        {
+            value += BotLootingData.GetLootPrice(items[i]);
+        }
+
+        return new Belongings(items.Count, (float)value, owner.WeaponManager?.CurrentWeapon?.Id);
+    }
+
+    internal readonly record struct Belongings(int Items, float Value, string? Weapon);
 
     public bool IsReloading() => owner.WeaponManager?.Reload?.Reloading ?? false;
 
@@ -273,6 +434,32 @@ internal sealed class BotHandle(BotOwner owner, int id)
     /// <summary>The game asked to stop the treatment, but still counts it as running.</summary>
     public bool IsCancelledTreatmentRunning() => owner.Medecine is { } medicine
         && ((medicine.FirstAid.Using && medicine.FirstAid._lastIsCanceled) || (medicine.SurgicalKit.Using && medicine.SurgicalKit._lastIsCanceled));
+
+    /// <summary>A cancelled first aid is over, but the game forgot to tell the bot, which goes on as if it were healing.</summary>
+    /// <returns>True when that was so. It is put right then.</returns>
+    public bool ClearForgottenHealing()
+    {
+        if (owner.Medecine is not { Using: true } medicine || medicine.FirstAid.Using || medicine.SurgicalKit.Using
+            || !medicine.FirstAid._lastIsCanceled || !IsWeaponReady())
+        {
+            return false;
+        }
+
+        medicine._Using_k__BackingField = false;
+        return true;
+    }
+
+    /// <summary>First aid counts as running, whatever the hands do.</summary>
+    public bool IsFirstAidRunning() => owner.Medecine is { } medicine && !medicine.SurgicalKit.Using && (medicine.Using || medicine.FirstAid.Using);
+
+    /// <summary>Ends first aid like the game does; the weapon comes back.</summary>
+    public void EndFirstAid() => owner.Medecine.FirstAid.StopUse();
+
+    public string TreatmentFlags()
+    {
+        BotMedecine medicine = owner.Medecine;
+        return $"healing {medicine.Using}, first aid {medicine.FirstAid.Using}/{medicine.FirstAid._lastIsCanceled}, surgery {medicine.SurgicalKit.Using}/{medicine.SurgicalKit._lastIsCanceled}";
+    }
 
     public bool IsWeaponReady() => owner.WeaponManager?.Selector is { IsWeaponReady: true };
 

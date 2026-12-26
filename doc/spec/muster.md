@@ -169,3 +169,7 @@ Rules for player scavs (karma, warnings) stay with the game. Before building, ch
 - [ ] With "Balanced", PMCs do not wipe out the scavs: in ten raids the least number holds at half time, except while a refill is on its way or its limit is used up.
 - [ ] No new long frame caused by spawning.
 - [ ] With Muster off, or its server part missing, raids are exactly as before.
+
+## Already built
+
+`BotWaves` (0.9.2) brings a group of any type into a running raid at chosen spawn points: the server makes the profiles, `SpawnChoice` picks one area near the wanted place, and the game creates the bots in the same way as boss groups, past the limits for ordinary waves. Only the scripted test uses it so far (`../TEST_SESSION.md`). Proven on Interchange on 2026-12-26 with 0.9.2: ten bots of two types ordered at once all came within 4 s and stood on the ground, in every later wave as well, and the longest frames were 20 to 69 ms. Removing 25 bots in one frame took 68 ms, so bots are now removed one per tick (0.9.3). One frame of 872 ms came while ten bots appeared on Woods (0.9.4 run); Outrider used 0.03 ms of it. Its cause is unknown, so Muster should bring bots in smaller groups.

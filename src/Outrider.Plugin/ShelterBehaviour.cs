@@ -8,25 +8,21 @@ namespace Outrider.Plugin;
 /// A bot under fire in the open runs to cover. A badly hurt one breaks contact, then reloads and heals.
 /// Places and medicine are the game's own.
 /// </summary>
-internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
+internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : ICombatBehaviour
 {
     private const float HitMemory = 1.5f;
     private const float RetryAfterNoPlace = 3;
     private const int PlacesTested = 24;
     private const float EyeHeight = 1.5f;
-    private const float RetreatCentre = 15;
-    private const float RetreatRadius = 25;
+    private const float BodyHalf = 0.35f;
 
     /// <summary>Places this close to one that failed stand at the same wall and would fail too.</summary>
     private const float Spacing = 1.5f;
-    private const float ReloadBelow = 0.7f;
-    private const float HealRetry = 0.5f;
-    private const int MostHeals = 10;
-    private const int MostFailedHeals = 10;
     private static readonly ShelterSettings Settings = new();
     private readonly Dictionary<int, State> _states = [];
-    private readonly List<(float Score, Vector3 Position, CustomNavigationPoint Point)> _ranked = [];
-    private readonly List<Vector3> _failed = [];
+    private readonly List<(float Score, int Place)> _ranked = [];
+    private readonly List<int> _near = [];
+    private readonly List<Vec3> _failed = [];
 
     private static int Walls => LayersMaskController.HighPolyWithTerrainMask.value;
 
@@ -40,8 +36,7 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
 
     public double SlowestChoiceMs { get; private set; }
 
-    /// <summary>Of <see cref="SlowestChoiceMs"/>: the game's own list of places.</summary>
-    public double SlowestListMs { get; private set; }
+    public int KnownPlaces => covers.Count;
 
     /// <summary>How many places were left after each step, over the whole raid.</summary>
     public PlaceCounts Places { get; } = new();
@@ -128,9 +123,7 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
             return "target gone";
         }
 
-        return _states[bot.Id].Plan!.Arrived
-            ? snapshot.EnemyVisible ? "found by the enemy" : bot.SinceHit() < 0.5f ? "hit in shelter" : null
-            : null;
+        return _states[bot.Id].Plan!.Exposure(snapshot.Time, snapshot.EnemyVisible, bot.SinceHit());
     }
 
     public string? Tick(BotHandle bot, float now)
@@ -142,7 +135,7 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
             state.Trip = navigator.Follow(bot, now).Result;
         }
 
-        bool recovered = plan.Arrived && Recover(state, bot, now);
+        bool recovered = state.Recovery?.Tick(bot, now) ?? false;
         Vector3 here = bot.Position();
         float moved = Vector3.Distance(here, state.From);
         float left = Vector3.Distance(here, state.Place!.Position);
@@ -152,9 +145,9 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
                 bot.LookAhead();
                 return null;
             case ShelterOrder.Recover:
-                if (!state.Settled)
+                if (state.Recovery is null)
                 {
-                    state.Settled = true;
+                    state.Recovery = new Recovery(now);
                     bot.StopRunning();
                     bot.DuckBehind(state.Place!.CoverLevel);
                     bot.LookAtTarget();
@@ -174,7 +167,8 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
             bot.CancelHealing();
         }
 
-        if (state.Settled)
+        CopyRecovery(state);
+        if (state.Recovery is not null)
         {
             bot.StandUp();
         }
@@ -183,7 +177,7 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
         if (state.Kind == ShelterKind.Retreat)
         {
             bool useless = reason == "recovered" && state.Run is { Heals: 0, Reloaded: false };
-            state.NextRetreat = now + (useless ? Settings.UselessPause : Settings.RetreatPause);
+            state.NextRetreat = now + (useless ? Settings.UselessPause : reason == "found by the enemy" ? Settings.FoundPause : Settings.RetreatPause);
         }
 
         if (state.Run is { } run)
@@ -212,6 +206,7 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
 
     private static void Close(State state, string reason, float now)
     {
+        CopyRecovery(state);
         if (state.Run is { } run)
         {
             run.Ended = reason;
@@ -221,70 +216,18 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
         state.Run = null;
         state.Plan = null;
         state.Place = null;
-        state.Settled = false;
-        state.Healing = false;
-        state.Reloaded = false;
-        state.FailedHeals = 0;
-        state.NextHeal = 0;
+        state.Recovery = null;
     }
 
-    /// <summary>First the weapon, which takes seconds, then the wounds.</summary>
-    /// <returns>True when nothing is left to do.</returns>
-    private static bool Recover(State state, BotHandle bot, float now)
+    private static void CopyRecovery(State state)
     {
-        if (bot.IsReloading() || bot.IsHealing())
+        if (state is { Run: { } run, Recovery: { } recovery })
         {
-            return false;
+            run.Reloaded = recovery.Reloaded;
+            run.Heals = recovery.Heals;
+            run.Helped = recovery.Helped;
+            run.FailedHeals = recovery.Refused;
         }
-
-        if (!state.Reloaded)
-        {
-            state.Reloaded = true;
-            if (bot.TryReload(ReloadBelow))
-            {
-                state.Run!.Reloaded = true;
-                return false;
-            }
-        }
-
-        if (state.Healing)
-        {
-            state.Healing = false;
-            state.Run!.Heals++;
-            state.Run.Helped += state.Before!.HelpedBy(bot.ReadTreatment(state.Before)) ? 1 : 0;
-        }
-
-        if (now < state.NextHeal)
-        {
-            return false;
-        }
-
-        // The game refuses for a moment after a sprint, so one failure means nothing.
-        state.NextHeal = now + HealRetry;
-        HealStep step = bot.NextTreatment();
-        if (state.Run!.Heals == MostHeals || step == HealStep.Done || state.FailedHeals == MostFailedHeals)
-        {
-            return true;
-        }
-
-        if (step == HealStep.Wait)
-        {
-            return false;
-        }
-
-        state.Healing = bot.TryTreat(step);
-        if (state.Healing)
-        {
-            state.FailedHeals = 0;
-            state.Before = bot.ReadTreatment();
-        }
-        else
-        {
-            state.FailedHeals++;
-            state.Run.FailedHeals++;
-        }
-
-        return false;
     }
 
     private CustomNavigationPoint? FindPlace(BotHandle bot, ShelterKind kind, Vec3 position, Vec3 threat)
@@ -293,57 +236,59 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
         _failed.Clear();
         Places.Choices++;
         var from = new Vector3(threat.X, threat.Y, threat.Z);
-        Vector3 here = bot.Position();
-        Vector3 away = here - from;
-        away.y = 0;
-        long start = Stopwatch.GetTimestamp();
-        var points = kind == ShelterKind.Cover
-            ? bot.CoverPoints(here, Settings.CoverRange)
-            : bot.CoverPoints(here + (away.normalized * RetreatCentre), RetreatRadius);
-        SlowestListMs = Math.Max(SlowestListMs, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
-        int count = points?.Count ?? 0;
-        Places.Listed += count;
-        for (int i = 0; i < count; i++)
+        covers.Near(position, kind == ShelterKind.Cover ? Settings.CoverRange : Settings.RetreatRange, _near);
+        Places.Listed += _near.Count;
+        foreach (int place in _near)
         {
-            CustomNavigationPoint point = points![i];
-            Vector3 place = point.Position;
-            if (ShelterRules.Score(kind, position, threat, BotHandle.ToCore(place), Settings) is { } score)
+            if (ShelterRules.Score(kind, position, threat, covers.PositionOf(place), Settings) is { } score)
             {
-                _ranked.Add((score, place, point));
+                _ranked.Add((score, place));
             }
         }
 
         Places.InRange += _ranked.Count;
         _ranked.Sort((left, right) => left.Score.CompareTo(right.Score));
         int tested = 0;
-        foreach ((_, Vector3 place, CustomNavigationPoint point) in _ranked)
+        CustomNavigationPoint? narrow = null;
+        foreach ((_, int place) in _ranked)
         {
             if (tested == PlacesTested)
             {
                 break;
             }
 
-            if (_failed.Exists(other => (other - place).sqrMagnitude < Spacing * Spacing) || !bot.CanUse(point))
+            Vec3 position3 = covers.PositionOf(place);
+            if (_failed.Exists(other => other.DistanceTo(position3) < Spacing) || covers.For(bot, place) is not { } point)
             {
                 continue;
             }
 
             tested++;
             Places.Tested++;
-            if (Hides(point, place, from))
+            var spot = new Vector3(position3.X, position3.Y, position3.Z);
+            if (Hides(point, spot, from, 0))
             {
-                Places.Hiding++;
-                return point;
+                if (Hides(point, spot, from, BodyHalf) && Hides(point, spot, from, -BodyHalf))
+                {
+                    Places.Hiding++;
+                    return point;
+                }
+
+                narrow ??= point;
             }
 
-            _failed.Add(place);
+            _failed.Add(position3);
         }
 
-        return null;
+        // A thin tree is still better than nothing.
+        Places.Hiding += narrow is null ? 0 : 1;
+        Places.Narrow += narrow is null ? 0 : 1;
+        return narrow;
     }
 
     /// <summary>True when something solid stands between the threat's eyes and a bot as low as its cover allows.</summary>
-    private static bool Hides(CustomNavigationPoint point, Vector3 place, Vector3 threat)
+    /// <param name="aside">Metres to the side of the middle of the body.</param>
+    private static bool Hides(CustomNavigationPoint point, Vector3 place, Vector3 threat, float aside)
     {
         float height = point.CoverLevel switch
         {
@@ -351,7 +296,9 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
             CoverLevel.Sit => 0.8f,
             _ => 0.3f,
         };
-        return Physics.Linecast(threat + (Vector3.up * EyeHeight), place + (Vector3.up * height), Walls);
+        Vector3 line = place - threat;
+        Vector3 side = new Vector3(line.z, 0, -line.x).normalized * aside;
+        return Physics.Linecast(threat + (Vector3.up * EyeHeight), place + (Vector3.up * height) + side, Walls);
     }
 
     internal sealed class PlaceCounts
@@ -365,6 +312,9 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
         public int Tested { get; set; }
 
         public int Hiding { get; set; }
+
+        /// <summary>Of <see cref="Hiding"/>: cover thinner than the bot.</summary>
+        public int Narrow { get; set; }
     }
 
     /// <summary>One run to shelter, for the raid summary.</summary>
@@ -413,14 +363,9 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
         public Run? Run;
         public JourneyResult Trip;
         public Vector3 From;
-        public float NextHeal;
-        public int FailedHeals;
         public float? ExposedSince;
         public float NextTry;
         public float NextRetreat;
-        public bool Settled;
-        public bool Reloaded;
-        public bool Healing;
-        public BotHandle.Treatment? Before;
+        public Recovery? Recovery;
     }
 }

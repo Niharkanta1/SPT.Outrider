@@ -146,7 +146,8 @@ Moved up from M6 on 2026-12-26. Spec: `spec/difficulty.md`.
 
 Spec: `spec/magpie.md`.
 
-- [ ] Measure what the game's own looting already does.
+- [ ] Measure what the game's own looting already does. Visits measured from old recordings (`spec/magpie.md`): PMCs loot often. What they take is recorded since 0.9.0; raid pending.
+- [ ] Loot own kills with the game's own body search. Built in 0.9.0; raid pending.
 - [ ] Prove that a held bot can run and cancel the game's own item moves.
 - [ ] Loot index built at raid start and updated by loot events.
 - [ ] Avoid mines and locked doors while a module moves a bot.

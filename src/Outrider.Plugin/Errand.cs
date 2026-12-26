@@ -68,6 +68,20 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, Actio
         note($"Errand: your open tasks name {wanted.Count} places, {marked.Count} of them on this map: {string.Join(", ", marked)}");
     }
 
+    /// <summary>For the scripted test: sets off at once, to this place or back to its post.</summary>
+    public void SendNow(BotHandle bot, ErrandPlace? place, float now)
+    {
+        if (!_states.TryGetValue(bot.Id, out State? state))
+        {
+            _states.Add(bot.Id, state = new State());
+        }
+
+        LeavePlace(state, now);
+        state.Place = place;
+        state.PlaceUntil = now + KeepPlaceFor;
+        state.NextTry = now;
+    }
+
     public ActivityRequest? Propose(BotHandle bot, in BotSnapshot snapshot)
     {
         if (snapshot.Protected)
@@ -81,7 +95,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, Actio
             return state.Ended is null && !snapshot.HasEnemy && !snapshot.UnderFire ? Request(state) : null;
         }
 
-        if (snapshot.HasEnemy || snapshot.UnderFire || !IsPatrol(snapshot.NativeLayer))
+        if (snapshot.HasEnemy || snapshot.UnderFire || !NativeLayers.IsPatrol(snapshot.NativeLayer))
         {
             return null;
         }
@@ -217,9 +231,6 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, Actio
 
     private static ActivityRequest Request(State state) =>
         new(ModuleId.Errand, Activity.Objective, state.Guards ? "back to its post" : $"go to {state.Place!.Name}");
-
-    /// <summary>The game's calm behaviours. Anything else, such as a sound to check or a wound, is more important.</summary>
-    private static bool IsPatrol(string? layer) => layer is "LootPatrol" or "LootPatrolExtended" or "PatrolAssault";
 
     private State StateOf(BotHandle bot, in BotSnapshot snapshot)
     {

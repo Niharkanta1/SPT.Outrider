@@ -1,6 +1,6 @@
 # Magpie: looting
 
-**State:** spec only (M4). Requirements: FR-023.
+**State:** first part built in 0.9.0; in its first raid (Interchange, 2026-12-26) 2 of 3 searches finished. Bots loot their own kills, and the raid report shows what bots take. Requirements: FR-023.
 
 ## Purpose
 
@@ -11,7 +11,19 @@ Bots that loot like players: they pick a good place, search it, take what is wor
 - **Measured:** PMCs without an enemy spend about 60% of their time in the game's own loot patrol. Scavs spend 19% there.
 - **Found:** the game can take loot out of containers, bodies and from the ground, compares gear by itself, swaps equipment and knows prices (`BotLootingData`). It also groups loot into clusters and reserves them for a group.
 
+- **Measured** in 18 raids of 2026-12-26: a PMC goes to a loot point about 5 times and to a body about twice per raid, a scav once and 0.2 times.
+- **Measured:** after a visible kill within 60 m, PMCs went to a body in 25 of 54 cases. In 18 others they had another enemy. In 11 they were calm and walked off: that is the gap Magpie closes. No such case was seen for scavs.
+- **Found:** real looting is on by default for all types (`USE_REAL_LOOTING`), and the game already swaps gear. Its body search runs only in its calm state, not while a bot still watches the place of a fight.
+
 So Magpie is **not** a second looting system. It decides *whether*, *where*, *what for* and *when to stop*, and lets the game move the items. That is safer: items moved by the game's own code stay correct for Fika players too.
+
+## Built in 0.9.0
+
+- **Who:** scavs, PMCs, raiders and rogues. Bosses, their followers, snipers and other special types stay with the game.
+- **Own kill:** the game's list of bodies says who did it. The bot must be calm for 5 to 25 s (bold bots less), above 35% health and within 60 m. It walks there, then the game's own body search runs, which also moves the items. At most 75 s, three tries.
+- **Interrupted:** the game's own cancel ends a running item move. The body stays free for others.
+- **Measured from now on:** every visit to a body or loot point, by the game or by us: items and value before and after, new weapon, time.
+- **Left out until the numbers show a need:** our own choice of containers, reservations, prices and gear rules below.
 
 ## First step: measure
 

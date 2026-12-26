@@ -52,15 +52,19 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     private DoorMap? _doors;
     private DoorWatch? _doorWatch;
     private Navigator _navigator = new();
+    private CoverMap _covers = new(null);
     private int _slowNotes;
     private bool _failureHasNoArray;
     private long _searchStarted;
     private (long Requests, long Failures, long Skipped, double Ms) _pathsAtPerf;
     private BotsController? _controller;
     private FightWatch? _fights;
+    private LootWatch? _loot;
     private HealRescue? _rescue;
     private FallGuard? _falls;
     private Practice? _practice;
+    private BotWaves? _waves;
+    private ScriptedTest? _script;
     private bool _tasksRead;
     private long _stepStarted;
     private (string Name, double Ms) _slowestStep;
@@ -117,6 +121,9 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _navigator = new Navigator();
         _doors = _on.Has(ModuleId.Blackbox) || _on.Has(ModuleId.Developer) ? new DoorMap() : null;
         _doorWatch = _on.Has(ModuleId.Developer) ? new DoorWatch(_doors!, text => Record(new NoteRecord(Now(), text))) : null;
+        long start = Stopwatch.GetTimestamp();
+        _covers = _role.RunsAi() ? new CoverMap(controller.CoversData) : new CoverMap(null);
+        log.LogInfo(FormattableString.Invariant($"[Raid] {_covers.Count} cover places read in {Stopwatch.GetElapsedTime(start).TotalMilliseconds:F0} ms."));
         CreateModules();
         try
         {
@@ -142,11 +149,16 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
 
         _fights = _on.Has(ModuleId.Blackbox) ? new FightWatch(Record) : null;
+        _loot = _on.Has(ModuleId.Blackbox) ? new LootWatch(Record) : null;
         _rescue = _on.Has(ModuleId.Overwatch) ? new HealRescue(Record) : null;
         _falls = _on.Has(ModuleId.Trailhead) ? new FallGuard(Record) : null;
         _practice = new Practice(settings, _role, log);
         _tasksRead = false;
         PrepareErrand();
+        _waves = new BotWaves(() => _controller, text => Record(new NoteRecord(Now(), text)));
+        _script = new ScriptedTest(
+            new ScriptAccess(_byId, _waves, _covers, _practice, _modules.OfType<Overwatch>().FirstOrDefault(), _modules.OfType<Magpie>().FirstOrDefault(),
+                _modules.OfType<Errand>().FirstOrDefault(), (bot, reason) => Release(bot, reason, Now()), text => Record(new NoteRecord(Now(), text))), log);
         _inRaid = true;
         log.LogInfo($"[Raid] Started #{_raidNumber} on {_map}. Role: {_role}. AI active: {_role.RunsAi()}. Modules: {_on}.");
     }
@@ -160,6 +172,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
 
         _inRaid = false;
         float now = Now();
+        _script?.RaidEnded();
         foreach (IBotModule module in _modules.ToArray())
         {
             Guard(module, "raid end", () => module.RaidEnded(now));
@@ -185,9 +198,13 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _blackbox = null;
         _paths = null;
         _fights = null;
+        _loot = null;
         _rescue = null;
         _falls = null;
         _practice = null;
+        _waves = null;
+        _covers = new CoverMap(null);
+        _script = null;
         _pathGuard = null;
         _doors = null;
         _doorWatch = null;
@@ -230,6 +247,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _scheduler.Remove(bot.Id);
         _held.Remove(bot);
         _fights?.Remove(bot.Id);
+        _loot?.Remove(bot.Id);
         _rescue?.Remove(bot.Id);
         _falls?.Remove(bot.Id);
         _pathGuard?.RemoveBot(bot.Id);
@@ -240,7 +258,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             Guard(module, "bot removal", () => module.BotRemoved(bot, died, now));
         }
 
-        Record(new BotEndRecord(now, bot.Id, died ? "died" : "removed"));
+        Record(new BotEndRecord(now, bot.Id, died ? "died" : "removed", died ? bot.CauseOfDeath() : null));
     }
 
     /// <returns>True when the native brain should run.</returns>
@@ -342,6 +360,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
 
         _meter.AddOutrider(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
         WatchFrame(Now(), Time.unscaledDeltaTime * 1000.0);
+        _script?.Frame(Time.unscaledDeltaTime * 1000.0);
         _meter.EndFrame(Now(), Time.unscaledDeltaTime * 1000.0, _bots.Count, GC.GetAllocatedBytesForCurrentThread() - bytes);
     }
 
@@ -410,6 +429,11 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             MarkMoment(now);
         }
 
+        if (settings.Script.Value.IsDown() && _role != RaidRole.Headless)
+        {
+            RunScript(script => script.Toggle(now));
+        }
+
         if (settings.ReleaseAll.Value.IsDown())
         {
             ReleaseAll("released by key", now);
@@ -430,6 +454,12 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             WatchDoors(now);
             WatchFights(now);
             EndStep("watching fights");
+            RunScript(script =>
+            {
+                _waves?.Update();
+                script.Update(now);
+            });
+            EndStep("scripted test");
         }
 
         _navigator.EveryFrame(now);
@@ -481,6 +511,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             _layerQueue.Enqueue(bot);
         }
 
+        WatchLoot(bot, snapshot);
         _requests.Clear();
         for (int i = _modules.Count - 1; i >= 0; i--)
         {
@@ -681,6 +712,20 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
     }
 
+    private void WatchLoot(BotHandle bot, in BotSnapshot snapshot)
+    {
+        try
+        {
+            _loot?.See(bot, snapshot);
+        }
+        catch (Exception error)
+        {
+            // Only measurements are lost.
+            LogError("[Blackbox] Watching loot failed; it is off for this raid.", error);
+            _loot = null;
+        }
+    }
+
     private void PrepareErrand()
     {
         if (_modules.OfType<Errand>().FirstOrDefault() is not { } errand)
@@ -755,6 +800,28 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         {
             LogError("[Trailhead] Watching for falling bots failed; it is off for this raid.", error);
             _falls = null;
+        }
+    }
+
+    private void RunScript(Action<ScriptedTest> action)
+    {
+        if (_script is null)
+        {
+            return;
+        }
+
+        try
+        {
+            action(_script);
+        }
+        catch (Exception error)
+        {
+            LogError("[Script] The scripted test failed; it is off for this raid.", error);
+            _script = null;
+            if (_practice is not null)
+            {
+                _practice.Forced = false;
+            }
         }
     }
 
@@ -948,9 +1015,9 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             if (_on.Has(id))
             {
                 _modules.Add(id == ModuleId.Overwatch
-                    ? new Overwatch(_navigator, new Characters(settings, Record), settings.Peek.Value)
+                    ? new Overwatch(_navigator, new Characters(settings, Record), _covers, settings.Peek.Value)
                     : id == ModuleId.Errand ? new Errand(settings, _navigator, text => Record(new NoteRecord(Now(), text)))
-                    : new StubModule(id));
+                    : new Magpie(_navigator));
             }
         }
 
@@ -1008,7 +1075,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         patches.SetHits(PatchTargets.BrainMeter.Id, _stats.BrainPasses);
         patches.SetHits(PatchTargets.FindPath.Id, _paths?.Requests ?? 0);
         return new SummaryData(_name, _map, _role, _on, duration, _bots.Count, _errors, _halted, _stats, _meter, _paths,
-            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault(), _modules.OfType<Overwatch>().FirstOrDefault(), _navigator, _doors, _doorWatch, _fights, _rescue, _falls, _modules.OfType<Errand>().FirstOrDefault(), _practice?.WasOn ?? false);
+            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault(), _modules.OfType<Overwatch>().FirstOrDefault(), _navigator, _doors, _doorWatch, _fights, _rescue, _falls, _modules.OfType<Errand>().FirstOrDefault(), _practice?.WasOn ?? false, _modules.OfType<Magpie>().FirstOrDefault(), _loot, _script);
     }
 }
 

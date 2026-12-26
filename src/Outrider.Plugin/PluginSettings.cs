@@ -8,14 +8,13 @@ namespace Outrider.Plugin;
 /// <summary>Player settings. BepInEx keeps numbers inside the ranges given here.</summary>
 internal sealed class PluginSettings
 {
-    private const string NotBuilt = " Not built yet: it does nothing in this version. Takes effect in the next raid.";
     private readonly Dictionary<ModuleId, ConfigEntry<bool>> _modules = [];
 
     public PluginSettings(ConfigFile config)
     {
         Module(ModuleId.Trailhead, true, "Navigation. Skips path searches that are bound to fail, which freeze the game on large maps. Takes effect in the next raid.");
         Module(ModuleId.Overwatch, true, "Combat. Bots run to cover under fire, peek out of it, retreat to heal when badly hurt, and look for a target they lost. Takes effect in the next raid.");
-        Module(ModuleId.Magpie, true, "Looting." + NotBuilt);
+        Module(ModuleId.Magpie, true, "Looting. Bots search the bodies of those they killed when the game would leave them. The game's own looting goes on in any case. Takes effect in the next raid.");
         Module(ModuleId.Errand, true, "Objectives. PMC groups travel between task places and other parts of the map; scavs stay near their post. Takes effect in the next raid.");
         Module(ModuleId.Blackbox, true, "Records what every bot does, for the raid report. Changes no behaviour. Takes effect in the next raid.");
 
@@ -52,6 +51,8 @@ internal sealed class PluginSettings
             "For testing: you take no damage. Bots still see you and shoot. Works at once, in solo or as host only. The raid report says that it was on.");
         Mark = config.Bind("Developer", "Mark this moment",
             new KeyboardShortcut(KeyCode.F7, KeyCode.LeftControl), "Press when a bot does something odd. The recording then names the time, the place and the nearest bots. Solo or host only.");
+        Script = config.Bind("Developer", "Start the scripted test",
+            new KeyboardShortcut(KeyCode.F8, KeyCode.LeftControl), "Removes the ordinary bots of this raid and sends waves of test bots, each to check one feature. You take no damage meanwhile. Press again to stop. Solo or host only.");
         TakeNearest = config.Bind("Developer", "Send nearest bot to aim point",
             new KeyboardShortcut(KeyCode.F5, KeyCode.LeftControl), "Needs the takeover test to be on. Solo or host only.");
         ReleaseAll = config.Bind("Developer", "Release all bots",
@@ -89,6 +90,8 @@ internal sealed class PluginSettings
     public ConfigEntry<bool> Practice { get; }
 
     public ConfigEntry<KeyboardShortcut> Mark { get; }
+
+    public ConfigEntry<KeyboardShortcut> Script { get; }
 
     public ConfigEntry<int> MaxEvaluations { get; }
 

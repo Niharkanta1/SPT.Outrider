@@ -13,12 +13,15 @@ internal sealed class Practice(PluginSettings settings, RaidRole role, ManualLog
 {
     private float? _before;
 
+    /// <summary>The scripted test needs it, whatever the setting says.</summary>
+    public bool Forced { get; set; }
+
     /// <summary>It was on for at least a part of this raid.</summary>
     public bool WasOn { get; private set; }
 
     public void EverySecond()
     {
-        bool wanted = settings.Practice.Value && role.RunsAi() && role != RaidRole.Headless;
+        bool wanted = (settings.Practice.Value || Forced) && role.RunsAi() && role != RaidRole.Headless;
         if ((!wanted && _before is null) || Singleton<GameWorld>.Instance.MainPlayer is not { } player || player == null
             || player.ActiveHealthController is not { } health)
         {

@@ -30,33 +30,3 @@ internal interface IBotModule
 
     void RaidEnded(float now);
 }
-
-/// <summary>Stands in for a module that is not built yet. Never asks for a bot.</summary>
-internal sealed class StubModule(ModuleId id) : IBotModule
-{
-    public ModuleId Id => id;
-
-    public ActivityRequest? Propose(BotHandle bot, in BotSnapshot snapshot) => null;
-
-    public void Start(BotHandle bot, float now)
-    {
-    }
-
-    public string? Tick(BotHandle bot, float now) => "not built";
-
-    public void Stop(BotHandle bot, string reason, float now)
-    {
-    }
-
-    public void Update(float now)
-    {
-    }
-
-    public void BotRemoved(BotHandle bot, bool died, float now)
-    {
-    }
-
-    public void RaidEnded(float now)
-    {
-    }
-}

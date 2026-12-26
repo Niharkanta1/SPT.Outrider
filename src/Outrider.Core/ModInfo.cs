@@ -5,6 +5,6 @@ public static class ModInfo
 {
     public const string Guid = "com.deadwolf.outrider";
     public const string Name = "Outrider";
-    public const string Version = "0.8.0";
+    public const string Version = "0.9.5";
     public const string TestedGameBuild = "1.3.5.1-48982";
 }

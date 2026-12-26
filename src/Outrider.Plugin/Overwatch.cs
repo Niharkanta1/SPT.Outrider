@@ -11,11 +11,11 @@ internal sealed class Overwatch : IBotModule
     private readonly ICombatBehaviour[] _behaviours;
     private readonly Dictionary<int, State> _states = [];
 
-    public Overwatch(Navigator navigator, Characters characters, bool peeks)
+    public Overwatch(Navigator navigator, Characters characters, CoverMap covers, bool peeks)
     {
         Characters = characters;
         Search = new SearchBehaviour(navigator);
-        Shelter = new ShelterBehaviour(navigator);
+        Shelter = new ShelterBehaviour(navigator, covers);
 
         // Most urgent first.
         _behaviours = peeks ? [Shelter, Search, Peek] : [Shelter, Search];
@@ -28,6 +28,8 @@ internal sealed class Overwatch : IBotModule
     public SearchBehaviour Search { get; }
 
     public ShelterBehaviour Shelter { get; }
+
+    public TendBehaviour Tend { get; } = new();
 
     public PeekBehaviour Peek { get; } = new();
 
@@ -49,9 +51,21 @@ internal sealed class Overwatch : IBotModule
         }
 
         state.Wanted = null;
-        if (snapshot.Protected || !snapshot.HasEnemy)
+        if (snapshot.Protected || (!snapshot.HasEnemy && snapshot.UnderFire))
         {
             return null;
+        }
+
+        if (!snapshot.HasEnemy)
+        {
+            if (Tend.Wants(bot, snapshot) is not { } wounds)
+            {
+                return null;
+            }
+
+            state.Wanted = Tend;
+            state.Reason = wounds;
+            return Request(wounds);
         }
 
         foreach (ICombatBehaviour behaviour in _behaviours)
@@ -101,6 +115,8 @@ internal sealed class Overwatch : IBotModule
         {
             behaviour.Forget(bot, died ? "died" : "removed", now);
         }
+
+        Tend.Forget(bot, died ? "died" : "removed", now);
     }
 
     public void RaidEnded(float now)

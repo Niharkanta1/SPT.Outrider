@@ -91,7 +91,7 @@ public class ShelterTests
     {
         var limping = new ShelterPlan(ShelterKind.Retreat, 0, Settings);
         Assert.Equal(ShelterOrder.Run, limping.Tick(2, JourneyResult.Pending, 2, 18, false));
-        Assert.Equal(ShelterOrder.Finished, limping.Tick(3, JourneyResult.Pending, 3, 17, false));
+        Assert.Equal(ShelterOrder.Finished, limping.Tick(4, JourneyResult.Pending, 3, 17, false));
         Assert.Equal("too slow", limping.Outcome);
 
         var nearlyThere = new ShelterPlan(ShelterKind.Cover, 0, Settings);
@@ -101,7 +101,7 @@ public class ShelterTests
     [Fact]
     public void OnlyACancelledTreatmentThatGoesOnIsStuck()
     {
-        var watch = new StuckWatch();
+        var watch = new StuckWatch(StuckWatch.CancelPatience);
         Assert.False(watch.IsStuck(1, true, 10));
         Assert.False(watch.IsStuck(1, true, 11));
         Assert.False(watch.IsStuck(1, false, 11.5f)); // It ended by itself.
@@ -110,6 +110,20 @@ public class ShelterTests
         Assert.True(watch.IsStuck(1, true, 22));
         Assert.False(watch.IsStuck(1, true, 23)); // Tried once, now waits again.
         Assert.True(watch.IsStuck(1, true, 25));
+    }
+
+    [Fact]
+    public void FirstAidThatWorksIsNeverCutShort()
+    {
+        var watch = new StuckWatch(StuckWatch.FirstAidPatience);
+        for (float time = 0; time <= 7; time++)
+        {
+            Assert.False(watch.IsStuck(1, true, time));
+        }
+
+        Assert.False(watch.IsStuck(1, false, 8)); // The game's pause between two of them.
+        Assert.False(watch.IsStuck(1, true, 12));
+        Assert.True(watch.IsStuck(1, true, 21));
     }
 
     [Fact]
@@ -124,4 +138,24 @@ public class ShelterTests
         Assert.Equal(ShelterOrder.Recover, heal.Tick(50, JourneyResult.Arrived, 20, 2, false)); // Surgery alone takes 33 s.
         Assert.Equal(ShelterOrder.Finished, heal.Tick(95, JourneyResult.Arrived, 20, 2, false));
     }
+
+    [Fact]
+    public void AShelterCountsAsFoundOnlyAfterTheBotHadTimeToDuck()
+    {
+        var plan = new ShelterPlan(ShelterKind.Retreat, 0, new ShelterSettings());
+        Assert.Null(plan.Exposure(1, true, 0));
+        plan.Tick(4, JourneyResult.Arrived, 20, 0, false);
+        Assert.Null(plan.Exposure(5, true, 9));
+        Assert.Null(plan.Exposure(4.1f, false, 0.3f));
+        Assert.Equal("hit in shelter", plan.Exposure(6, false, 0.3f));
+        Assert.Equal("found by the enemy", plan.Exposure(7.1f, true, 9));
+    }
+
+    [Theory]
+    [InlineData(0.5f, false, 20, true)]
+    [InlineData(1f, true, 20, true)]
+    [InlineData(1f, false, 20, false)]
+    [InlineData(0.5f, true, 2, false)]
+    public void CalmBotsTreatRealWoundsOnceItIsQuiet(float health, bool bleeding, float sinceHit, bool starts) =>
+        Assert.Equal(starts, TendRules.ShouldStart(health, bleeding, sinceHit));
 }

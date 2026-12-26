@@ -1,5 +1,11 @@
 namespace Outrider.Core;
 
+public static class NativeLayers
+{
+    /// <summary>The game's calm behaviours. Anything else, such as a sound to check, is more important.</summary>
+    public static bool IsPatrol(string? layer) => layer is "LootPatrol" or "LootPatrolExtended" or "PatrolAssault";
+}
+
 public enum BotGroup
 {
     Scav,

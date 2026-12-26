@@ -18,6 +18,7 @@ namespace Outrider.Core.Recording;
 [JsonDerivedType(typeof(StallRecord), "stall")]
 [JsonDerivedType(typeof(CharacterRecord), "character")]
 [JsonDerivedType(typeof(TreatmentRecord), "treatment")]
+[JsonDerivedType(typeof(LootRecord), "loot")]
 [JsonDerivedType(typeof(NoteRecord), "note")]
 [JsonDerivedType(typeof(EndRecord), "end")]
 public abstract record BlackboxRecord(float Time);
@@ -44,7 +45,7 @@ public sealed record DecisionRecord(
 /// <summary>A lease that ended for a reason the engine did not decide.</summary>
 public sealed record LeaseRecord(float Time, int Bot, ModuleId Owner, string Reason) : BlackboxRecord(Time);
 
-public sealed record BotEndRecord(float Time, int Bot, string Reason) : BlackboxRecord(Time);
+public sealed record BotEndRecord(float Time, int Bot, string Reason, string? Cause = null) : BlackboxRecord(Time);
 
 /// <summary>The game replaced this bot's brain.</summary>
 public sealed record BrainRecord(float Time, int Bot) : BlackboxRecord(Time);
@@ -102,6 +103,15 @@ public sealed record TreatmentRecord(
 {
     /// <summary>A used up part of the item counts too: with several bleedings, one treatment stops only one of them.</summary>
     public bool Helped => HealthAfter > Health + 0.005f || PartHealthAfter > PartHealth + 0.01f || (Bleeding && !BleedingAfter) || ResourceAfter < Resource;
+}
+
+/// <summary>What one visit to a body or a loot point changed in a bot's belongings.</summary>
+/// <param name="Value">In roubles, by the game's own prices.</param>
+public sealed record LootRecord(
+    float Time, int Bot, bool Held, string Kind, float Seconds, int Items, int ItemsAfter, float Value, float ValueAfter, bool NewWeapon) : BlackboxRecord(Time)
+{
+    /// <summary>Swaps can leave the number of items the same.</summary>
+    public bool Took => ItemsAfter > Items || NewWeapon || ValueAfter > Value + 1;
 }
 
 public sealed record NoteRecord(float Time, string Text) : BlackboxRecord(Time);

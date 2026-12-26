@@ -11,7 +11,7 @@ internal sealed record SummaryData(
     string Name, string Map, RaidRole Role, ModuleSet Modules, float Duration, int BotsLeft, int Errors, bool Halted,
     RaidStats Stats, FrameMeter Meter, PathMonitor? Paths, int MaxBacklog, long Dropped,
     IReadOnlyDictionary<string, long> Hits, TakeoverTest? Test, Overwatch? Overwatch, Navigator Navigator, DoorMap? Doors, DoorWatch? DoorWatch, FightWatch? Fights, HealRescue? Rescue,
-    FallGuard? Falls, Errand? Errand, bool Practice);
+    FallGuard? Falls, Errand? Errand, bool Practice, Magpie? Magpie, LootWatch? Loot, ScriptedTest? Script);
 
 /// <summary>Writes a short Markdown summary per raid and adds one line to the benchmark table.</summary>
 internal static class RaidSummary
@@ -31,6 +31,31 @@ internal static class RaidSummary
         catch (Exception error)
         {
             log.LogError($"[Report] Could not write the summary: {error.Message}");
+        }
+    }
+
+    private static void WriteScript(ScriptedTest script, Action<FormattableString> line)
+    {
+        line($"");
+        line($"## Scripted test");
+        line($"");
+        line($"- This raid was scripted: bots were spawned, moved, hurt and removed. Do not compare its other numbers with normal raids.");
+        line($"- Place: {script.Place}");
+        line($"");
+        line($"| Wave | Result | Good | Bots ordered | Came | Spawn took, s | Longest frame, ms | Took, s |");
+        line($"|---|---|---:|---:|---:|---:|---:|---:|");
+        foreach (WaveReport wave in script.Reports)
+        {
+            line($"| {wave.Name} | {wave.Verdict} | {wave.Good} of {wave.Tested} | {wave.Ordered} | {wave.Arrived} | {wave.SpawnSeconds:F0} | {wave.LongestFrameMs:F0} | {wave.End - wave.Start:F0} |");
+        }
+
+        line($"");
+        foreach (WaveReport wave in script.Reports)
+        {
+            foreach ((int bot, SceneOutcome outcome) in wave.Outcomes)
+            {
+                line($"- {wave.Name}, {(bot == 0 ? "wave" : $"bot {bot}")}: {(outcome.Good is { } good ? good ? "good" : "**bad**" : "not tested")}; {outcome.Detail}");
+            }
         }
     }
 
@@ -54,6 +79,7 @@ internal static class RaidSummary
             Row("Retreat", retreats.Length, retreats.Count(run => run.Helped > 0 || run.Reloaded), "good: healed or reloaded");
             PeekBehaviour peek = fights.Peek;
             Row("Peek", peek.Started.Values.Sum(), peek.Saw, $"good: saw the target; drew fire {peek.DrewFire}; {string.Join(", ", peek.Started.Select(pair => $"{pair.Key} {pair.Value}"))}");
+            Row("Calm bot treats its wounds", fights.Tend.Started, fights.Tend.Helped, string.Join(", ", fights.Tend.Ends.Select(pair => $"{pair.Key} {pair.Value}")));
         }
 
         if (raid.Rescue is { } rescue)
@@ -67,6 +93,11 @@ internal static class RaidSummary
             var tasks = errand.Places.Where(place => place.Kind == PlaceKind.PlayerTask).ToArray();
             Row("Your task places", tasks.Length, tasks.Count(place => place.Visits > 0), "good: a PMC group got there");
             Row("Scavs sent back to their post", errand.ReturnsToPost, errand.ReturnsToPost, FormattableString.Invariant($"farthest calm scav {errand.FarthestCalmScav:F0} m from its post"));
+        }
+
+        if (raid.Magpie is { } magpie)
+        {
+            Row("Loot its own kill", magpie.Started, magpie.Finished, $"good: searched to the end; kills by bots {magpie.Kills}; {string.Join(", ", magpie.Ends.Select(pair => $"{pair.Key} {pair.Value}"))}");
         }
 
         if (raid.Falls is { } falls)
@@ -103,7 +134,7 @@ internal static class RaidSummary
 
         FrameMeter m = raid.Meter;
         File.AppendAllText(file, string.Create(CultureInfo.InvariantCulture,
-            $"{raid.Name},{ModInfo.Version},{raid.Map},{raid.Role},{raid.Modules},{raid.Duration:F0},{m.Frame.Count},{m.Bots.Average:F1},{raid.Stats.MaxBots},{m.Frame.Average:F3},{m.Frame.Percentile(0.95):F3},{m.Outrider.Average:F4},{m.Outrider.Percentile(0.95):F4},{m.Outrider.Max:F3},{m.Brains.Average:F4},{m.Brains.Percentile(0.95):F4},{m.AllocatedBytes.Average:F0},{ProcessMegabytes():F0}\n"));
+            $"{raid.Name},{ModInfo.Version},{raid.Map},{raid.Role},{raid.Modules}{(raid.Script is { WasUsed: true } ? "+Script" : "")},{raid.Duration:F0},{m.Frame.Count},{m.Bots.Average:F1},{raid.Stats.MaxBots},{m.Frame.Average:F3},{m.Frame.Percentile(0.95):F3},{m.Outrider.Average:F4},{m.Outrider.Percentile(0.95):F4},{m.Outrider.Max:F3},{m.Brains.Average:F4},{m.Brains.Percentile(0.95):F4},{m.AllocatedBytes.Average:F0},{ProcessMegabytes():F0}\n"));
     }
 
     private static double ProcessMegabytes() => Process.GetCurrentProcess().WorkingSet64 / 1048576.0;
@@ -204,9 +235,9 @@ internal static class RaidSummary
 
             Line($"- No hiding place near: {fights.Shelter.NoPlace}");
             Line($"- Could not run and fought on: {fights.Shelter.CannotRun}");
-            Line($"- Slowest choice of a place: {fights.Shelter.SlowestChoiceMs:F2} ms, of it the game's list of places: at most {fights.Shelter.SlowestListMs:F2} ms");
+            Line($"- Slowest choice of a place: {fights.Shelter.SlowestChoiceMs:F2} ms; cover places on the map: {fights.Shelter.KnownPlaces}");
             ShelterBehaviour.PlaceCounts places = fights.Shelter.Places;
-            Line($"- Choices: {places.Choices}; places listed: {places.Listed}; in range: {places.InRange}; tested: {places.Tested}; hiding: {places.Hiding}");
+            Line($"- Choices: {places.Choices}; places listed: {places.Listed}; in range: {places.InRange}; tested: {places.Tested}; hiding: {places.Hiding}, of these thin: {places.Narrow}");
             Line($"");
             Line($"| At, s | Bot | Type | Kind | Before | Threat, m | Place, m | Health, % | After, % | Reloaded | Treatments | Helped | Refused | Took, s | Ended |");
             Line($"|---:|---:|---|---|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---|");
@@ -254,7 +285,7 @@ internal static class RaidSummary
             Line($"");
             if (raid.Rescue is { } rescue)
             {
-                Line($"- Cancelled treatments that never ended, freed by Outrider: {rescue.Rescued}; bots without a ready weapon among them: {rescue.Unarmed}");
+                Line($"- Treatments that did not end by themselves, ended by Outrider: {rescue.Rescued}; bots without a ready weapon among them: {rescue.Unarmed}; healing marks the game forgot to clear: {rescue.Forgotten}");
                 Line($"");
             }
 
@@ -265,6 +296,25 @@ internal static class RaidSummary
                 float[] lengths = group.Select(treatment => treatment.Seconds).Order().ToArray();
                 Line($"| {(group.Key.Held ? "Outrider" : "Game")} | {group.Key.Kind} | {lengths.Length} | {group.Count(treatment => treatment.Helped)} | {group.Count(treatment => treatment.Hit)} | {lengths[lengths.Length / 2]:F1} | {lengths[^1]:F1} |");
             }
+        }
+
+        if (raid.Loot is { Records.Count: > 0 } loot)
+        {
+            Line($"");
+            Line($"## Looting");
+            Line($"");
+            Line($"| Sent by | What | Visits | Took something | Items gained | Value gained, roubles | New weapon | Median time, s | Longest, s |");
+            Line($"|---|---|---:|---:|---:|---:|---:|---:|---:|");
+            foreach (var group in loot.Records.GroupBy(visit => (visit.Held, visit.Kind)))
+            {
+                float[] times = group.Select(visit => visit.Seconds).Order().ToArray();
+                Line($"| {(group.Key.Held ? "Outrider" : "Game")} | {group.Key.Kind} | {times.Length} | {group.Count(visit => visit.Took)} | {group.Sum(visit => visit.ItemsAfter - visit.Items)} | {group.Sum(visit => visit.ValueAfter - visit.Value):F0} | {group.Count(visit => visit.NewWeapon)} | {times[times.Length / 2]:F1} | {times[^1]:F1} |");
+            }
+        }
+
+        if (raid.Script is { WasUsed: true } script)
+        {
+            WriteScript(script, Line);
         }
 
         WriteChecks(raid, Line);
