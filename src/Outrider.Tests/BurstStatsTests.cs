@@ -8,7 +8,9 @@ public class BurstStatsTests
     [Fact]
     public void TellsRecoveredFromCutShort()
     {
-        var stats = new BurstStats();
+        var notes = new List<string>();
+        var stats = new BurstStats(notes.Add);
+        stats.Searched(0, false, 60);
         stats.Searched(1, false, 2);
         stats.Searched(1, true, 5);
         stats.Searched(2, false, 9);
@@ -18,6 +20,7 @@ public class BurstStatsTests
         stats.EndFrame();
         stats.Searched(1, true, 1);
         stats.EndFrame();
+        Assert.Equal(["Path burst of bot 2: 1 searches, 1 failed, 9.0 ms lost, 1 skipped, last one found nothing"], notes);
         Assert.Equal(3, stats.Total);
         Assert.Equal(1, stats.Recovered);
         Assert.Equal(1, stats.CutShort);

@@ -7,7 +7,7 @@ using UnityEngine.AI;
 namespace Outrider.Plugin;
 
 /// <summary>Counts and times native path requests and checks a few failed ones to see why they failed.</summary>
-internal sealed class PathMonitor(Action<PathFailRecord> report, DoorMap doors)
+internal sealed class PathMonitor(Action<PathFailRecord> report, Action<string> note, DoorMap doors)
 {
     private const int ChecksPerSecond = 5;
     private const float OnMeshDistance = 0.5f;
@@ -53,7 +53,7 @@ internal sealed class PathMonitor(Action<PathFailRecord> report, DoorMap doors)
         Bursts.EndFrame();
     }
 
-    public BurstStats Bursts { get; } = new();
+    public BurstStats Bursts { get; } = new(note);
 
     public void Skipped(int bot)
     {

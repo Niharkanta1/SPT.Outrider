@@ -1,19 +1,70 @@
 # M2 Test Guide
 
-## Current test: build 0.4.3, doors compared with native bots
+## Current check: build 0.4.5, looser path limits
 
-0.4.3 counts every doorway that any bot goes through, with the state of the door, for native bots and for ours.
-
-| # | Map | Takeover test | Trailhead | Length |
-|---:|---|---|---|---|
-| 1 | Customs, hosted | **On** | On | About 8 minutes |
-
-Stay away from the tested bots where possible: a fight ends their test. Switch Takeover test off again afterwards.
+0.4.5 lets a bot lose 16 ms in a burst (was 8) and all bots together 30 ms in a frame (was 10). Any hosted raid on Interchange or Customs with Trailhead on, about 8 minutes, confirms it. It can be combined with the first M3 raid.
 
 | Look at | Where | Good | Bad |
 |---|---|---|---|
-| Doors | Summary, "Doorways crossed" | Rows "Outrider" and "Game" show the same states and similar times | Only Outrider's bots cross while Shut |
-| Doors that do not open | Web page, notes "at a door for 4 s" and "crossed a shut door" | None, or the same door also stops native bots | Many different doors |
+| Limit too strict | Summary, "cut short by Trailhead" | A few | A quarter of all attempts, as on Interchange with 0.4.3 |
+| Limit too loose | Summary, all native bot brains, max | Below about 50 ms | Freezes of 100 ms or more from path searches |
+
+---
+
+## Finished: build 0.4.4, does Trailhead cost native bots their way?
+
+Two hosted Interchange raids on 2026-12-26, Takeover test off:
+
+| Trailhead | Off | On |
+|---|---:|---:|
+| Length, s | 722 | 820 |
+| Outrider errors | 0 | 0 |
+| Attempts with a failed search / cut short | 189 / 0 | 94 / 1 |
+| Notable bursts, all of which found a way | 31 | 6 |
+| Most time lost before a way was found, ms | 8.2 | 5.7 |
+| Longest frame for all bot brains, ms | 28.2 | 23.9 |
+
+- **An ordinary long way costs 5 to 8 ms of failed searches, then the game finds one.** The old limit of 8 ms per bot was right at the edge.
+- **Two bots often set off in the same frame.** That happened twice with Trailhead off and lost 12.7 and 13.8 ms, more than the old limit of 10 ms per frame. The game then tries about 270 more searches, all skipped, and the bot gets no way. This fits the thousands of skips and the standing bots of the 0.4.3 raid.
+- **The burst of hundreds of failures did not occur** in either raid, so how it ends without the limit is still unknown. It stays capped.
+
+---
+
+## Finished: build 0.4.3 on Woods and Interchange
+
+Two hosted raids on 2026-12-26, Trailhead and Takeover test on. No Outrider errors, no freezes from path searches, no failed release.
+
+| | Woods | Interchange |
+|---|---:|---:|
+| Length, s | 376 | 825 |
+| Most bots at once | 33 | 29 |
+| Test moves that arrived | 20 of 21 | 19 of 23 |
+| Long failed paths that reached the goal when searched on | 35 of 35 | 73 of 88 |
+| Attempts with a failed search / cut short by Trailhead | 41 / 1 | 208 / 61 |
+| Native travel time spent standing still | 1.3% | 7.1% |
+
+- **Long trips:** two bots each completed about 250 m across Interchange in parts.
+- **Unreachable places:** none on Woods. On Interchange most are straight above or below the point the search reached, 5 to 11 m apart: the right spot on the wrong floor. Bots did stand at some of them, so at least those are reachable another way.
+- **Open question:** at 166, 245 and 608 s bots stood still for 9 to 14 s while going somewhere, at the same time as `PathGuard` skipped hundreds of their searches.
+
+---
+
+## Finished: build 0.4.3, doors compared with native bots
+
+One hosted Customs raid on 2026-12-26 (569 s, up to 27 bots), Trailhead and Takeover test on. No Outrider errors, no freezes from path searches, no failed release. 16 of 21 test moves arrived; the other 5 ended early.
+
+- **Doors work.** Four held bots opened a shut door and went through (`Shut > Interacting > Open`).
+- **Walking through shut doors is the game's own behaviour.** Native bots crossed 76 doorways, 29 of them while the door was shut and stayed shut. Held bots do the same now and then. Nothing to fix.
+- **A long trip was completed:** 283 m, in two parts.
+- One 47 ms Outrider frame came from writing the first door note. That code runs only with the Takeover test on.
+
+### Unreachable places on Customs
+
+From `outrider gaps` over the three raids with 0.4.1 to 0.4.3:
+
+- The two places that failed most, about 91, 16, -50 and 468, 15, -51, are roofs where sniper scavs stand. Other bots try to reach them and cannot.
+- 417, 1, 26 and 418, 1, 36 failed from some directions, but bots stood there and a search from nearer by worked.
+- Customs needs no navmesh repairs. Modules should avoid goals that only a sniper can reach.
 
 ---
 
@@ -91,8 +142,8 @@ Collect with `deploy.ps1 -Collect` before starting the game again.
 ## How it decides
 
 - The same search (start within a 2 m cell, target within a 1 m cell) is not repeated for 10 s after it failed, then for 20 s and at most 30 s.
-- A bot may lose 8 ms on failed searches in a burst, then 4 ms per second. Successful searches are free.
-- After 10 ms lost in one frame, bots that already lost time in that frame wait for the next one.
+- A bot may lose 16 ms (8 ms before 0.4.5) on failed searches in a burst, then 4 ms per second. Successful searches are free.
+- After 30 ms (10 ms before 0.4.5) lost in one frame, bots that already lost time in that frame wait for the next one.
 - Failures quicker than 0.1 ms are ignored: they do no harm.
 - A skipped search looks to the game like any other failed one.
 

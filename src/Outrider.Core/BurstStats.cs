@@ -3,10 +3,15 @@ namespace Outrider.Core;
 /// <summary>
 /// Follows the path searches each bot does within one frame. When a direct search fails, the game tries
 /// other ways at once, so a failed search does not mean that the bot got no path. Shows whether
-/// <see cref="PathGuard"/> cuts such attempts short.
+/// <see cref="PathGuard"/> cuts such attempts short. Bot 0 stands for searches outside bot brains, which are ignored.
 /// </summary>
-public sealed class BurstStats
+public sealed class BurstStats(Action<string>? note = null)
 {
+    /// <summary>Bursts that lost this many milliseconds or skipped this many searches are described one by one.</summary>
+    private const double NotableLoss = 5;
+    private const int NotableSkips = 20;
+    private const int MaxNotes = 300;
+    private int _notes;
     private readonly Dictionary<int, Burst> _frame = [];
 
     /// <summary>Bursts with at least one failed or skipped search.</summary>
@@ -23,12 +28,22 @@ public sealed class BurstStats
 
     public void Searched(int bot, bool found, double milliseconds)
     {
+        if (bot == 0)
+        {
+            return;
+        }
+
         Burst burst = _frame.GetValueOrDefault(bot);
         _frame[bot] = burst with { Real = burst.Real + 1, Failed = burst.Failed + (found ? 0 : 1), Lost = burst.Lost + (found ? 0 : milliseconds), LastFound = found };
     }
 
     public void Skipped(int bot)
     {
+        if (bot == 0)
+        {
+            return;
+        }
+
         Burst burst = _frame.GetValueOrDefault(bot);
         _frame[bot] = burst with { Skipped = burst.Skipped + 1, LastFound = false };
     }
@@ -40,7 +55,7 @@ public sealed class BurstStats
             return;
         }
 
-        foreach (Burst burst in _frame.Values)
+        foreach ((int bot, Burst burst) in _frame)
         {
             if (burst.Failed + burst.Skipped == 0)
             {
@@ -48,6 +63,12 @@ public sealed class BurstStats
             }
 
             Total++;
+            if (note is not null && (burst.Lost >= NotableLoss || burst.Skipped >= NotableSkips) && _notes++ < MaxNotes)
+            {
+                note(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"Path burst of bot {bot}: {burst.Real} searches, {burst.Failed} failed, {burst.Lost:F1} ms lost, {burst.Skipped} skipped, last one {(burst.LastFound ? "found a way" : "found nothing")}"));
+            }
+
             if (burst.LastFound)
             {
                 Recovered++;

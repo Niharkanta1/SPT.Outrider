@@ -53,6 +53,26 @@ public class PathGuardTests
         Assert.InRange(searches * 1.5f, 1, PathGuard.BotBurst + (10 * PathGuard.BotRefill) + 1.5f);
     }
 
+    /// <summary>The pattern of Interchange with Trailhead off: about 12 searches, 4 of them failed, up to 8.2 ms lost, two bots at once.</summary>
+    [Fact]
+    public void ASquadFindsItsLongWayInOneFrame()
+    {
+        for (int round = 0; round < 10; round++)
+        {
+            _guard.NextFrame();
+            float time = 10 + (round * 3);
+            for (int bot = 1; bot <= 3; bot++)
+            {
+                for (int i = 0; i < 12; i++)
+                {
+                    bool fails = i % 3 == 0;
+                    float target = (bot * 1000) + (round * 100) + (i * 2);
+                    Assert.True(Try(bot, bot * 10, target, time, !fails, fails ? 2.05f : 0.2f));
+                }
+            }
+        }
+    }
+
     [Fact]
     public void ManyBotsShareTheFrameButEachGetsATry()
     {

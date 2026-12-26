@@ -22,14 +22,17 @@ public enum PathAnswer
 /// </summary>
 public sealed class PathGuard
 {
-    /// <summary>Milliseconds a bot may lose in a burst before it is limited.</summary>
-    public const float BotBurst = 8;
+    /// <summary>
+    /// Milliseconds a bot may lose in a burst before it is limited. On a long way the game loses 5 to 8 ms on
+    /// failures before it finds its own way round, and a bot stopped halfway gets no way at all.
+    /// </summary>
+    public const float BotBurst = 16;
 
     /// <summary>Milliseconds a bot regains per second.</summary>
     public const float BotRefill = 4;
 
-    /// <summary>After losing this many milliseconds in one frame, bots that already lost some in it wait for the next one.</summary>
-    public const float FrameLimit = 10;
+    /// <summary>After losing this many milliseconds in one frame, bots that already lost some in it wait for the next one. Leaves room for a squad that sets off together.</summary>
+    public const float FrameLimit = 30;
 
     /// <summary>Failures quicker than this are neither counted nor remembered.</summary>
     public const float WorthSkipping = 0.1f;

@@ -116,7 +116,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             _blackbox = Blackbox.Open(
                 new HeaderRecord(0, HeaderRecord.CurrentFormat, ModInfo.Version, gameBuild, _map, _role, DateTime.UtcNow, _on.ToString(), Engine),
                 _name, settings.RecordingSize.Value * 1024L * 1024L, settings.RecordingsKept.Value, log);
-            _paths = new PathMonitor(Record, _doors!);
+            _paths = new PathMonitor(Record, text => Record(new NoteRecord(Now(), text)), _doors!);
         }
 
         _inRaid = true;
