@@ -16,6 +16,8 @@ namespace Outrider.Core.Recording;
 [JsonDerivedType(typeof(KnowledgeRecord), "enemy")]
 [JsonDerivedType(typeof(PerfRecord), "perf")]
 [JsonDerivedType(typeof(StallRecord), "stall")]
+[JsonDerivedType(typeof(CharacterRecord), "character")]
+[JsonDerivedType(typeof(TreatmentRecord), "treatment")]
 [JsonDerivedType(typeof(NoteRecord), "note")]
 [JsonDerivedType(typeof(EndRecord), "end")]
 public abstract record BlackboxRecord(float Time);
@@ -80,6 +82,26 @@ public sealed record PerfRecord(
 public sealed record StallRecord(
     float Time, double FrameMs, double BrainsMs, double PathsMs, double OutriderMs, int Paths, int FailedPaths,
     int PathBots, int GameCollections, int ModCollections, int SkippedPaths = 0) : BlackboxRecord(Time);
+
+/// <summary>How a bot was made: its preferences, and its skill if Outrider changes it.</summary>
+/// <param name="Before">The game's own values before Outrider multiplied them.</param>
+/// <param name="After">The same values read back afterwards.</param>
+public sealed record CharacterRecord(
+    float Time, int Bot, string Profile, float Aggression, float Courage, float Composure, float Persistence,
+    Skill? Skill, SkillValues? Before, SkillValues? After) : BlackboxRecord(Time);
+
+/// <summary>Values the game uses for one bot.</summary>
+public readonly record struct SkillValues(float SightGain, float AimSpeed, float Spread, float SightRange, float HearingRange);
+
+/// <summary>One treatment, by the game or while Outrider held the bot.</summary>
+/// <param name="Resource">Points left in the item, or 0 when it has none.</param>
+/// <param name="Hit">The bot was hit during the treatment.</param>
+public sealed record TreatmentRecord(
+    float Time, int Bot, bool Held, string Kind, string Item, string Part, float Seconds, float Health, float HealthAfter,
+    float PartHealth, float PartHealthAfter, bool Bleeding, bool BleedingAfter, float Resource, float ResourceAfter, bool Hit) : BlackboxRecord(Time)
+{
+    public bool Helped => HealthAfter > Health + 0.005f || PartHealthAfter > PartHealth + 0.01f || (Bleeding && !BleedingAfter);
+}
 
 public sealed record NoteRecord(float Time, string Text) : BlackboxRecord(Time);
 

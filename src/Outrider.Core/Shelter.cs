@@ -12,11 +12,12 @@ public enum ShelterKind
 }
 
 /// <summary>What a bot knows about its own trouble.</summary>
+/// <param name="Courage">0 for the most careful bot, 1 for the boldest.</param>
 /// <param name="Exposed">Seconds under fire or just hit without a break; 0 when neither.</param>
 /// <param name="Health">0 to 1.</param>
 /// <param name="ThreatDistance">To where the bot believes its target is.</param>
 public readonly record struct Danger(
-    int Bot,
+    float Courage,
     float Exposed,
     bool JustHit,
     float Health,
@@ -38,8 +39,8 @@ public sealed record ShelterSettings(
     float ReactionSpread = 0.5f,
     float TooClose = 10,
     float Bold = 0.7f,
-    float LowHealth = 0.35f,
-    float LowHealthSpread = 0.2f,
+    float LowHealth = 0.15f,
+    float LowHealthSpread = 0.5f,
     float CoverRange = 20,
     float RetreatRange = 40,
     float RetreatShortest = 12,
@@ -58,16 +59,9 @@ public static class ShelterRules
     private static readonly string[] NoCover = ["cover", "run", "grenade", "gas", "stationary", "melee", "axe", "dogFight"];
     private static readonly string[] NoRetreat = ["runAway", "runToCover", "runGas", "grenade", "stationary", "melee", "axe", "heal"];
 
-    /// <summary>0 for the most careful bot, 1 for the boldest. Fixed for each bot.</summary>
-    public static float Boldness(int bot)
-    {
-        const float goldenRatio = 0.618034f;
-        return bot * goldenRatio % 1;
-    }
-
     public static ShelterKind Choose(in Danger danger, ShelterSettings settings)
     {
-        float boldness = Boldness(danger.Bot);
+        float boldness = danger.Courage;
         if (danger.ThreatDistance < settings.TooClose)
         {
             return ShelterKind.None;

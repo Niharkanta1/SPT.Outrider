@@ -16,9 +16,8 @@ internal sealed class SearchBehaviour(Navigator navigator) : ICombatBehaviour
     private const int MaxRestarts = 3;
     private const float ReloadBelow = 0.6f;
     private const float HealthToSearch = 0.5f;
-    private static readonly float[] Directions = [0, 60, -60];
+    private static readonly float[] Directions = [0, 60, -60, 120];
     private static readonly float[] Glances = [70, -70, 180];
-    private static readonly SearchSettings Settings = new();
     private readonly Dictionary<int, State> _states = [];
 
     public List<Search> Searches { get; } = [];
@@ -39,8 +38,8 @@ internal sealed class SearchBehaviour(Navigator navigator) : ICombatBehaviour
         state.NextTry = snapshot.Time + CheckInterval;
         if (bot.ReadKnowledge(snapshot.Time) is not { } known
             || bot.Health() < HealthToSearch
-            || !SearchRules.ShouldStart(known, snapshot.Position, Settings)
-            || _states.Values.Count(other => other.Search?.Target == known.Enemy) >= Settings.SearchersPerTarget
+            || !SearchRules.ShouldStart(known, snapshot.Position, bot.Personality.Search)
+            || _states.Values.Count(other => other.Search?.Target == known.Enemy) >= bot.Personality.Search.SearchersPerTarget
             || !NavMesh.SamplePosition(ToUnity(known.Believed), out NavMeshHit ground, SampleRadius, NavMesh.AllAreas))
         {
             return null;
@@ -66,7 +65,7 @@ internal sealed class SearchBehaviour(Navigator navigator) : ICombatBehaviour
         Searches.Add(state.Search);
         state.CheckedBefore = 0;
         bot.TryReload(ReloadBelow);
-        MakePlan(state, bot.Position(), known.Believed, state.Ground);
+        MakePlan(state, bot, known.Believed, state.Ground);
     }
 
     public string? Tick(BotHandle bot, float now)
@@ -117,7 +116,7 @@ internal sealed class SearchBehaviour(Navigator navigator) : ICombatBehaviour
         search.Ended ??= reason;
         search.Seconds = now - search.Time;
         bool contact = search.Ended is "saw the target" or "under fire";
-        state.NextTry = now + (contact ? PauseAfterContact : Settings.Pause);
+        state.NextTry = now + (contact ? PauseAfterContact : bot.Personality.Search.Pause);
         state.Search = null;
         state.Plan = null;
         state.Walking = false;
@@ -144,16 +143,17 @@ internal sealed class SearchBehaviour(Navigator navigator) : ICombatBehaviour
         }
     }
 
-    private static void MakePlan(State state, Vector3 from, Vec3 believed, Vector3 ground)
+    private static void MakePlan(State state, BotHandle bot, Vec3 believed, Vector3 ground)
     {
         var places = new List<Vec3> { BotHandle.ToCore(ground) };
-        Vector3 ahead = ground - from;
+        SearchSettings settings = bot.Personality.Search;
+        Vector3 ahead = ground - bot.Position();
         ahead.y = 0;
         ahead = ahead.normalized;
         foreach (float angle in Directions)
         {
             Vector3 point = ground + (Quaternion.Euler(0, angle, 0) * ahead * Beyond);
-            if (NavMesh.SamplePosition(point, out NavMeshHit hit, SampleRadius, NavMesh.AllAreas))
+            if (places.Count < settings.MostPlaces && NavMesh.SamplePosition(point, out NavMeshHit hit, SampleRadius, NavMesh.AllAreas))
             {
                 places.Add(BotHandle.ToCore(hit.position));
             }
@@ -163,7 +163,7 @@ internal sealed class SearchBehaviour(Navigator navigator) : ICombatBehaviour
         state.Walking = false;
         state.LastTrip = JourneyResult.Pending;
         state.CheckedBefore += state.Plan?.Checked ?? 0;
-        state.Plan = new SearchPlan(places, state.Search!.Time, Settings);
+        state.Plan = new SearchPlan(places, state.Search!.Time, settings);
     }
 
     /// <summary>Starts over when the game's own senses or the group give a newer place.</summary>
@@ -171,11 +171,11 @@ internal sealed class SearchBehaviour(Navigator navigator) : ICombatBehaviour
     {
         if (state.Search!.Restarts < MaxRestarts
             && bot.ReadKnowledge(now) is { } known
-            && known.Believed.DistanceTo(state.Believed) >= Settings.NewPlace
+            && known.Believed.DistanceTo(state.Believed) >= bot.Personality.Search.NewPlace
             && NavMesh.SamplePosition(ToUnity(known.Believed), out NavMeshHit ground, SampleRadius, NavMesh.AllAreas))
         {
             state.Search.Restarts++;
-            MakePlan(state, bot.Position(), known.Believed, ground.position);
+            MakePlan(state, bot, known.Believed, ground.position);
         }
     }
 

@@ -6,8 +6,8 @@ One file per module: what it does, how it works, its settings, and how we know i
 |---|---|---|---|
 | [core.md](core.md) | Core: hook, scheduler, control of bots | M1 | Built, tested in raids |
 | [trailhead.md](trailhead.md) | Trailhead: navigation | M2 | Built, tested in raids |
-| [overwatch.md](overwatch.md) | Overwatch: combat | M3 | Search works; cover and retreat partly; healing fix not tested |
-| [difficulty.md](difficulty.md) | Overwatch: difficulty and individual personality | M3b | Spec only |
+| [overwatch.md](overwatch.md) | Overwatch: combat | M3 | Search works; cover and retreat partly; healing starts but does not raise health yet |
+| [difficulty.md](difficulty.md) | Overwatch: difficulty and individual personality | M3b | Built in 0.7.0, raid test pending |
 | [squads.md](squads.md) | Overwatch: squad styles and tactics | M6 | Spec only |
 | [magpie.md](magpie.md) | Magpie: looting | M4 | Spec only |
 | [errand.md](errand.md) | Errand: objectives and extraction | M5 | Spec only |

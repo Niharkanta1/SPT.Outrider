@@ -1,4 +1,5 @@
 using EFT;
+using EFT.InventoryLogic;
 using Outrider.Core;
 using Outrider.Core.Recording;
 using UnityEngine;
@@ -13,6 +14,8 @@ internal sealed class BotHandle(BotOwner owner, int id)
     private const float RunSpeed = 1f;
     private const float StandingPose = 1f;
     private const float ReachDistance = 0.7f;
+    private BotSettingsInGameModif? _skill;
+    private BotSettingsInGameModif? _panic;
 
     public int Id { get; } = id;
 
@@ -36,6 +39,10 @@ internal sealed class BotHandle(BotOwner owner, int id)
     public float NextKnowledge { get; set; }
 
     public string BotType { get; } = owner.Role.ToString();
+
+    public BotGroup Group { get; } = BotTypes.GroupOf(owner.Role.ToString());
+
+    public Personality Personality { get; set; } = new(PersonalityProfile.Tactical, 50, 50, 50, 50);
 
     public bool Protected { get; } = BotTypes.IsProtected(owner.Role.ToString());
 
@@ -215,6 +222,98 @@ internal sealed class BotHandle(BotOwner owner, int id)
         {
             medicine.SurgicalKit.CancelCurrent();
         }
+    }
+
+    /// <summary>Changes when one treatment ends and another begins. Never the default value during a treatment.</summary>
+    public (IntPtr Item, float LastEnd, bool Surgery) TreatmentMark()
+    {
+        BotMedecine medicine = owner.Medecine;
+        bool surgery = medicine.SurgicalKit.Using;
+        Meds? item = surgery ? medicine.SurgicalKit.CurUsingMeds : medicine.FirstAid.CurUsingMeds;
+        return (item?.Pointer ?? 1, medicine.FirstAid.LastEndTime, surgery);
+    }
+
+    /// <summary>State of the wounds and of the item in use, or of the same item and body part as before.</summary>
+    public Treatment ReadTreatment(Treatment? before = null)
+    {
+        BotMedecine medicine = owner.Medecine;
+        bool surgery = medicine.SurgicalKit.Using;
+        bool firstAid = medicine.FirstAid.Using;
+        BotAbstractMedsToPart kit = surgery ? medicine.SurgicalKit : medicine.FirstAid;
+        Meds? item = before is null ? surgery || firstAid ? kit.CurUsingMeds : null : before.Item;
+        EBodyPart part = before?.Part ?? (kit._bodyPartToHeal is { HasValue: true } chosen ? chosen.Value : EBodyPart.Common);
+        return new Treatment(
+            before?.Kind ?? (surgery ? "surgery" : firstAid ? "first aid" : "injector"),
+            item,
+            before?.ItemName ?? item?.StringTemplateId ?? "-",
+            part,
+            Health(),
+            owner.HealthController?.GetBodyPartHealth(part, false).Normalized ?? 0,
+            medicine.FirstAid.IsBleeding,
+            item?.MedKitComponent?.HpResource ?? 0);
+    }
+
+    /// <summary>Wounds as the game counts them, to see whether a treatment helped.</summary>
+    public (float Health, bool Bleeding) Wounds() => (Health(), owner.Medecine?.FirstAid.IsBleeding ?? false);
+
+    /// <summary>When the bot last pulled the trigger, in game time.</summary>
+    public float LastTrigger() => owner.ShootData?.LastTriggerPressd ?? 0;
+
+    /// <summary>The game's own numbers for the last aim.</summary>
+    public (float Distance, float Time, float Spread)? ReadAim() =>
+        owner.AimingManager?.CurrentAiming?.TryCast<BotAimingData>() is { } aim ? (aim.LastDist2Target, aim.LastAimTime, aim.LastSpreadCount) : null;
+
+    public (int Enemy, float SeenAt)? ReadFirstSight() =>
+        owner.Memory?.GoalEnemy is { HaveSeenPersonal: true, Person: { } person } enemy && enemy.FirstTimeSeen > 0 ? (person.Id, enemy.FirstTimeSeen) : null;
+
+    /// <summary>Identifies the values that <see cref="SetSkill"/> changes.</summary>
+    public IntPtr SkillPointer() => owner.Settings?.Current?.Pointer ?? IntPtr.Zero;
+
+    public SkillValues? ReadSkill() => owner.Settings?.Current is { } now
+        ? new SkillValues(now._runtimeVisionEffectK, now.CurrentAccuratySpeed, now.CurrentScattering, now.CurrentVisibleDistance, now.CurrentHearingSense)
+        : null;
+
+    /// <summary>Multiplies the game's values for this bot until it is gone. Call once per set of values.</summary>
+    public void SetSkill(SkillFactors factors)
+    {
+        _skill = new BotSettingsInGameModif
+        {
+            RuntimeVisionEffectK = factors.SightGain,
+            AccuratySpeedCoef = factors.AimTime,
+            ScatteringCoef = factors.Spread,
+            PriorityScatteringCoef = factors.Spread,
+            VisibleDistCoef = factors.SightRange,
+            HearingDistCoef = factors.HearingRange,
+        };
+        owner.Settings.Current.Apply(_skill, 0);
+    }
+
+    /// <param name="spread">Times the normal spread; 1 ends the panic.</param>
+    public void SetPanic(float spread)
+    {
+        if (_panic is not null)
+        {
+            owner.Settings.Current.Dismiss(_panic);
+            _panic = null;
+        }
+
+        if (spread > 1)
+        {
+            _panic = new BotSettingsInGameModif { ScatteringCoef = spread, PriorityScatteringCoef = spread };
+            owner.Settings.Current.Apply(_panic, 0);
+        }
+    }
+
+    /// <summary>The game replaced the values, so nothing of ours is in them.</summary>
+    public void ForgetSkill()
+    {
+        _skill = null;
+        _panic = null;
+    }
+
+    internal sealed record Treatment(string Kind, Meds? Item, string ItemName, EBodyPart Part, float Health, float PartHealth, bool Bleeding, float Resource)
+    {
+        public string PartName => Part.ToString();
     }
 
     /// <summary>Leaves no movement of ours behind and asks the native brain for a fresh decision.</summary>

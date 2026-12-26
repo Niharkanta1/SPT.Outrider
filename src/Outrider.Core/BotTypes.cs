@@ -1,7 +1,23 @@
 namespace Outrider.Core;
 
+public enum BotGroup
+{
+    Scav,
+    Pmc,
+    Raider,
+    Other,
+}
+
 public static class BotTypes
 {
+    public static BotGroup GroupOf(string type) => type switch
+    {
+        "assault" or "assaultGroup" or "cursedAssault" or "crazyAssaultEvent" or "marksman" => BotGroup.Scav,
+        "pmcBEAR" or "pmcUSEC" => BotGroup.Pmc,
+        "pmcBot" or "exUsec" => BotGroup.Raider,
+        _ => BotGroup.Other,
+    };
+
     private static readonly string[] ProtectedPrefixes =
         ["boss", "follower", "sectant", "infected", "shooterBTR", "gifter", "peaceful", "ravangeZryachiy", "marksman"];
 

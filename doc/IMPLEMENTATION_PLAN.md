@@ -123,7 +123,7 @@ Each milestone ends with a gate. Do not start the next one until the gate passes
 - [ ] Throttle native vision by LOD. Postponed: its cost has not been measured, and it needs a patch on a busy method. Measure first.
 - [ ] Gate `BotsGroup.ReportAboutEnemy` so native group reporting can't bypass fairness rules. Moved to M6 with delayed squad reports: 0.5.0 showed that groups share a target at once, but it is no way to see through walls.
 - [ ] Actions: engage, take cover, search, retreat, hold. Measured in 20 raids first: native bots already hold (57% of combat time), use cover, shoot from it and heal, so those stay native. But in 238 of 450 cases a bot that came under fire was still within 3 m after 5 s, and nothing native looks like a retreat. Built: search (0.5.1), run to cover and retreat (0.6.0). On Interchange with 0.6.0 search worked: 24 searches, 14 of them found the target. Shelter never started: 34 times no place passed the game's hiding check. 0.6.1 uses its own check, tests up to 24 places that are not next to each other, and counts how many places each step removes. On Customs it gave 8 runs from 16 choices, and search again found the target in 16 of 23 cases. 0.6.2 lets only bots that can sprint run, gives up on slow runs, drops a wall test that removed nearly every place, and loads its code before the raid (the first use had cost 96 ms in one frame).
-- [ ] Reload and heal through native systems. Built in 0.6.0 for bots that retreat; in the 0.6.1 raid the game refused treatment right after a sprint, and one treatment was cut off after 25 s. 0.6.2 tries again and waits up to 45 s; not yet tested.
+- [ ] Reload and heal through native systems. Built in 0.6.0 for bots that retreat; in the 0.6.1 raid the game refused treatment right after a sprint, and one treatment was cut off after 25 s. 0.6.2 tries again and waits up to 45 s. Tested on Factory: starting works, but the two bots that nobody disturbed ended with less health (48 to 34% and 42 to 26%), after one finished treatment each in 24 and 45 s. Nobody hit them in their shelter. Our calls match the game's own heal action, so 0.7.0 records every treatment, by the game and by us, to find the cause.
 
 **Gate:** fairness tests pass; a bot that loses sight of you searches instead of tracking you; action switching stays within the agreed limit.
 
@@ -131,11 +131,11 @@ Each milestone ends with a gate. Do not start the next one until the gate passes
 
 Moved up from M6 on 2026-12-26. Spec: `spec/difficulty.md`.
 
-- [ ] Count a heal only when health rose or a bleeding stopped.
-- [ ] Record the time from first sight to first shot, and hits by distance, for vanilla bots.
-- [ ] Prove that the game's settings can be changed for one bot without changing others, and in which direction each works.
-- [ ] Six difficulty sliders, presets (Easy, Normal, Hard, Realistic, Vanilla) and offsets per bot type.
-- [ ] Four personality sliders and six profiles, fed into the existing search and shelter rules.
+- [x] Count a heal only when health rose or a bleeding stopped (0.7.0).
+- [ ] Record the time from first sight to first shot, and aim time and spread by distance. Built in 0.7.0; raid pending. Hits need a patch and are left out for now.
+- [x] Find out how to change one bot's values without changing others, and in which direction. The game's code shows it: `BotCurrentSettings` belongs to one bot, and `Apply` multiplies it, as the game does for flash and smoke. The detailed groups (`Look`, `Shoot`, `Aiming`) are shared, so they are never written. 0.7.0 reads the values back in the raid.
+- [ ] Difficulty sliders, presets and offsets per bot type. Built in 0.7.0 with five sliders; raid pending. Recoil control waits, because its values are shared.
+- [ ] Four personality sliders and six profiles, fed into the existing search and shelter rules. Built in 0.7.0; raid pending.
 - [ ] Investigate, push and ambush (`spec/overwatch.md`).
 
 **Gate:** first shot delay and hit rate rise from Easy to Hard in recordings; Vanilla changes nothing; no reaction under 0.2 s.

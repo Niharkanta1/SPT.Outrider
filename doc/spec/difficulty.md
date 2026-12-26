@@ -1,6 +1,6 @@
 # Difficulty and personality
 
-**State:** spec only. Next after the healing fix (M3b). Requirements: FR-011, FR-012.
+**State:** built in 0.7.0 except recoil control, "Aim at" and offsets as settings; raid test pending (M3b). Requirements: FR-011, FR-012.
 
 ## Purpose
 
@@ -22,7 +22,7 @@ Each runs from 0 to 100. **50 is the game's own value.** One step rule for all: 
 | **Reaction** | Time from "could see you" to "knows you are there", and the delay before the first shot | Speed of gaining sight, first contact delay |
 | **Aim speed** | How fast the bot settles on you | Aim speed multiplier, longest aiming time |
 | **Accuracy** | How far shots spread, by distance, and when the bot moves or is hurt | Spread multiplier, spread per metre |
-| **Recoil control** | How much long bursts drift, how long bursts are | Recoil per metre, burst time, pause between shots |
+| **Recoil control** (later) | How much long bursts drift, how long bursts are | Recoil per metre, burst time, pause between shots. Shared by all bots of a type, so it needs a copy per bot |
 | **Sight range** | How far it notices you; rain, fog and night still count | Sight distance multiplier |
 | **Hearing range** | How far it hears you | Hearing distance multiplier |
 
@@ -41,7 +41,7 @@ Each runs from 0 to 100. **50 is the game's own value.** One step rule for all: 
 
 - **Vanilla** is a fifth choice: Outrider touches none of these values.
 - **Realistic** is quick up close, but automatic fire at range misses a lot.
-- **Custom** appears when you move a slider.
+- **Custom** uses your own sliders. The other presets ignore them.
 
 ### By bot type
 
@@ -105,16 +105,22 @@ Every bot draws a profile when it spawns, plus -10 to +10 on each slider.
 3. Personality: the values go into the rules in Core, which already take such numbers as settings.
 4. Composure changes the spread multiplier while the bot is under fire.
 
-**Found:** the game has a set of multipliers for one bot (`BotSettingsInGameModif`: aim speed, accuracy, spread, sight, hearing, trigger delay) and files with detailed values per type and difficulty (`Aiming`, `Shoot`, `Scattering`, `Look`, `Hearing`).
+**Found** in the game's code (0.7.0):
+
+- Each bot has its own multipliers (`BotCurrentSettings`). `Apply` with a length of 0 multiplies them until `Dismiss`. The game does the same for flash, smoke and wounds.
+- Aim time = a fixed part + `AccuratySpeed` x angle x distance, at most 1.5 s. So a **higher** aim factor is slower.
+- Spread = `ScatteringPerMeter` x distance to a power. A **higher** factor is worse.
+- Sight gain, sight range and hearing: a **higher** factor is better. Smoke uses 0.625 for sight gain and 1.6 for aim and spread.
+- The detailed values (`Look`, `Shoot`, `Aiming`) are shared by all bots of a type. **Never write to them.**
+- PMCs have the same values at every game difficulty, so the game's own difficulty setting hardly changes them.
 
 ## Proof first
 
 | Question | How to find out |
 |---|---|
-| Do bots of one type share one settings object? Then a change would hit all of them | Compare the addresses of two scavs' settings in a raid |
-| Do the multipliers work, and in which direction? | Give single bots extreme values and compare first shot delay and hits in the recording |
-| Does the game reset them, for example when a bot turns peaceful? | Read them again every 10 s and count changes |
-| What are the vanilla numbers for first shot delay and hits by distance? | Recording of one raid with Vanilla. This is the baseline for every preset |
+| Do the multipliers reach the bot? | 0.7.0 reads them back and refuses values that two bots share; see the raid summary |
+| Does the game replace them during a raid? | 0.7.0 checks every 10 s, sets them again and counts it |
+| How do aim time, spread and first shot delay look in a raid? | The "Shooting" table of the summary, compared between presets as raids come in |
 
 If the multipliers fail, change a copy of the settings files per bot instead. The sliders stay the same.
 
@@ -131,8 +137,8 @@ If the multipliers fail, change a copy of the settings files per bot instead. Th
 
 ## Done when
 
-- [ ] First shot delay and hit rate at 25, 50 and 100 m rise from Easy to Normal to Hard, in recordings of the same map.
+- [ ] Aim time and spread at 25, 50 and 100 m, and the first shot delay, fall from Easy to Normal to Hard in recordings.
 - [ ] Vanilla changes no value of any bot.
 - [ ] The shortest delay from first sight to first shot is 0.2 s or more in every preset.
-- [ ] Two profiles behave differently in the same recorded situations when replayed.
+- [x] Two profiles behave differently in the same situation (unit test).
 - [ ] No measurable cost per frame: values are written once per bot.

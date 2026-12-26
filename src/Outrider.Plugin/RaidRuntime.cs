@@ -57,6 +57,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     private long _searchStarted;
     private (long Requests, long Failures, long Skipped, double Ms) _pathsAtPerf;
     private BotsController? _controller;
+    private FightWatch? _fights;
     private BotHandle? _thinking;
     private int _gameCollections;
     private int _modCollections;
@@ -134,6 +135,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             _paths = new PathMonitor(Record, text => Record(new NoteRecord(Now(), text)), _doors!);
         }
 
+        _fights = _on.Has(ModuleId.Blackbox) ? new FightWatch(Record) : null;
         _inRaid = true;
         log.LogInfo($"[Raid] Started #{_raidNumber} on {_map}. Role: {_role}. AI active: {_role.RunsAi()}. Modules: {_on}.");
     }
@@ -171,6 +173,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _scheduler.Clear();
         _blackbox = null;
         _paths = null;
+        _fights = null;
         _pathGuard = null;
         _doors = null;
         _doorWatch = null;
@@ -207,6 +210,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _byId.Remove(bot.Id);
         _scheduler.Remove(bot.Id);
         _held.Remove(bot);
+        _fights?.Remove(bot.Id);
         _pathGuard?.RemoveBot(bot.Id);
         _navigator.Cancel(bot);
         bot.Mind.SetLease(null);
@@ -394,6 +398,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             _nextTick = now + TickInterval;
             TickModules(now);
             WatchDoors(now);
+            WatchFights(now);
         }
 
         _navigator.EveryFrame(now);
@@ -604,6 +609,31 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
     }
 
+    private void WatchFights(float now)
+    {
+        if (_fights is null)
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (BotHandle bot in _byId.Values)
+            {
+                if (bot.IsAlive())
+                {
+                    _fights.See(bot, now);
+                }
+            }
+        }
+        catch (Exception error)
+        {
+            // Only measurements are lost.
+            LogError("[Blackbox] Watching fights failed; it is off for this raid.", error);
+            _fights = null;
+        }
+    }
+
     private void WatchDoors(float now)
     {
         if (_doorWatch is null)
@@ -637,6 +667,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             }
         }
 
+        _modules.OfType<Overwatch>().FirstOrDefault()?.Characters.Update(_byId.Values, now);
         ReadHumans();
         int alive = 0;
         foreach (BotHandle bot in _bots.Values)
@@ -763,7 +794,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         {
             if (_on.Has(id))
             {
-                _modules.Add(id == ModuleId.Overwatch ? new Overwatch(_navigator) : new StubModule(id));
+                _modules.Add(id == ModuleId.Overwatch ? new Overwatch(_navigator, new Characters(settings, Record)) : new StubModule(id));
             }
         }
 
@@ -821,7 +852,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         patches.SetHits(PatchTargets.BrainMeter.Id, _stats.BrainPasses);
         patches.SetHits(PatchTargets.FindPath.Id, _paths?.Requests ?? 0);
         return new SummaryData(_name, _map, _role, _on, duration, _bots.Count, _errors, _halted, _stats, _meter, _paths,
-            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault(), _modules.OfType<Overwatch>().FirstOrDefault(), _navigator, _doors, _doorWatch);
+            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault(), _modules.OfType<Overwatch>().FirstOrDefault(), _navigator, _doors, _doorWatch, _fights);
     }
 }
 

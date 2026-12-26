@@ -19,6 +19,16 @@ internal sealed class PluginSettings
         Module(ModuleId.Errand, true, "Objectives." + NotBuilt);
         Module(ModuleId.Blackbox, true, "Records what every bot does, for the raid report. Changes no behaviour. Takes effect in the next raid.");
 
+        Difficulty = config.Bind("Difficulty", "Preset", DifficultyPreset.Normal,
+            "How well bots see, react and shoot. Vanilla: the game's own values, untouched. Custom: the sliders below. Needs Overwatch. Takes effect in the next raid.");
+        Reaction = Slider("Reaction", "How fast a bot notices what it could see.");
+        AimSpeed = Slider("Aim speed", "How fast a bot aims.");
+        Accuracy = Slider("Accuracy", "How close its shots land.");
+        Sight = Slider("Sight range", "How far it sees. Weather and night still count.");
+        Hearing = Slider("Hearing range", "How far it hears.");
+        ChangeBosses = config.Bind("Difficulty", "Also change bosses", false, "Bosses and their followers have their own values in the game.");
+        Personality = config.Bind("Personality", "Profile", PersonalityChoice.Mixed,
+            "What bots prefer to do. Mixed: every bot draws its own, depending on its type. Needs Overwatch. Takes effect in the next raid.");
         MaxEvaluations = config.Bind("Performance", "Bot evaluations per frame", 4,
             new ConfigDescription("Upper limit. Lower spreads the work over more frames.", new AcceptableValueRange<int>(1, 20)));
         RecordingSize = config.Bind("Blackbox", "Largest recording in MB", 32,
@@ -40,7 +50,26 @@ internal sealed class PluginSettings
 
         void Module(ModuleId id, bool on, string text, string section = "Modules", string? key = null) =>
             _modules[id] = config.Bind(section, key ?? id.ToString(), on, text);
+
+        ConfigEntry<int> Slider(string key, string text) => config.Bind("Difficulty", key, 50,
+            new ConfigDescription(text + " 50 is the game's own value, 0 is half as good, 100 twice as good. Used by the Custom preset only.", new AcceptableValueRange<int>(0, 100)));
     }
+
+    public ConfigEntry<DifficultyPreset> Difficulty { get; }
+
+    public ConfigEntry<int> Reaction { get; }
+
+    public ConfigEntry<int> AimSpeed { get; }
+
+    public ConfigEntry<int> Accuracy { get; }
+
+    public ConfigEntry<int> Sight { get; }
+
+    public ConfigEntry<int> Hearing { get; }
+
+    public ConfigEntry<bool> ChangeBosses { get; }
+
+    public ConfigEntry<PersonalityChoice> Personality { get; }
 
     public ConfigEntry<int> MaxEvaluations { get; }
 
@@ -55,6 +84,8 @@ internal sealed class PluginSettings
     public ConfigEntry<KeyboardShortcut> TakeNearest { get; }
 
     public ConfigEntry<KeyboardShortcut> ReleaseAll { get; }
+
+    public Skill ReadSkill() => new(Reaction.Value, AimSpeed.Value, Accuracy.Value, Sight.Value, Hearing.Value);
 
     public ModuleSet ReadModules()
     {

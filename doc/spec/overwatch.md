@@ -32,7 +32,7 @@ Most urgent first. A bot runs at most one. All of them end at once when the targ
 - **Does:** tests up to 24 of the game's cover places within 20 m, nearest first, for one where something solid stands between it and the enemy. Runs there.
 - **Ends:** on arrival; the game fights on from there. Also after 12 s, or when the bot is too slow.
 
-### 2. Retreat and recover (built, healing not proven)
+### 2. Retreat and recover (built, healing does not work yet)
 
 - **Starts:** health below 35 to 55%, depending on the bot, while exposed or in sight of the enemy.
 - **Does:** runs to a hidden place 12 to 40 m away and at least 8 m further from the enemy. Ducks, reloads, then treats its wounds.

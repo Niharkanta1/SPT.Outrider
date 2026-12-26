@@ -7,9 +7,8 @@ public class ShelterTests
 {
     private static readonly ShelterSettings Settings = new();
 
-    // Bot 13 is careful (boldness 0.03), bot 8 is bold (0.94).
-    private static Danger Shot(int bot = 13, string? decision = "shootFromPlace") =>
-        new(bot, 1, false, 0.9f, false, false, true, 40, decision);
+    private static Danger Shot(float courage = 0.03f, string? decision = "shootFromPlace") =>
+        new(courage, 1, false, 0.9f, false, false, true, 40, decision);
 
     [Fact]
     public void ABotShotInTheOpenTakesCover() => Assert.Equal(ShelterKind.Cover, ShelterRules.Choose(Shot(), Settings));
@@ -17,8 +16,8 @@ public class ShelterTests
     [Fact]
     public void ABoldBotStandsUntilItIsHit()
     {
-        Assert.Equal(ShelterKind.None, ShelterRules.Choose(Shot(8), Settings));
-        Assert.Equal(ShelterKind.Cover, ShelterRules.Choose(Shot(8) with { JustHit = true }, Settings));
+        Assert.Equal(ShelterKind.None, ShelterRules.Choose(Shot(0.94f), Settings));
+        Assert.Equal(ShelterKind.Cover, ShelterRules.Choose(Shot(0.94f) with { JustHit = true }, Settings));
     }
 
     [Fact]

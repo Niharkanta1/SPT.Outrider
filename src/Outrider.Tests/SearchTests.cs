@@ -33,15 +33,6 @@ public class SearchTests
         }
     }
 
-    [Fact]
-    public void BotsLosePatienceAtDifferentTimes()
-    {
-        float[] waits = Enumerable.Range(1, 5).Select(bot => SearchRules.PatienceOf(bot, Settings)).ToArray();
-        Assert.All(waits, wait => Assert.InRange(wait, 5, 12));
-        Array.Sort(waits);
-        Assert.All(waits.Zip(waits.Skip(1)), pair => Assert.True(pair.Second - pair.First > 0.5f));
-    }
-
     [Theory]
     [InlineData("heal", true)]
     [InlineData("shootFromCover", true)]

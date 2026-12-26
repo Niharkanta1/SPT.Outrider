@@ -3,13 +3,14 @@ using System.Globalization;
 using System.Text;
 using BepInEx.Logging;
 using Outrider.Core;
+using Outrider.Core.Recording;
 
 namespace Outrider.Plugin;
 
 internal sealed record SummaryData(
     string Name, string Map, RaidRole Role, ModuleSet Modules, float Duration, int BotsLeft, int Errors, bool Halted,
     RaidStats Stats, FrameMeter Meter, PathMonitor? Paths, int MaxBacklog, long Dropped,
-    IReadOnlyDictionary<string, long> Hits, TakeoverTest? Test, Overwatch? Overwatch, Navigator Navigator, DoorMap? Doors, DoorWatch? DoorWatch);
+    IReadOnlyDictionary<string, long> Hits, TakeoverTest? Test, Overwatch? Overwatch, Navigator Navigator, DoorMap? Doors, DoorWatch? DoorWatch, FightWatch? Fights);
 
 /// <summary>Writes a short Markdown summary per raid and adds one line to the benchmark table.</summary>
 internal static class RaidSummary
@@ -152,12 +153,56 @@ internal static class RaidSummary
             ShelterBehaviour.PlaceCounts places = fights.Shelter.Places;
             Line($"- Choices: {places.Choices}; places listed: {places.Listed}; in range: {places.InRange}; tested: {places.Tested}; hiding: {places.Hiding}");
             Line($"");
-            Line($"| At, s | Bot | Type | Kind | Before | Threat, m | Place, m | Health, % | After, % | Reloaded | Heals | Refused | Took, s | Ended |");
-            Line($"|---:|---:|---|---|---|---:|---:|---:|---:|---|---:|---:|---:|---|");
+            Line($"| At, s | Bot | Type | Kind | Before | Threat, m | Place, m | Health, % | After, % | Reloaded | Treatments | Helped | Refused | Took, s | Ended |");
+            Line($"|---:|---:|---|---|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---|");
             foreach (ShelterBehaviour.Run run in fights.Shelter.Runs)
             {
                 string after = run.HealthAfter is { } left ? FormattableString.Invariant($"{left * 100:F0}") : "-";
-                Line($"| {run.Time:F0} | {run.Bot} | {run.BotType} | {run.Kind} | {run.Before} | {run.Threat:F0} | {run.Distance:F0} | {run.Health * 100:F0} | {after} | {(run.Reloaded ? "Yes" : "")} | {run.Heals} | {run.FailedHeals} | {run.Seconds:F1} | {run.Ended} |");
+                Line($"| {run.Time:F0} | {run.Bot} | {run.BotType} | {run.Kind} | {run.Before} | {run.Threat:F0} | {run.Distance:F0} | {run.Health * 100:F0} | {after} | {(run.Reloaded ? "Yes" : "")} | {run.Heals} | {run.Helped} | {run.FailedHeals} | {run.Seconds:F1} | {run.Ended} |");
+            }
+        }
+
+        if (raid.Overwatch is { Characters: { } characters })
+        {
+            Line($"");
+            Line($"## Difficulty and personality");
+            Line($"");
+            Line($"- Preset: {characters.Preset}; bots changed: {characters.Changed}; left alone because values are shared: {characters.Shared}; set again: {characters.SetAgain}");
+            Line($"- Profiles: {string.Join(", ", characters.Profiles.Select(pair => $"{pair.Key} {pair.Value}"))}");
+        }
+
+        if (raid.Fights is { } fight)
+        {
+            Line($"");
+            Line($"## Shooting");
+            Line($"");
+            foreach ((BotGroup group, SampleStats delay) in fight.Stats.FirstShot)
+            {
+                Line($"- {group}, first sight to first shot: {delay.Percentile(0.5):F1} s median of {delay.Count}");
+            }
+
+            if (fight.Stats.ShortestFirstShot < double.MaxValue)
+            {
+                Line($"- Shortest: {fight.Stats.ShortestFirstShot:F2} s");
+            }
+
+            Line($"");
+            Line($"| Bots | Distance, m | Trigger pulls | Aim time, s | Spread |");
+            Line($"|---|---|---:|---:|---:|");
+            foreach (((BotGroup group, int band), AimTally aim) in fight.Stats.Aim)
+            {
+                Line($"| {group} | {FightStats.BandName(band)} | {aim.Bursts} | {aim.AverageAimTime:F2} | {aim.AverageSpread:F2} |");
+            }
+
+            Line($"");
+            Line($"## Treatments");
+            Line($"");
+            Line($"| Controlled by | Kind | Count | Helped | Interrupted by a hit | Median length, s | Longest, s |");
+            Line($"|---|---|---:|---:|---:|---:|---:|");
+            foreach (var group in fight.Treatments.GroupBy(treatment => (treatment.Held, treatment.Kind)))
+            {
+                float[] lengths = group.Select(treatment => treatment.Seconds).Order().ToArray();
+                Line($"| {(group.Key.Held ? "Outrider" : "Game")} | {group.Key.Kind} | {lengths.Length} | {group.Count(treatment => treatment.Helped)} | {group.Count(treatment => treatment.Hit)} | {lengths[lengths.Length / 2]:F1} | {lengths[^1]:F1} |");
             }
         }
 

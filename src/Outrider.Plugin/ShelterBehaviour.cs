@@ -76,7 +76,7 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
         float exposed = state.ExposedSince is { } since ? snapshot.Time - since + 0.01f : 0;
         float health = bot.Health();
         float distance = snapshot.Position.DistanceTo(known.Believed);
-        var danger = new Danger(bot.Id, exposed, justHit, health, bot.InCover(), snapshot.Moving, snapshot.EnemyVisible, distance, snapshot.NativeDecision);
+        var danger = new Danger(bot.Personality.Courage / 100, exposed, justHit, health, bot.InCover(), snapshot.Moving, snapshot.EnemyVisible, distance, snapshot.NativeDecision);
         ShelterKind kind = ShelterRules.Choose(danger, Settings);
         if (kind != ShelterKind.None && !bot.CanRun())
         {
@@ -250,6 +250,8 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
         {
             state.Healing = false;
             state.Run!.Heals++;
+            (float health, bool bleeding) = bot.Wounds();
+            state.Run.Helped += health > state.HealthBefore + 0.005f || (state.BleedingBefore && !bleeding) ? 1 : 0;
         }
 
         if (now < state.NextHeal)
@@ -264,6 +266,7 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
             return true;
         }
 
+        (state.HealthBefore, state.BleedingBefore) = bot.Wounds();
         state.Healing = bot.TryHeal();
         state.FailedHeals += state.Healing ? 0 : 1;
         state.Run.FailedHeals += state.Healing ? 0 : 1;
@@ -376,6 +379,9 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
 
         public int Heals { get; set; }
 
+        /// <summary>Treatments that raised the health or stopped a bleeding. A cancelled one looks finished too.</summary>
+        public int Helped { get; set; }
+
         /// <summary>Times the game did not start a treatment.</summary>
         public int FailedHeals { get; set; }
 
@@ -401,5 +407,7 @@ internal sealed class ShelterBehaviour(Navigator navigator) : ICombatBehaviour
         public bool Settled;
         public bool Reloaded;
         public bool Healing;
+        public float HealthBefore;
+        public bool BleedingBefore;
     }
 }

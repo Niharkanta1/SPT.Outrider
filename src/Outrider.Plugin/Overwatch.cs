@@ -11,8 +11,9 @@ internal sealed class Overwatch : IBotModule
     private readonly ICombatBehaviour[] _behaviours;
     private readonly Dictionary<int, State> _states = [];
 
-    public Overwatch(Navigator navigator)
+    public Overwatch(Navigator navigator, Characters characters)
     {
+        Characters = characters;
         Search = new SearchBehaviour(navigator);
         Shelter = new ShelterBehaviour(navigator);
 
@@ -21,6 +22,8 @@ internal sealed class Overwatch : IBotModule
     }
 
     public ModuleId Id => ModuleId.Overwatch;
+
+    public Characters Characters { get; }
 
     public SearchBehaviour Search { get; }
 
@@ -31,7 +34,10 @@ internal sealed class Overwatch : IBotModule
         if (!_states.TryGetValue(bot.Id, out State? state))
         {
             _states.Add(bot.Id, state = new State());
+            Characters.Create(bot, snapshot.Time);
         }
+
+        Characters.SeeDanger(bot, snapshot.UnderFire, snapshot.Time);
 
         if (state.Active is { } active)
         {
@@ -88,6 +94,7 @@ internal sealed class Overwatch : IBotModule
     public void BotRemoved(BotHandle bot, bool died, float now)
     {
         _states.Remove(bot.Id);
+        Characters.Remove(bot);
         foreach (ICombatBehaviour behaviour in _behaviours)
         {
             behaviour.Forget(bot, died ? "died" : "removed", now);

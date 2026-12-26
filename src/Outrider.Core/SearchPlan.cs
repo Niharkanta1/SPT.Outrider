@@ -2,14 +2,14 @@ using Outrider.Core.Recording;
 
 namespace Outrider.Core;
 
-/// <param name="Patience">Shortest wait after the target was last seen. Each bot adds its own share of <paramref name="PatienceSpread"/>.</param>
+/// <param name="Patience">Wait after the target was last seen.</param>
+/// <param name="MostPlaces">How many places a bot looks at before it gives up.</param>
 /// <param name="LongestMemory">After this many seconds the last known place is not worth a visit.</param>
 /// <param name="LookTime">How long the bot looks around at each place.</param>
 /// <param name="NewPlace">When the bot learns that its target is this far from the place it is searching, it starts over there.</param>
 /// <param name="SearchersPerTarget">Others keep their positions and cover.</param>
 public sealed record SearchSettings(
-    float Patience = 5,
-    float PatienceSpread = 7,
+    float Patience = 7,
     float LongestMemory = 60,
     float Nearest = 4,
     float Farthest = 80,
@@ -17,7 +17,8 @@ public sealed record SearchSettings(
     float LongestSearch = 75,
     float NewPlace = 4,
     float Pause = 30,
-    int SearchersPerTarget = 2);
+    int SearchersPerTarget = 2,
+    int MostPlaces = 4);
 
 public enum SearchOrder
 {
@@ -33,14 +34,6 @@ public static class SearchRules
     /// <summary>Native actions that should not be interrupted.</summary>
     private static readonly string[] Busy = ["heal", "reload", "shoot", "suppress", "grenade", "lay", "dogFight", "run", "stationary"];
 
-    public static float PatienceOf(int bot, SearchSettings settings)
-    {
-        // Spreads bots evenly but always the same way, so that a squad does not set off as one.
-        const float goldenRatio = 0.618034f;
-        float share = bot * goldenRatio % 1;
-        return settings.Patience + (share * settings.PatienceSpread);
-    }
-
     public static bool IsBusy(string? decision) =>
         decision is not null && Busy.Any(word => decision.Contains(word, StringComparison.OrdinalIgnoreCase));
 
@@ -49,7 +42,7 @@ public static class SearchRules
     {
         float distance = position.DistanceTo(known.Believed);
         return known.Sight == "NotVisible"
-            && known.SinceGroup >= PatienceOf(known.Bot, settings)
+            && known.SinceGroup >= settings.Patience
             && known.SinceGroup <= settings.LongestMemory
             && distance >= settings.Nearest
             && distance <= settings.Farthest;
