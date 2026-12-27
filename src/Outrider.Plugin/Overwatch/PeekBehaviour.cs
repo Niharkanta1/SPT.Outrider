@@ -38,7 +38,7 @@ internal sealed class PeekBehaviour : ICombatBehaviour
         }
 
         if (!snapshot.HasEnemy || snapshot.EnemyVisible || snapshot.UnderFire || snapshot.Moving || snapshot.Time < state.NextTry
-            || SearchRules.IsBusy(snapshot.NativeDecision))
+            || PeekRules.IsBusy(snapshot.NativeDecision, bot.SinceTrigger()))
         {
             return null;
         }
@@ -46,7 +46,7 @@ internal sealed class PeekBehaviour : ICombatBehaviour
         state.NextTry = snapshot.Time + CheckInterval;
         if (!bot.InCover() || bot.IsHealing() || bot.IsReloading() || bot.Health() < PeekRules.HealthNeeded
             || bot.ReadKnowledge(snapshot.Time) is not { } known
-            || known.SinceGroup is < PeekRules.SoonestAfterLoss or > PeekRules.LatestAfterLoss
+            || !PeekRules.IsTime(known.SinceOwn, known.SinceGroup)
             || snapshot.Position.DistanceTo(known.Believed) is < PeekRules.Nearest or > PeekRules.Farthest
             || bot.ReadCoverEdges() is not { } edges)
         {

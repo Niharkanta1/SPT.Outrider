@@ -23,6 +23,18 @@ public static class PeekRules
     public const float Farthest = 90;
     public const float HealthNeeded = 0.3f;
 
+    /// <summary>
+    /// The bot itself lost sight a moment ago. Friends may still see the enemy: then it is known where to look, and one more gun helps.
+    /// </summary>
+    /// <param name="sinceOwn">Seconds since the bot saw it; negative when it never did.</param>
+    /// <param name="sinceGroup">Seconds since anybody of its group did.</param>
+    public static bool IsTime(float sinceOwn, float sinceGroup) =>
+        (sinceOwn < 0 ? sinceGroup : sinceOwn) >= SoonestAfterLoss && sinceGroup <= LatestAfterLoss;
+
+    /// <summary>The game's "shootFromCover" goes on without a target in sight; the bot then only waits behind its cover.</summary>
+    public static bool IsBusy(string? decision, float sinceShot) =>
+        decision == "shootFromCover" ? sinceShot < SoonestAfterLoss : SearchRules.IsBusy(decision);
+
     /// <param name="side">The cover has an edge to lean around.</param>
     /// <param name="low">The bot can look over the cover.</param>
     /// <param name="dice">0 to 1.</param>

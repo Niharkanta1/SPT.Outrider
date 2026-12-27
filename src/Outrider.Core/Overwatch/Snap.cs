@@ -24,6 +24,15 @@ public static class SnapRules
     public const float PauseAfterFailure = 6;
     private const float RunsAnyway = 0.35f;
 
+    /// <summary>Its bots shoot while they walk, but some walk on in full view for seconds without a shot.</summary>
+    private const string Walks = "attackMoving";
+    private const float WalkedPast = 0.6f;
+    private const float WalkQuiet = 2.5f;
+
+    /// <summary>Behind cover the game leans out before it shoots, which takes a moment. Sometimes it never does.</summary>
+    private const string FromCover = "shootFromCover";
+    private const float Leaning = 1.2f;
+
     /// <summary>Native actions that never shoot.</summary>
     private static readonly string[] Idle =
         ["holdPosition", "goToEnemy", "goToCoverPoint", "goToCoverPointTactical", "goToPoint", "goToPointTactical", "search", "standBy", "followerPatrol", "simplePatrol", "peaceLook"];
@@ -33,6 +42,16 @@ public static class SnapRules
         if (chance.ClearFor < reactionTime || chance.SinceShot < Quiet || chance.Decision is not { } decision)
         {
             return false;
+        }
+
+        if (decision.StartsWith(Walks, StringComparison.Ordinal))
+        {
+            return chance.ClearFor >= reactionTime + WalkedPast && chance.SinceShot >= WalkQuiet;
+        }
+
+        if (decision == FromCover)
+        {
+            return chance.ClearFor >= reactionTime + Leaning && chance.SinceShot >= WalkQuiet;
         }
 
         // Under fire, or for a timid bot, cover comes first.

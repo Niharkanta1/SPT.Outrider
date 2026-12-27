@@ -34,6 +34,12 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
     /// <summary>Times a bot with hurt legs or no breath kept fighting instead.</summary>
     public int CannotRun { get; private set; }
 
+    /// <summary>Metres that were missing when a bot stopped before its shelter and recovered there.</summary>
+    public List<float> StoppedShort { get; } = [];
+
+    /// <summary>Retreats to a near wall by bots that could not run.</summary>
+    public int OnFoot { get; private set; }
+
     /// <summary>Times a badly hurt bot had neither medicine nor a reason to reload, so it fought on.</summary>
     public int NothingToDo { get; private set; }
 
@@ -76,7 +82,8 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
         float distance = snapshot.Position.DistanceTo(known.Believed);
         var danger = new Danger(bot.Personality.Courage / 100, exposed, justHit, health, bot.InCover(), snapshot.Moving, snapshot.EnemyVisible, distance, snapshot.NativeDecision);
         ShelterKind kind = ShelterRules.Choose(danger, Settings);
-        if (kind != ShelterKind.None && !bot.CanRun())
+        bool canRun = bot.CanRun();
+        if (kind == ShelterKind.Cover && !canRun)
         {
             CannotRun++;
             state.NextTry = snapshot.Time + RetryAfterNoPlace;
@@ -97,11 +104,12 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
         }
 
         long start = Stopwatch.GetTimestamp();
-        CustomNavigationPoint? place = FindPlace(bot, kind, snapshot.Position, known.Believed);
+        CustomNavigationPoint? place = FindPlace(bot, kind, snapshot.Position, known.Believed, canRun);
         SlowestChoiceMs = Math.Max(SlowestChoiceMs, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
         if (place is null)
         {
-            NoPlace++;
+            NoPlace += canRun ? 1 : 0;
+            CannotRun += canRun ? 0 : 1;
             state.NextTry = snapshot.Time + RetryAfterNoPlace;
             return null;
         }
@@ -123,6 +131,7 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
         state.From = bot.Position();
         bot.CancelHealing();
         bot.TakeCoverPoint(state.Place!);
+        OnFoot += bot.CanRun() ? 0 : 1;
         navigator.Go(bot, state.Place!.Position, now, run: true);
     }
 
@@ -151,7 +160,15 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
         Vector3 here = bot.Position();
         float moved = Vector3.Distance(here, state.From);
         float left = Vector3.Distance(here, state.Place!.Position);
-        switch (plan.Tick(now, state.Trip, moved, left, recovered))
+        ShelterOrder order = plan.Tick(now, state.Trip, moved, left, recovered);
+        if (state.Trip == JourneyResult.Pending && plan.StoppedShort is { } missing)
+        {
+            state.Trip = JourneyResult.Arrived;
+            navigator.Cancel(bot);
+            StoppedShort.Add(missing);
+        }
+
+        switch (order)
         {
             case ShelterOrder.Run:
                 bot.LookAhead();
@@ -159,7 +176,7 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
             case ShelterOrder.Recover:
                 if (state.Recovery is null)
                 {
-                    state.Recovery = new Recovery(now, PartRules.WorthHiding, 10);
+                    state.Recovery = new Recovery(now, PartRules.WorthHiding, 10, 0);
                     bot.StopRunning();
                     bot.DuckBehind(state.Place!.CoverLevel);
                 }
@@ -244,7 +261,7 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
         }
     }
 
-    private CustomNavigationPoint? FindPlace(BotHandle bot, ShelterKind kind, Vec3 position, Vec3 threat)
+    private CustomNavigationPoint? FindPlace(BotHandle bot, ShelterKind kind, Vec3 position, Vec3 threat, bool canRun)
     {
         _ranked.Clear();
         _failed.Clear();
@@ -254,7 +271,7 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
         Places.Listed += _near.Count;
         foreach (int place in _near)
         {
-            if (ShelterRules.Score(kind, position, threat, covers.PositionOf(place), Settings) is { } score)
+            if (ShelterRules.Score(kind, position, threat, covers.PositionOf(place), Settings, canRun) is { } score)
             {
                 _ranked.Add((score, place));
             }

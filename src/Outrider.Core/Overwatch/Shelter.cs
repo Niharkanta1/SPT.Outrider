@@ -36,6 +36,7 @@ public readonly record struct Danger(
 /// <param name="SlowDistance">A bot that got less far than this after <paramref name="SlowAfter"/> seconds is only a target, so it fights instead.</param>
 /// <param name="HideTime">A bot that just arrived still has to duck, and the game keeps an enemy "visible" for a moment.</param>
 /// <param name="FoundPause">Wait before a bot whose shelter was found tries another one.</param>
+/// <param name="RetreatOnFoot">A bot with hurt legs or no breath walks behind a wall as near as this.</param>
 /// <param name="RetreatGain">A retreat must end at least this much further from the threat. The way counts most: bots that ran 20 to 40 m were shot or seen on the way.</param>
 public sealed record ShelterSettings(
     float Reaction = 0.3f,
@@ -47,6 +48,7 @@ public sealed record ShelterSettings(
     float CoverRange = 20,
     float RetreatRange = 28,
     float RetreatShortest = 3,
+    float RetreatOnFoot = 9,
     float RetreatGain = 0,
     float LongestRun = 12,
     float LongestRecovery = 90,
@@ -183,7 +185,7 @@ public static class ShelterRules
     /// How good a place is by distance and direction alone; lower is better, null is useless.
     /// Whether it really hides the bot is the game's own, slower check, so only the best places get it.
     /// </summary>
-    public static float? Score(ShelterKind kind, Vec3 bot, Vec3 threat, Vec3 place, ShelterSettings settings)
+    public static float? Score(ShelterKind kind, Vec3 bot, Vec3 threat, Vec3 place, ShelterSettings settings, bool canRun = true)
     {
         float way = bot.DistanceTo(place);
         float gain = threat.DistanceTo(place) - threat.DistanceTo(bot);
@@ -193,7 +195,7 @@ public static class ShelterRules
             return way < settings.CoverNearest || way > settings.CoverRange || gain < -way * 0.5f ? null : way - (gain * 0.3f);
         }
 
-        return way < settings.RetreatShortest || way > settings.RetreatRange || gain < settings.RetreatGain ? null : way - (gain * 0.4f);
+        return way < settings.RetreatShortest || way > (canRun ? settings.RetreatRange : settings.RetreatOnFoot) || gain < settings.RetreatGain ? null : way - (gain * 0.4f);
     }
 
     private static bool IsAny(string? decision, string[] words) =>
@@ -212,18 +214,30 @@ public enum ShelterOrder
 /// <summary>One run to shelter and, after a retreat, the recovery there. Contains no game calls.</summary>
 public sealed class ShelterPlan(ShelterKind kind, float time, ShelterSettings settings)
 {
+    private const float NearEnough = 2.5f;
+    private const float StandsStill = 0.3f;
     private float _arrived = -1;
+    private float _leftBefore = float.MaxValue;
+    private float _movedBefore;
+    private float _stillSince = time;
+    private bool _seen;
 
     public bool Arrived => _arrived >= 0;
 
     public string Outcome { get; private set; } = "";
 
+    /// <summary>Metres that were missing when the bot stopped before the place and stayed there; null otherwise.</summary>
+    public float? StoppedShort { get; private set; }
+
     /// <returns>Why the shelter is worth nothing any more, or null.</returns>
-    public string? Exposure(float now, bool enemyVisible, float sinceHit) =>
-        !Arrived ? null
-        : enemyVisible && now - _arrived >= settings.HideTime ? "found by the enemy"
-        : sinceHit < Math.Min(0.5f, now - _arrived) ? "hit in shelter"
-        : null;
+    public string? Exposure(float now, bool enemyVisible, float sinceHit)
+    {
+        _seen = enemyVisible;
+        return !Arrived ? null
+            : enemyVisible && now - _arrived >= settings.HideTime ? "found by the enemy"
+            : sinceHit < Math.Min(0.5f, now - _arrived) ? "hit in shelter"
+            : null;
+    }
 
     /// <param name="moved">Metres from where the run began.</param>
     /// <param name="left">Metres to the shelter.</param>
@@ -239,6 +253,13 @@ public sealed class ShelterPlan(ShelterKind kind, float time, ShelterSettings se
         {
             if (trip == JourneyResult.Pending)
             {
+                if (HasStopped(now, moved, left))
+                {
+                    StoppedShort = left;
+                    _arrived = now;
+                    return kind == ShelterKind.Cover ? Finish("reached cover") : ShelterOrder.Recover;
+                }
+
                 bool slow = now - time >= settings.SlowAfter && moved < settings.SlowDistance && left > settings.SlowDistance;
                 return slow ? Finish("too slow")
                     : now - time < settings.LongestRun ? ShelterOrder.Run
@@ -257,6 +278,23 @@ public sealed class ShelterPlan(ShelterKind kind, float time, ShelterSettings se
         return recovered ? Finish("recovered")
             : now - _arrived >= settings.LongestRecovery ? Finish("recovery took too long")
             : ShelterOrder.Recover;
+    }
+
+    /// <summary>
+    /// The game can end a run a step before the place. A bot that stands still there has arrived, and so has one that got away and is
+    /// hidden: waiting for the exact point only costs the time to heal.
+    /// </summary>
+    private bool HasStopped(float now, float moved, float left)
+    {
+        if (MathF.Abs(left - _leftBefore) >= StandsStill || MathF.Abs(moved - _movedBefore) >= StandsStill)
+        {
+            _movedBefore = moved;
+            _leftBefore = left;
+            _stillSince = now;
+        }
+
+        float still = now - _stillSince;
+        return (left <= NearEnough && still >= 1) || (!_seen && moved >= settings.SlowDistance && still >= 2.5f);
     }
 
     private ShelterOrder Finish(string outcome)

@@ -190,6 +190,9 @@ internal sealed class BotHandle(BotOwner owner, int id)
 
     public bool CanRun() => owner.CanSprintPlayer && !owner.Mover.NoSprint;
 
+    /// <summary>For reports: why the bot cannot run.</summary>
+    public string RunFlags() => $"can sprint {owner.CanSprintPlayer}, sprint forbidden {owner.Mover.NoSprint}, lies {owner.BotLay is { IsLay: true }}, legs {PartHealth(EBodyPart.LeftLeg):P0}/{PartHealth(EBodyPart.RightLeg):P0}";
+
     public void Halt() => owner.Mover.Stop();
 
     public void KeepRunning()
@@ -688,6 +691,15 @@ internal sealed class BotHandle(BotOwner owner, int id)
         return (step, (EBodyPart)((step == HealStep.Surgery ? broken : wound) ?? (int)EBodyPart.Common));
 
         bool CanTreat(Meds item, int part) => given?.Contains((EBodyPart)part) != true && health.CanApplyItem(item, (EBodyPart)part);
+    }
+
+    /// <summary>For reports: the health of each part, "no" where the first aid at hand is refused.</summary>
+    public string CareFlags()
+    {
+        Meds? kit = owner.Medecine?.FirstAid?.CurUsingMeds;
+        IEnumerable<string> parts = ReadParts().Where(part => part.Health < PartRules.Healed).Select(part =>
+            $"{(EBodyPart)part.Part} {part.Health:P0}{(part.Destroyed ? " destroyed" : "")}{(kit is not null && owner.HealthController.CanApplyItem(kit, (EBodyPart)part.Part) ? "" : " no")}");
+        return $"first aid left {(kit is null ? "none" : $"{kit.MedKitComponent?.HpResource ?? 0:F0}")}; {string.Join(", ", parts)}";
     }
 
     /// <summary>Ends the game's pause between two treatments early, but not before the hands are free.</summary>

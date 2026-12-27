@@ -44,10 +44,12 @@ Most urgent first. A bot runs at most one. All of them end at once when the targ
 - **First aid that hangs without a cancel (built in 0.9.1, not tested):** in two of four retreats with first aid, it began in the same moment as the sprint ended, had no effect and ran for 30 s. A bot now stops, waits 0.8 s and only then reloads and heals. First aid that runs for more than 9 s is ended, for every bot; one that works takes at most 6 s.
 - **From the scripted run with 0.9.3 (Woods), fixed in 0.9.4, proven in the next run (all 25 treatments in 6 retreats helped):** all 4 retreats ended before a treatment began. Three bots reached their place and were given back at once, because they still saw the enemy on arrival. They now have 3 s to duck, the place must hide both shoulders and not only the middle of the body, and a bot whose place was found may try another one after 15 s. One bot was given back as too slow after 2.5 s; that limit is now 3.5 s. In 16 of 20 cases no place was found; Outrider now searches the game's cover places itself (`CoverMap`), because the game's search depends on where the bot last was.
 - **Calm bots (`TendBehaviour`, built in 0.9.4, worked in 2 of 2 scenes):** the game treats wounds only in a fight and in the behaviour that follows it. In the scripted run, hurt bots on patrol walked on for 40 s without treatment, and one died. A patrolling bot that is bleeding or below 75% health now stops, crouches and treats itself once it was not hit for 8 s.
-- **Healed before it goes on (built in 0.17.0, not tested in a raid):** on Customs, calm PMCs spent about a third of their time below 95% health ([results](../tests/RESULTS.md)). A calm PMC now treats itself until every part that can be treated is at 95%, at most 240 s and 20 treatments.
+- **Hurt legs or no breath (built in 0.17.1):** such a bot walks behind a hidden place at most 9 m away instead of staying in the open. A bot that lies down gets up for a retreat.
+- **Stops a step short (built in 0.17.1, not proven):** a bot that stands still for 1 s within 2.5 m of its place, or for 2.5 s hidden anywhere after a real run, has arrived and heals there.
+- **Healed before it goes on (built in 0.17.0, reached 95% in 4 of 4 scenes with 0.17.1):** on Customs, calm PMCs spent about a third of their time below 95% health ([results](../tests/RESULTS.md)). A calm PMC now treats itself until every part that can be treated is at 95%, at most 240 s and 20 treatments.
   - It starts 5 s after the last hit and the last enemy, also while the game would search a body or check a noise. Looting and trips wait. Contact with an enemy ends it.
   - Outrider chooses the body part. The game treats only parts between 5% and 65%, so parts just after surgery stay at almost nothing. Its surgery takes the first destroyed part, also the head, which cannot be operated, and then never reaches the arms and legs.
-  - A part on which a treatment did nothing is left out. Bots on their way to an exit stop only when badly hurt.
+  - A part on which two treatments did nothing is left out. The effect can come up to 2.5 s after the end, and the game may refuse new treatments for some seconds; Outrider waits for both. Bots on their way to an exit stop only when badly hurt.
 - **Forgotten healing mark (built in 0.9.5, not tested):** after a hit cancels first aid, the game can clear the mark of the first aid but not that of the bot, which then counts as healing for 7 to 10 s with its weapon ready. Seen in 2 recorded cases and likely in a third. Outrider clears it within a second.
 - **To check with recordings:** other healing faults players report: body parts under 5% health are not healed, a bleeding costs more than the item has left, and surgery is tried on parts that cannot have it.
 
@@ -80,18 +82,19 @@ The game's own holding after a sound already looks like this.
 - **Starts:** a careful bot heard somebody come near and was not seen.
 - **Does:** stays still behind cover with its weapon on the most likely way in, up to 40 s.
 
-### 7. Peek (built in 0.8.0, not tested)
+### 7. Peek (built in 0.8.0; 41 of 177 in normal raids saw the target)
 
-- **Starts:** the bot is in cover, lost sight of its enemy 2 to 25 s ago, the place is 5 to 90 m away, and it is not healing, reloading or under fire.
+- **Starts:** the bot is in cover, lost sight of its enemy at least 2 s ago itself, also when friends still see it (0.17.1), the place is 5 to 90 m away, and it is not healing, reloading or under fire.
 - **Does:** leans around the edge that the game knows for that cover place: slowly (3 s), quickly (0.9 s) or three very short times. Behind low cover without an edge it stands up for 1.4 s. Calm bots watch, bold ones look briefly, nervous ones jiggle.
 - **Ends:** sees the enemy (the game's combat takes over at once), comes under fire, or is done. Then a pause of 6 to 22 s.
 - **Left out:** jump peeks. The game lets bots jump, but they lose their aim. Maybe later for the Elite preset.
 
-### 8. Shoot at once (built in 0.11.0, not tested)
+### 8. Shoot at once (built in 0.11.0; fired in 30 of 45 cases in normal raids)
 
 - **Found:** the game's action for holding a position only looks and reloads; it never aims or shoots. A bot in cover chooses holding instead of attacking.
 - **Measured** on Customs with 0.10.3: from first sight to first shot, scavs took 2.3 s, PMCs 3.4 s and bosses 1.8 s (medians). Outrider itself was part of the cause: it made scavs aim 20% slower than the game does.
 - **Starts:** the bot sees its enemy, nothing stands in the line of fire, it has not shot for 1 s, and its reaction time is over: about 0.45 s for an easy scav, 0.35 s normal, 0.2 s for a hard PMC, 0.05 s for the best. Not while it heals or reloads, nor under fire on its way to cover.
+- **Also (0.17.1):** a bot that walks in full view, or stands behind cover with a clear view, and has not shot for 2.5 s. It gets 0.6 s or 1.2 s more, because these actions of the game normally do shoot.
 - **Does:** runs the game's own action for shooting from the spot, once per brain update as the game does. Aim, spread and trigger stay the game's.
 - **Ends:** after 4 s, after 0.7 s without a line of fire, or when hit. Then the game or another behaviour goes on.
 - Not for bosses, which Outrider never holds. They only get faster through their skill.

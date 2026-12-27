@@ -1,8 +1,8 @@
 # Test results
 
-Everything measured so far, up to 2026-12-27. **Raids cover builds up to 0.14.2. 0.15.0 to 0.17.0 are not tested yet.**
+Everything measured so far, up to 2026-12-28. **Normal raids cover builds up to 0.14.2. 0.17.0 has run in one scripted test only, 0.17.1 in three.**
 
-- 52 raids, about ten hours, on Factory, Customs, Woods, Interchange and Shoreline. All on one computer, two of them on a Fika headless.
+- 56 raids, about ten hours, on Factory, Customs, Woods, Interchange and Shoreline. All on one computer, two of them on a Fika headless.
 - One raid had an Outrider error: with 0.12.1 the objectives module failed and switched itself off, as it should. Fixed in 0.12.2.
 - Most raids since 0.8.0 ran in practice mode: the player takes no damage. They say nothing about how hard fights are.
 - No raid was a clean repeat of another. Differences between two raids are hints; only large ones prove something.
@@ -43,24 +43,24 @@ Measured in recordings while the game's own AI was in control, or read in the ga
 
 Waves of bots, each for one feature. "3 of 3" means 3 bots did it. "-" means that the scene could not be set up, which says nothing about the feature.
 
-| Wave | 0.9.3 | 0.9.4 | 0.10.0 | 0.10.2 | 0.10.3 | 0.11.0 | 0.14.0 |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Spawn ten bots at once | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 |
-| Placed far away and out of sight | | | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
-| Scavs shoot in time | | | | | | 1 of 1 | 2 of 2 |
-| PMCs shoot in time | | | | | | - | 2 of 2 |
-| Retreat and heal, twice | 0 of 6 | 6 of 6 | 6 of 6 | 6 of 6 | 1 of 6 | 4 of 5 | 2 of 5 |
-| Calm bot treats its wounds | | 2 of 2 | 1 of 2 | 1 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |
-| Hit while healing | 0 of 1 | 0 of 3 | 3 of 3 | 0 of 1 | 3 of 3 | 1 of 3 | 2 of 3 |
-| Peek | - | 2 of 3 | 0 of 2 | 1 of 3 | 1 of 3 | - | 0 of 3 |
-| Search for a lost target | 0 of 2 | 2 of 2 | 0 of 2 | 2 of 2 | 1 of 1 | 2 of 2 | 2 of 2 |
-| Remember an enemy the game forgot | | | | | | - | - |
-| Loot its own kill | 2 of 2 | 2 of 2 | 2 of 2 | 0 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |
-| Scav goes back to its post | 1 of 2 | 2 of 2 | 1 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |
-| PMC goes to a task place | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 |
-| One goes round the side | | | | | | | 0 of 1 |
-| Search a container the game's bots ignore | | | | | | | - |
-| Leave through an exit | | | | | | | - |
+| Wave | 0.9.3 | 0.9.4 | 0.10.0 | 0.10.2 | 0.10.3 | 0.11.0 | 0.14.0 | 0.17.0 | 0.17.1 a | 0.17.1 b | 0.17.1 c |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Spawn ten bots at once | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 |
+| Placed far away and out of sight | | | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
+| Scavs shoot in time | | | | | | 1 of 1 | 2 of 2 | 1 of 2 | 2 of 3 | 2 of 2 | 2 of 2 |
+| PMCs shoot in time | | | | | | - | 2 of 2 | 1 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
+| Retreat and heal, twice | 0 of 6 | 6 of 6 | 6 of 6 | 6 of 6 | 1 of 6 | 4 of 5 | 2 of 5 | 4 of 6 | 3 of 4 | 3 of 6 | 4 of 4 |
+| Calm bot treats its wounds | | 2 of 2 | 1 of 2 | 1 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 0 of 2 | 2 of 2 | 2 of 2 |
+| Hit while healing | 0 of 1 | 0 of 3 | 3 of 3 | 0 of 1 | 3 of 3 | 1 of 3 | 2 of 3 | 1 of 3 | 1 of 1 | - | 1 of 1 |
+| Peek | - | 2 of 3 | 0 of 2 | 1 of 3 | 1 of 3 | - | 0 of 3 | 0 of 3 | - | - | 0 of 2 |
+| Search for a lost target | 0 of 2 | 2 of 2 | 0 of 2 | 2 of 2 | 1 of 1 | 2 of 2 | 2 of 2 | 1 of 1 | 2 of 2 | 2 of 2 | 2 of 2 |
+| Remember an enemy the game forgot | | | | | | - | - | - | - | - | - |
+| Loot its own kill | 2 of 2 | 2 of 2 | 2 of 2 | 0 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |
+| Scav goes back to its post | 1 of 2 | 2 of 2 | 1 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |
+| PMC goes to a task place | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 |
+| One goes round the side | | | | | | | 0 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 |
+| Search a container the game's bots ignore | | | | | | | - | 0 of 2 | - | 2 of 2 | 1 of 1 |
+| Leave through an exit | | | | | | | - | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 |
 
 ### What the 0.14.0 run showed (Woods, 2026-12-27, 745 s, 0 Outrider errors)
 
@@ -72,6 +72,46 @@ Waves of bots, each for one feature. "3 of 3" means 3 bots did it. "-" means tha
 - **Peek:** the bots saw you most of the time, so there was little to peek at.
 
 All on Woods. A first run with 0.9.2 on Interchange only tested spawning (10 of 10).
+
+### 0.17.0 on Customs, in detail
+
+9 of 17 waves passed fully, 5 partly, 2 failed, 1 could not be tested. No Outrider error.
+
+| Wave | Good | Why not all |
+|---|---:|---|
+| Spawn ten; far and out of sight; calm healing; search; loot a kill; back to post; task place; round the side; exit | all | |
+| Retreat and heal, twice | 4 of 6 | All 4 retreats that began healed. The other two bots lay down, could not run and stayed |
+| PMCs shoot in time | 1 of 3 | 2.4 and 3.5 s instead of 1.4 s |
+| Scavs shoot in time | 1 of 2 | 3.0 s instead of 2.0 s |
+| Hit while healing | 1 of 3 | Ready again after 10.9 and 11.5 s instead of 6 s |
+| Peek | 0 of 3 | Not one peek began. Two of the bots saw the player most of the time |
+| Search a container | 0 of 2 | Both noticed the player on the way and broke off. The scene is at fault; it proves nothing about the feature |
+| Remember an enemy | not tested | The game did not forget the player in 110 s |
+
+- **Treatments:** 15 of 16 helped. Outrider started all of them.
+- **Not shown:** healing up to 95%. The wave ends after the first treatment that helps (54% to 60 and 62%).
+- **Longest frame** 257 ms; 1 of 16 long frames was Outrider's (140 ms).
+
+### 0.17.1 on Customs, in detail
+
+Three runs on 2026-12-28 with three builds, each fixing what the run before had shown: 11, 12 and 15 of 17 waves passed. No Outrider error.
+
+**Do not compare the numbers directly with 0.17.0.** Four scenes changed: shooting counts only the time with a clear line of fire, calm healing must reach 95%, the container is farther from the player, and "hit while healing" is not judged when the game itself starts the treatment again. Each run also took place at another spot.
+
+| What | Run a | Run b | Run c |
+|---|---|---|---|
+| Calm healing, from 54% | Stopped at 62% | 95 and 96% after 46 s | 95 and 97% after 46 s |
+| Shoot at once: fired | 5 of 7 | 8 of 8 | 19 of 21 |
+| Retreats that healed | 3 of 4 | 3 of 6 | 4 of 4 |
+| Peeks that saw the target, all waves | 4 of 4 | None began | 3 of 3 |
+| Containers searched | 2, judged wrongly | 2 of 2 | 1; the other bot took nothing |
+
+- **Calm healing:** the effect of a treatment can come a moment after its end. Outrider counted it as useless and gave up. Fixed after run a.
+- **Late scav in run a:** it stood behind cover with a clear view for 6.6 s without a shot. "Shoot at once" now covers that action.
+- **Retreats in run b:** three bots stood still near their wall until the 12 s were over and never healed. A bot that stops there now counts as arrived. **Not proven:** in run c all four bots reached the exact place, so the new rule was never used.
+- **Peek:** began in other waves, but not in its own. In run c both bots left their cover first. This scene stays open.
+- **Hit while healing:** only 2 of 9 bots could be judged (ready after 3.3 and 1.4 s). In the other cases the game sent the bot to cover and healed it again within 2 s.
+- **Longest frame** 623, 247 and 257 ms; in each run one of 15 to 17 long frames was Outrider's (143, 160 and 144 ms).
 
 ## Features in normal raids
 
@@ -195,6 +235,10 @@ All times in milliseconds per frame, on the main thread. "Bot brains" is the gam
 | 2026-12-27 | 0.14.0 | Woods | Scripted | 745 | 7.2 / 31 | 5.8 | 0.017 | 0.036 | 199 | 0.04 | 186 | 179 |
 | 2026-12-27 | 0.14.1 | Customs | Normal raid with everything | 1978 | 25.7 / 34 | 8.4 | 0.054 | 0.095 | 26 | 0.14 | 439 | 107 |
 | 2026-12-27 | 0.14.2 | Interchange | Normal raid with everything | 2222 | 25.9 / 30 | 9.1 | 0.051 | 0.116 | 19 | 0.12 | 476 | 96 |
+| 2026-12-27 | 0.17.0 | Customs | Scripted | 667 | 2.2 / 18 | 6.5 | 0.020 | 0.041 | 140 | 0.03 | 241 | 16 |
+| 2026-12-28 | 0.17.1 a | Customs | Scripted | 614 | 5.1 / 21 | 4.6 | 0.015 | 0.033 | 143 | 0.03 | 623 | 16 |
+| 2026-12-28 | 0.17.1 b | Customs | Scripted | 652 | 2.1 / 19 | 4.4 | 0.014 | 0.030 | 160 | 0.02 | 247 | 17 |
+| 2026-12-28 | 0.17.1 c | Customs | Scripted | 684 | 2.2 / 21 | 4.3 | 0.014 | 0.032 | 144 | 0.02 | 257 | 15 |
 
 The ten raids of builds 0.1.x are not in this table: that recording did not exist yet.
 

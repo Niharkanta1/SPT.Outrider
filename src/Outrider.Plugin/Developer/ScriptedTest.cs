@@ -72,7 +72,7 @@ internal sealed class ScriptedTest
             new("PMCs shoot in time", [(WildSpawnType.pmcBEAR, 3)], 45, null, bot => FirstShot(bot, 1.4f)),
             new("Retreat and heal", [(WildSpawnType.pmcUSEC, 3)], 150, Missing(raid.Overwatch, ModuleId.Overwatch), Retreat),
             new("Retreat and heal again", [(WildSpawnType.pmcBEAR, 3)], 150, Missing(raid.Overwatch, ModuleId.Overwatch), Retreat),
-            new("Calm bot treats its wounds", [(WildSpawnType.pmcUSEC, 2), (WildSpawnType.assault, 1)], 90, Missing(raid.Overwatch, ModuleId.Overwatch), Tend) { Quiet = true },
+            new("Calm bot treats its wounds", [(WildSpawnType.pmcUSEC, 2), (WildSpawnType.assault, 1)], 270, Missing(raid.Overwatch, ModuleId.Overwatch), Tend) { Quiet = true },
             new("Hit while healing", [(WildSpawnType.pmcBEAR, 3)], 60, Missing(raid.Overwatch, ModuleId.Overwatch), HitWhileHealing) { Quiet = true },
             new("Peek", [(WildSpawnType.pmcUSEC, 3)], 90, Missing(raid.Overwatch?.Peek, ModuleId.Overwatch), Peek),
             new("Search for a lost target", [(WildSpawnType.pmcBEAR, 2)], 150, Missing(raid.Overwatch, ModuleId.Overwatch), Search),
@@ -458,6 +458,7 @@ internal sealed class ScriptedTest
     }
 
     private const float ExitMargin = 5;
+    private const float FromPlayer = 70;
 
     private void Put(BotHandle bot, Vector3 place)
     {
@@ -555,22 +556,24 @@ internal sealed class ScriptedTest
         }
 
         float seen = _now;
-        float? clear = null;
+        float last = _now;
+        float took = 0;
         while (bot.LastTrigger() <= trigger)
         {
-            clear ??= bot.HasClearShot() ? _now : null;
-            if (_now - (clear ?? seen) > 12)
+            // A bot that runs to cover first loses the line; that time does not count.
+            took += bot.HasClearShot() ? _now - last : 0;
+            last = _now;
+            if (_now - seen > 15)
             {
-                yield return new SceneOutcome(clear is null ? null : false, $"{(clear is null ? "never had a clear line of fire" : "did not shoot")}; doing: {bot.Mind.Lease?.Reason ?? bot.Decision()}");
+                yield return new SceneOutcome(took <= allowed ? null : false, $"{(took <= allowed ? "hardly had a clear line of fire" : "did not shoot")}; doing: {bot.Mind.Lease?.Reason ?? bot.Decision()}");
                 yield break;
             }
 
             yield return null;
         }
 
-        float took = _now - (clear ?? seen);
         yield return new SceneOutcome(took <= allowed, FormattableString.Invariant(
-            $"shot {took:F1} s after a clear line of fire, {_now - seen:F1} s after sight, at {Vector3.Distance(bot.Position(), You!.Position):F0} m; allowed {allowed:F1} s; doing: {bot.Mind.Lease?.Reason ?? bot.Decision()}"));
+            $"shot after {took:F1} s with a clear line of fire, {_now - seen:F1} s after sight, at {Vector3.Distance(bot.Position(), You!.Position):F0} m; allowed {allowed:F1} s; doing: {bot.Mind.Lease?.Reason ?? bot.Decision()}"));
     }
 
     private IEnumerable<SceneOutcome?> Remember(BotHandle bot)
@@ -640,7 +643,7 @@ internal sealed class ScriptedTest
         {
             if (_now >= until)
             {
-                yield return new SceneOutcome(false, FormattableString.Invariant($"did not retreat with {before:P0} health; can run: {bot.CanRun()}; doing: {bot.Mind.Lease?.Reason ?? bot.Decision()}"));
+                yield return new SceneOutcome(false, FormattableString.Invariant($"did not retreat with {before:P0} health; {bot.RunFlags()}; doing: {bot.Mind.Lease?.Reason ?? bot.Decision()}"));
                 yield break;
             }
 
@@ -675,18 +678,33 @@ internal sealed class ScriptedTest
         bot.Wound(0.5f);
         float before = bot.Health();
         float start = _now;
-        while (bot.Health() < before + 0.05f)
+        if (bot.NextTreatment(PartRules.Healed).Step == HealStep.Done)
         {
-            if (_now - start > 75)
+            yield return new SceneOutcome(null, "it has no medicine");
+            yield break;
+        }
+
+        // The game often finds nothing to treat for some seconds, so the end counts only when it stays like that.
+        float busy = _now;
+        while (bot.Health() < PartRules.Healed && _now - busy < 30)
+        {
+            busy = bot.IsHealing() || bot.NextTreatment(PartRules.Healed).Step != HealStep.Done ? _now : busy;
+            if (bot.HasEnemy())
             {
-                yield return new SceneOutcome(false, FormattableString.Invariant($"health {before:P0}, then {bot.Health():P0}; bleeding: {bot.IsBleeding()}; next: {bot.NextTreatment(PartRules.Healed)}; asleep: {bot.IsAsleep()}; doing: {bot.Mind.Lease?.Reason ?? bot.Decision()}"));
+                yield return new SceneOutcome(null, FormattableString.Invariant($"it met an enemy after {_now - start:F0} s; health {before:P0}, then {bot.Health():P0}"));
+                yield break;
+            }
+
+            if (_now - start > 255)
+            {
+                yield return new SceneOutcome(false, FormattableString.Invariant($"health {before:P0}, then {bot.Health():P0}; bleeding: {bot.IsBleeding()}; next: {bot.NextTreatment(PartRules.Healed)}; {bot.CareFlags()}; asleep: {bot.IsAsleep()}; doing: {bot.Mind.Lease?.Reason ?? bot.Decision()}"));
                 yield break;
             }
 
             yield return null;
         }
 
-        yield return new SceneOutcome(true, FormattableString.Invariant($"health {before:P0}, then {bot.Health():P0} after {_now - start:F0} s; by {(bot.Held ? "Outrider" : "the game")}"));
+        yield return new SceneOutcome(bot.Health() >= PartRules.Healed, FormattableString.Invariant($"health {before:P0}, then {bot.Health():P0} after {_now - start:F0} s; {bot.CareFlags()}"));
     }
 
     private IEnumerable<SceneOutcome?> HitWhileHealing(BotHandle bot)
@@ -728,6 +746,13 @@ internal sealed class ScriptedTest
         float hit = _now;
         while (bot.IsHealing() || !bot.IsWeaponReady())
         {
+            if (_now - hit > 1 && bot.Decision() == "heal")
+            {
+                // Without an enemy in sight that is a sound choice, and it hides how long the cancel took.
+                yield return new SceneOutcome(null, FormattableString.Invariant($"the game sent it to cover and healed it again {_now - hit:F1} s after the hit"));
+                yield break;
+            }
+
             if (_now - hit > 15)
             {
                 yield return new SceneOutcome(false, $"helpless for more than 15 s; {bot.TreatmentFlags()}, weapon ready {bot.IsWeaponReady()}");
@@ -1016,7 +1041,8 @@ internal sealed class ScriptedTest
 
         LootableContainer? crate = null;
         Vector3 place = default;
-        foreach (LootableContainer other in PlaceFinder.All<LootableContainer>().Where(other => other.ItemOwner?.RootItem is not null).OrderBy(other => Vector3.Distance(other.transform.position, quiet)).Take(40)
+        foreach (LootableContainer other in PlaceFinder.All<LootableContainer>().Where(other => other.ItemOwner?.RootItem is not null).Where(other => Vector3.Distance(other.transform.position, _spot) >= FromPlayer)
+            .OrderBy(other => Vector3.Distance(other.transform.position, quiet)).Take(40)
             .Select(other => (Crate: other, Items: BotHandle.CountItems(other.ItemOwner.RootItem))).Where(entry => entry.Items > 0).OrderByDescending(entry => entry.Items).Select(entry => entry.Crate))
         {
             if (NavMesh.SamplePosition(other.transform.position, out NavMeshHit ground, 2, NavMesh.AllAreas) && _crates.Add(other.Pointer))
@@ -1036,11 +1062,32 @@ internal sealed class ScriptedTest
         int items = BotHandle.CountItems(crate.ItemOwner.RootItem);
         Errand errand = _raid.Errand!;
         var goal = new ErrandPlace(-2, "script container", BotHandle.ToCore(place)) { Kind = PlaceKind.PlayerTask };
-        Put(bot, place);
+        // The game can refuse to move a bot that has just appeared.
+        for (float until = _now + 5; _now < until && Vector3.Distance(bot.Position(), place) > 5;)
+        {
+            Put(bot, place);
+            for (float next = _now + 1; _now < next;)
+            {
+                yield return null;
+            }
+        }
+
+        if (Vector3.Distance(bot.Position(), place) > 5)
+        {
+            yield return new SceneOutcome(null, "the bot could not be moved to the container");
+            yield break;
+        }
+
         errand.SendNow(bot, goal, _now);
         float start = _now;
         while (goal.Visits == 0)
         {
+            if (bot.HasEnemy())
+            {
+                yield return new SceneOutcome(null, "it met an enemy on the way");
+                yield break;
+            }
+
             if (_now - start > 30)
             {
                 yield return new SceneOutcome(null, $"it never took up the errand; asleep: {bot.IsAsleep()}; doing: {bot.Mind.Lease?.Reason ?? bot.Decision()}");

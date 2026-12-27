@@ -2,7 +2,7 @@
 
 A bot AI mod for SPT 5.0. One download covers combat, navigation, looting, objectives, bot placement and loadouts, and every part can be switched off.
 
-> **Status: 0.17.0, in development, no release yet.** 52 raids so far. What came with 0.13.0 and later has run in one normal raid at most; it is marked **new** below. Expect rough edges.
+> **Status: 0.17.1, in development, no release yet.** 56 raids so far. What came with 0.13.0 and later has run in one normal raid at most; it is marked **new** below. Expect rough edges.
 
 - [How the game's bots behave](#how-the-games-bots-behave)
 - [The approach](#the-approach)

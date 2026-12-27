@@ -5,7 +5,9 @@ namespace Outrider.Plugin;
 /// <summary>One pause of a bot to reload and to treat its wounds, with the game's own medicine. The bot must stand still.</summary>
 /// <param name="below">Body parts with less health than this are treated.</param>
 /// <param name="mostHeals">Treatments before it is enough.</param>
-internal sealed class Recovery(float now, float below, int mostHeals)
+/// <param name="patience">Seconds to ask again when the game suddenly has nothing to treat: its medicine works on for a moment
+/// after a treatment and refuses new ones until then.</param>
+internal sealed class Recovery(float now, float below, int mostHeals, float patience)
 {
     private const float ReloadBelow = 0.7f;
     private const float HealRetry = 0.5f;
@@ -14,6 +16,13 @@ internal sealed class Recovery(float now, float below, int mostHeals)
     private const float RestBeforeHealing = 0.8f;
     private const float LongestStop = 2;
     private const int MostRefusals = 10;
+
+    /// <summary>The health can rise a moment after the treatment has ended.</summary>
+    private const float LateEffect = 2.5f;
+    private const int TriesPerPart = 2;
+    private readonly Dictionary<EBodyPart, int> _useless = [];
+    private float? _judgeAt;
+    private float? _nothingSince;
     private readonly float _restedAt = now + RestBeforeHealing;
     private bool _reloaded;
     private bool _healing;
@@ -55,13 +64,21 @@ internal sealed class Recovery(float now, float below, int mostHeals)
 
         if (_healing)
         {
+            bool helped = _before!.HelpedBy(bot.ReadTreatment(_before));
+            _judgeAt ??= time + LateEffect;
+            if (!helped && time < _judgeAt)
+            {
+                return false;
+            }
+
             _healing = false;
+            _judgeAt = null;
             Heals++;
-            if (_before!.HelpedBy(bot.ReadTreatment(_before)))
+            if (helped)
             {
                 Helped++;
             }
-            else
+            else if ((_useless[_part] = _useless.GetValueOrDefault(_part) + 1) >= TriesPerPart)
             {
                 // Somewhere else the medicine may still help.
                 _given.Add(_part);
@@ -77,10 +94,18 @@ internal sealed class Recovery(float now, float below, int mostHeals)
         _nextHeal = time + HealRetry;
         bot.ShortenPause();
         (HealStep step, _part) = bot.NextTreatment(below, _given);
-        if (Heals >= mostHeals || step == HealStep.Done || _refusals == MostRefusals)
+        if (Heals >= mostHeals || _refusals == MostRefusals)
         {
             return true;
         }
+
+        if (step == HealStep.Done)
+        {
+            _nothingSince ??= time;
+            return !PartRules.IsHurt(bot.ReadParts(), bot.Health()) || time - _nothingSince >= patience;
+        }
+
+        _nothingSince = null;
 
         if (step == HealStep.Wait)
         {

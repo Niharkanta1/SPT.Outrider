@@ -73,6 +73,28 @@ public class ShelterTests
     }
 
     [Fact]
+    public void ABotThatStopsJustBeforeItsWallRecoversThere()
+    {
+        var plan = new ShelterPlan(ShelterKind.Retreat, 0, Settings);
+        Assert.Equal(ShelterOrder.Run, plan.Tick(1, JourneyResult.Pending, 5, 10, false));
+        Assert.Equal(ShelterOrder.Run, plan.Tick(2, JourneyResult.Pending, 13, 2, false));
+        Assert.Equal(ShelterOrder.Run, plan.Tick(2.5f, JourneyResult.Pending, 13, 2, false));
+        Assert.Equal(ShelterOrder.Recover, plan.Tick(3.1f, JourneyResult.Pending, 13, 2, false));
+        Assert.Equal(2, plan.StoppedShort);
+    }
+
+    [Theory]
+    [InlineData(false, ShelterOrder.Recover)]
+    [InlineData(true, ShelterOrder.Run)]
+    public void ABotThatStopsFarFromItsWallRecoversOnlyWhenHidden(bool seen, ShelterOrder expected)
+    {
+        var plan = new ShelterPlan(ShelterKind.Retreat, 0, Settings);
+        plan.Exposure(1, seen, 100);
+        plan.Tick(1, JourneyResult.Pending, 8, 6, false);
+        Assert.Equal(expected, plan.Tick(4, JourneyResult.Pending, 8, 6, false));
+    }
+
+    [Fact]
     public void CoverEndsOnArrivalAndRetreatAfterRecovery()
     {
         var cover = new ShelterPlan(ShelterKind.Cover, 0, Settings);

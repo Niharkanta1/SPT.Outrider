@@ -324,7 +324,8 @@ internal static class RaidSummary
             }
 
             Line($"- No hiding place near: {fights.Shelter.NoPlace}");
-            Line($"- Could not run and fought on: {fights.Shelter.CannotRun}");
+            Line($"- Could not run: {fights.Shelter.OnFoot} walked behind a near wall, {fights.Shelter.CannotRun} fought on");
+            Line($"- Stopped before the exact place and recovered there: {fights.Shelter.StoppedShort.Count}{(fights.Shelter.StoppedShort.Count == 0 ? "" : $", metres missing: {string.Join(", ", fights.Shelter.StoppedShort.Select(missing => missing.ToString("F1")))}")}");
             Line($"- Slowest choice of a place: {fights.Shelter.SlowestChoiceMs:F2} ms; cover places on the map: {fights.Shelter.KnownPlaces}");
             ShelterBehaviour.PlaceCounts places = fights.Shelter.Places;
             Line($"- Choices: {places.Choices}; places listed: {places.Listed}; in range: {places.InRange}; tested: {places.Tested}; hiding: {places.Hiding}, of these thin: {places.Narrow}");

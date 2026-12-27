@@ -61,6 +61,13 @@ Hunger and thirst can still run out in a long raid. Take food and water.
 
 If you can, have an open task with a place on one of these maps. PMC groups should come there.
 
+## What to watch with 0.17.1
+
+It contains everything below, so one normal raid answers all of it. The scripted test has passed 15 of 17 waves; these points are left:
+
+- **Retreats:** does a badly hurt bot stand still near a wall without healing? The report counts "Stopped before the exact place and recovered there".
+- **Peeks:** do bots behind cover look out after they lost you?
+
 ## What to watch with 0.17.0
 
 It contains everything below, so one normal raid answers all of it.

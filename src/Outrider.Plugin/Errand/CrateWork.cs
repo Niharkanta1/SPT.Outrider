@@ -13,6 +13,7 @@ internal sealed class CrateWork(BotHandle bot, LootableContainer crate, float kn
     private Il2CppSystem.Threading.CancellationTokenSource? _cancel;
     private Il2CppSystem.Threading.Tasks.Task<bool>? _task;
     private float _deadline;
+    private int _items;
 
     /// <returns>How it ended, or null while it goes on.</returns>
     public string? Tick(float now)
@@ -29,6 +30,7 @@ internal sealed class CrateWork(BotHandle bot, LootableContainer crate, float kn
                 return "nothing to search";
             }
 
+            _items = BotHandle.CountItems(root);
             _cancel = new Il2CppSystem.Threading.CancellationTokenSource();
             _task = bot.TakeFrom(root, _cancel.Token);
             _deadline = now + LongestSearch;
@@ -46,8 +48,11 @@ internal sealed class CrateWork(BotHandle bot, LootableContainer crate, float kn
             return "took too long";
         }
 
-        return _task.IsFaulted ? "failed: " + (_task.Exception?.Message ?? "no reason given") : _task.IsCanceled ? "cancelled" : _task.Result ? "took something" : "took nothing";
+        return _task.IsFaulted ? "failed: " + (_task.Exception?.Message ?? "no reason given") : _task.IsCanceled ? "cancelled" : _task.Result || HasFewerItems() ? "took something" : "took nothing";
     }
+
+    /// <summary>The game's answer is no whenever its last move failed, also after it took other things.</summary>
+    private bool HasFewerItems() => crate != null && crate.ItemOwner?.RootItem is { } root && BotHandle.CountItems(root) < _items;
 
     /// <summary>Lets a move that is under way end cleanly.</summary>
     public void Cancel()

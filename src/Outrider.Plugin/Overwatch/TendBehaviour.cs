@@ -9,6 +9,7 @@ namespace Outrider.Plugin;
 internal sealed class TendBehaviour : ICombatBehaviour
 {
     private const int MostHeals = 20;
+    private const float Patience = 6;
     private readonly Dictionary<int, State> _states = [];
 
     public int Started { get; private set; }
@@ -56,7 +57,7 @@ internal sealed class TendBehaviour : ICombatBehaviour
     public void Start(BotHandle bot, float now)
     {
         State state = _states[bot.Id];
-        state.Recovery = new Recovery(now, PartRules.Healed, MostHeals);
+        state.Recovery = new Recovery(now, PartRules.Healed, MostHeals, Patience);
         state.Since = now;
         Started++;
         bot.Halt();
