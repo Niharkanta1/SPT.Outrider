@@ -22,6 +22,12 @@ public enum PlaceKind
 
     /// <summary>A high place with a wide view.</summary>
     Overlook,
+
+    /// <summary>A hot zone that the user has marked.</summary>
+    Favourite,
+
+    /// <summary>An exit. The planner never chooses it as a goal.</summary>
+    Exit,
 }
 
 /// <summary>Somewhere a bot can have a reason to go.</summary>

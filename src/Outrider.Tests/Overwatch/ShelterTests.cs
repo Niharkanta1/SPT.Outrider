@@ -127,6 +127,18 @@ public class ShelterTests
     }
 
     [Fact]
+    public void SurgeryThatWorksIsNeverCutShort()
+    {
+        var watch = new StuckWatch(StuckWatch.SurgeryPatience);
+        for (float time = 0; time <= 36; time++)
+        {
+            Assert.False(watch.IsStuck(1, true, time));
+        }
+
+        Assert.True(watch.IsStuck(1, true, 51));
+    }
+
+    [Fact]
     public void NothingLastsForever()
     {
         var run = new ShelterPlan(ShelterKind.Retreat, 0, Settings);
@@ -166,5 +178,7 @@ public class ShelterTests
         Assert.True(TendRules.PauseAfter("no longer requested", false) < 10);
         Assert.True(TendRules.PauseAfter("took too long", false) > 60);
         Assert.InRange(TendRules.PauseAfter("done", true), 10, 60);
+        Assert.True(TendRules.PauseAfter("done", false, 2) > TendRules.PauseAfter("done", false, 1));
+        Assert.Equal(TendRules.PauseAfter("done", false, 9), TendRules.PauseAfter("done", false, 99)); // It has a limit.
     }
 }

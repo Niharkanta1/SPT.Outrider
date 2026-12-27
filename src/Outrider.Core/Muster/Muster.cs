@@ -51,17 +51,23 @@ public sealed record MusterSettings(int LeastPmcs = 5, int LeastScavs = 20);
 /// <param name="Slow">The game has been too slow for a while.</param>
 public readonly record struct MusterView(float Time, int Pmcs, int Scavs, int All, bool Slow);
 
-public readonly record struct MusterOrder(BotGroup Kind, int Size, string Reason);
+/// <param name="PlayerScavs">Scavs that stand for players: they go where they like instead of guarding a post.</param>
+public readonly record struct MusterOrder(BotGroup Kind, int Size, string Reason, bool PlayerScavs = false);
 
 /// <summary>
 /// Keeps the map filled by counting: when fewer PMCs or scavs live than the map should have, new groups come until the number
 /// is right again. Groups have pauses between them, so that a refill is neither a burst of work nor a horde. It knows no positions.
 /// </summary>
-public sealed class MusterPlanner(MapPlan map, float raidLength, Func<float> dice)
+/// <param name="playerScavs">How many of the later scav groups are player scavs, in percent.</param>
+public sealed class MusterPlanner(MapPlan map, float raidLength, Func<float> dice, int playerScavs = 0)
 {
     /// <summary>The game itself fills the map first.</summary>
     private const float Start = 60;
     private const float LastBeforeEnd = 300;
+
+    /// <summary>Player scavs join from this part of the raid on, alone or in pairs.</summary>
+    private const float PlayerScavsFrom = 0.25f;
+    private const int MostPlayerScavs = 2;
     private static readonly float[] PmcSizes = [0.40f, 0.30f, 0.18f, 0.12f];
     private static readonly float[] ScavSizes = [0.35f, 0.35f, 0.30f];
     private readonly Refill _pmcs = new(BotGroup.Pmc, map.LeastPmcs, PmcSizes, 45, 90, "too few PMCs");
@@ -76,8 +82,11 @@ public sealed class MusterPlanner(MapPlan map, float raidLength, Func<float> dic
         }
 
         int free = map.MostBots - view.All;
-        return _pmcs.Next(view.Time, view.Pmcs, free, dice) ?? _scavs.Next(view.Time, view.Scavs, free, dice);
+        return _pmcs.Next(view.Time, view.Pmcs, free, dice) ?? (_scavs.Next(view.Time, view.Scavs, free, dice) is { } scavs ? AsPlayers(scavs, view.Time) : null);
     }
+
+    private MusterOrder AsPlayers(MusterOrder scavs, float now) => playerScavs > 0 && now >= raidLength * PlayerScavsFrom && dice() * 100 < playerScavs
+        ? scavs with { Size = Math.Min(scavs.Size, MostPlayerScavs), Reason = "player scavs", PlayerScavs = true } : scavs;
 
     private sealed class Refill(BotGroup kind, int least, float[] sizes, float shortest, float longest, string reason)
     {

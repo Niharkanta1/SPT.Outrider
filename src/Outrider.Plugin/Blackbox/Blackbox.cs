@@ -44,6 +44,8 @@ internal sealed class Blackbox
         }
     }
 
+    public bool Truncated => _recorder.Truncated;
+
     public void Add(BlackboxRecord record) => _recorder.Add(record);
 
     public void Close(float time, string reason) => _recorder.Finish(time, reason);

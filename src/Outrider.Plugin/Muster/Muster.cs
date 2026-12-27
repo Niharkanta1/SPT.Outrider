@@ -88,7 +88,7 @@ internal sealed class Muster(MapPlan map, MusterPlanner planner, BotWaves waves,
 
         if (planner.Next(new MusterView(now, pmcs, scavs, all, slow)) is { } order)
         {
-            Bring(order.Kind, order.Size, order.Reason, now);
+            Bring(order.Kind, order.Size, order.Reason, now).PlayerScavs = order.PlayerScavs;
         }
     }
 
@@ -152,6 +152,11 @@ internal sealed class Muster(MapPlan map, MusterPlanner planner, BotWaves waves,
             {
                 group.Arrived++;
                 group.Seconds = now - group.Time;
+                if (group.PlayerScavs)
+                {
+                    bot.Wanders = true;
+                    bot.SearchLimit = float.MaxValue;
+                }
             }
         }
     }

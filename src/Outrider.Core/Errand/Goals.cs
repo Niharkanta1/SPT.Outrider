@@ -14,6 +14,9 @@ public enum Goal
 
     /// <summary>Only with a sniper or marksman rifle: go to a high place, watch, then loot nearby.</summary>
     Overlook,
+
+    /// <summary>Go to an exit and leave the raid.</summary>
+    Leave,
 }
 
 /// <summary>What a scav does for the next minutes.</summary>
@@ -62,6 +65,8 @@ public static class GoalRules
     {
         (Goal.Loot, PlaceKind.Loot) => place.Weight,
         (Goal.Quest, PlaceKind.Task or PlaceKind.PlayerTask) => 1,
+        (Goal.Quest, PlaceKind.Favourite) => place.Weight,
+        (Goal.Hunt, PlaceKind.Favourite) => 4 * place.Weight,
         (Goal.Hunt, PlaceKind.Airdrop) => 6,
         (Goal.Hunt, PlaceKind.Boss) => 3,
         (Goal.Hunt, PlaceKind.Loot) => place.Hot ? 1 : 0,
@@ -87,13 +92,15 @@ public static class NoiseRules
 {
     /// <summary>Seconds that a bot listens and looks before it goes on. The longest is for the most careful one.</summary>
     /// <param name="listened">It has just waited out another noise, so a further distant one no longer impresses it.</param>
-    public static float Patience(Personality who, bool scav, bool listened, bool matters) => listened && !matters ? 2 : (scav ? 20 : 10) + ((100 - who.Aggression) * 0.15f);
+    public static float Patience(Personality who, bool scav, bool listened, bool matters) =>
+        !matters ? listened ? 2 : 4 + ((100 - who.Aggression) * 0.06f)
+        : (scav ? 20 : 10) + ((100 - who.Aggression) * 0.15f);
 
     /// <summary>A bot that is on its way somewhere stops only for noises closer than this.</summary>
     public static float Near(Personality who) => 40 + ((100 - who.Aggression) * 0.4f);
 
-    /// <param name="danger">The game marks shots at the bot itself this way.</param>
-    public static bool Matters(Personality who, float distance, bool danger) => danger || distance <= Near(who);
+    /// <param name="danger">The game marks all gunfire this way, however far away and whoever it is meant for.</param>
+    public static bool Matters(Personality who, float distance, bool danger) => distance <= Near(who) * (danger ? 1.5f : 1);
 }
 
 /// <summary>Sends somebody to a place of the player's tasks from time to time.</summary>

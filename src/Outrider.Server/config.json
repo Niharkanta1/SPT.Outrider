@@ -1,0 +1,16 @@
+{
+  // Fair: gear and level of PMCs lie around yours. Hardcore: better. Relaxed: worse. Server: Outrider changes nothing.
+  "preset": "Fair",
+
+  // Scavs always carry cheap gear, a little better when your level is higher. false: the server's own choice.
+  "scavs": true,
+
+  // false: the server chooses the level of PMCs, for example when another mod sets it. Their gear still follows it.
+  "pmcLevels": true,
+
+  // How likely bosses are, in percent of the server's own chance. 100 changes nothing.
+  "bossChancePercent": 100,
+
+  // Fika: whose level counts on a headless. Average or Highest of the players in the raid.
+  "headlessLevel": "Average"
+}

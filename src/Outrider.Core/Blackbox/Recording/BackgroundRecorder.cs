@@ -25,6 +25,9 @@ public sealed class BackgroundRecorder
 
     public long Dropped => Interlocked.Read(ref _dropped);
 
+    /// <summary>The recording reached its size limit, so the rest of the raid is missing.</summary>
+    public bool Truncated => _writer.Truncated;
+
     /// <summary>Set when writing failed. Recording has then stopped.</summary>
     public volatile Exception? Error;
 

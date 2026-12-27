@@ -3,6 +3,7 @@ using BepInEx.Logging;
 using Comfort.Common;
 using EFT;
 using EFT.Communications;
+using EFT.Interactive;
 using Outrider.Core;
 using UnityEngine;
 using UnityEngine.AI;
@@ -42,6 +43,9 @@ internal sealed class ScriptedTest
 
     /// <summary>Bots of this wave that already play the victim for another one.</summary>
     private readonly HashSet<int> _victims = [];
+
+    /// <summary>Containers that a bot of the script has already.</summary>
+    private readonly HashSet<IntPtr> _crates = [];
     private IEnumerator<bool>? _choice;
     private Vector3 _spot;
 
@@ -76,6 +80,9 @@ internal sealed class ScriptedTest
             new("Loot its own kill", [(WildSpawnType.pmcUSEC, 2), (WildSpawnType.assault, 2)], 150, Missing(raid.Magpie, ModuleId.Magpie), LootKill) { Quiet = true },
             new("Scav goes back to its post", [(WildSpawnType.assault, 2)], 150, Missing(raid.Errand, ModuleId.Errand), BackToPost) { Quiet = true },
             new("PMC goes to a task place", [(WildSpawnType.pmcBEAR, 1)], 150, Missing(raid.Errand, ModuleId.Errand), GoToPlace) { Quiet = true },
+            new("One goes round the side", [(WildSpawnType.pmcUSEC, 2)], 150, Missing(raid.Overwatch, ModuleId.Overwatch), GoRound),
+            new("Search a container the game's bots ignore", [(WildSpawnType.pmcUSEC, 2)], 90, Missing(raid.Errand, ModuleId.Errand), SearchCrate) { Quiet = true },
+            new("Leave through an exit", [(WildSpawnType.pmcBEAR, 1)], 150, Missing(raid.Errand, ModuleId.Errand), LeaveRaid) { Quiet = true },
         ];
     }
 
@@ -351,7 +358,8 @@ internal sealed class ScriptedTest
             SceneOutcome? outcome;
             try
             {
-                outcome = !actor.Bot.IsAlive() ? new SceneOutcome(_wave == 0 && actor.Bot.CauseOfDeath().StartsWith("Bullet"), $"died: {actor.Bot.CauseOfDeath()}")
+                outcome = _raid.Errand?.Departures.Left.TryGetValue(actor.Bot.Id, out string? exit) ?? false ? new SceneOutcome(!actor.Bot.IsAlive(), FormattableString.Invariant($"left through {exit} after {time:F0} s"))
+                    : !actor.Bot.IsAlive() ? new SceneOutcome(_wave == 0 && actor.Bot.CauseOfDeath().StartsWith("Bullet"), $"died: {actor.Bot.CauseOfDeath()}")
                     : !actor.Scene.MoveNext() ? new SceneOutcome(null, "the scene ended without a result")
                     : actor.Scene.Current
                     ?? (time >= _waves[_wave].Limit ? new SceneOutcome(false, $"took longer than {_waves[_wave].Limit:F0} s; last: {actor.Bot.Mind.Lease?.Reason ?? actor.Bot.Decision() ?? "-"}") : null);
@@ -925,6 +933,153 @@ internal sealed class ScriptedTest
         }
 
         yield return new SceneOutcome(true, FormattableString.Invariant($"there after {_now - start:F0} s"));
+    }
+
+    /// <summary>The first bot keeps the player busy, the other one should come from the side.</summary>
+    private IEnumerable<SceneOutcome?> GoRound(BotHandle bot)
+    {
+        BotHandle first = _cast[0];
+        BotHandle? second = _cast.Find(other => other != first);
+        FlankBehaviour flank = _raid.Overwatch!.Flank;
+        if (second is null)
+        {
+            yield return new SceneOutcome(null, "only one bot came");
+            yield break;
+        }
+
+        bot.Squad = Squad.Of(SquadStyle.Operators);
+        float start = _now;
+        if (bot == first)
+        {
+            foreach (SceneOutcome? step in Meet(bot))
+            {
+                yield return step;
+            }
+
+            while (second.IsAlive() && !flank.LastEnd.ContainsKey(second.Id) && _now - start < 120)
+            {
+                yield return null;
+            }
+
+            yield return new SceneOutcome(null, "kept you busy for the other one");
+            yield break;
+        }
+
+        if (_stage.FindHidden(_spot) is not { } place)
+        {
+            yield return NoPlace("hidden place");
+            yield break;
+        }
+
+        Put(bot, place);
+        while (!first.SeesEnemy())
+        {
+            if (_now - start > 40 || !first.IsAlive())
+            {
+                yield return new SceneOutcome(null, "the first bot never saw you");
+                yield break;
+            }
+
+            yield return null;
+        }
+
+        bot.Notice(You!);
+        start = _now;
+        while (!flank.LastEnd.ContainsKey(bot.Id))
+        {
+            if (_now - start > 60)
+            {
+                yield return new SceneOutcome(false, FormattableString.Invariant(
+                    $"did not go; same group: {bot.IsWith(first)}; knows you: {bot.TargetId() == You!.Id}; sees you: {bot.SeesEnemy()}; first bot sees you: {first.SeesEnemy()}; {Vector3.Distance(bot.Position(), You.Position):F0} m away; doing: {bot.Mind.Lease?.Reason ?? bot.Decision()}"));
+                yield break;
+            }
+
+            yield return null;
+        }
+
+        string end = flank.LastEnd[bot.Id];
+        yield return new SceneOutcome(end is "in position" or "saw the target", FormattableString.Invariant($"{end}, {_now - start:F0} s after it could begin"));
+    }
+
+    /// <summary>The same work as at an airdrop, on an ordinary container.</summary>
+    private IEnumerable<SceneOutcome?> SearchCrate(BotHandle bot)
+    {
+        if (QuietPlace() is not { } quiet)
+        {
+            yield return NoPlace("quiet place");
+            yield break;
+        }
+
+        LootableContainer? crate = null;
+        Vector3 place = default;
+        foreach (LootableContainer other in PlaceFinder.All<LootableContainer>().Where(other => other.ItemOwner?.RootItem is not null).OrderBy(other => Vector3.Distance(other.transform.position, quiet)).Take(40))
+        {
+            if (NavMesh.SamplePosition(other.transform.position, out NavMeshHit ground, 2, NavMesh.AllAreas) && _crates.Add(other.Pointer))
+            {
+                crate = other;
+                place = ground.position;
+                break;
+            }
+        }
+
+        if (crate is null)
+        {
+            yield return NoPlace("container");
+            yield break;
+        }
+
+        Errand errand = _raid.Errand!;
+        var goal = new ErrandPlace(-2, "script container", BotHandle.ToCore(place)) { Kind = PlaceKind.PlayerTask };
+        Put(bot, place);
+        errand.SendNow(bot, goal, _now);
+        float start = _now;
+        while (goal.Visits == 0)
+        {
+            if (_now - start > 30)
+            {
+                yield return new SceneOutcome(null, $"it never took up the errand; asleep: {bot.IsAsleep()}; doing: {bot.Mind.Lease?.Reason ?? bot.Decision()}");
+                yield break;
+            }
+
+            yield return null;
+        }
+
+        errand.BeginCrate(bot, crate, _now);
+        while (!errand.LastCrate.ContainsKey(bot.Id))
+        {
+            yield return null;
+        }
+
+        string end = errand.LastCrate[bot.Id];
+        yield return new SceneOutcome(end == "took something" ? true : end == "took nothing" ? null : false, FormattableString.Invariant($"{end}, {_now - start:F0} s"));
+    }
+
+    private IEnumerable<SceneOutcome?> LeaveRaid(BotHandle bot)
+    {
+        Errand errand = _raid.Errand!;
+        if (errand.Departures.Choose(BotHandle.ToCore(_spot), []) is not { } exit)
+        {
+            yield return new SceneOutcome(null, $"no exit is open; usable ones: {errand.Departures.Count}");
+            yield break;
+        }
+
+        Vector3 there = BotHandle.ToUnity(exit.Position);
+        if (_stage.Find(there, 15, 45, there, seen: true) is not { } from)
+        {
+            yield return NoPlace("ground close to the exit");
+            yield break;
+        }
+
+        Put(bot, from);
+        errand.SendNow(bot, exit, _now);
+
+        // Success is seen from outside, because the bot is gone then.
+        while (exit.Failures == 0)
+        {
+            yield return null;
+        }
+
+        yield return new SceneOutcome(false, $"found no way to {exit.Name}, or it closed");
     }
 
     private sealed record Wave(string Name, (WildSpawnType Type, int Count)[] Bots, float Limit, string? Missing, Func<BotHandle, IEnumerable<SceneOutcome?>> Scene)

@@ -11,7 +11,8 @@ internal sealed record SummaryData(
     string Name, string Map, RaidRole Role, ModuleSet Modules, float Duration, int BotsLeft, int Errors, bool Halted,
     RaidStats Stats, FrameMeter Meter, PathMonitor? Paths, int MaxBacklog, long Dropped,
     IReadOnlyDictionary<string, long> Hits, TakeoverTest? Test, Overwatch? Overwatch, Navigator Navigator, DoorMap? Doors, DoorWatch? DoorWatch, FightWatch? Fights, HealRescue? Rescue,
-    FallGuard? Falls, Errand? Errand, bool Practice, Magpie? Magpie, LootWatch? Loot, ScriptedTest? Script, Muster? Muster);
+    FallGuard? Falls, Errand? Errand, bool Practice, Magpie? Magpie, LootWatch? Loot, ScriptedTest? Script, Muster? Muster,
+    IReadOnlyList<string> TurnedOff, bool Truncated);
 
 /// <summary>Writes a short Markdown summary per raid and adds one line to the benchmark table.</summary>
 internal static class RaidSummary
@@ -99,13 +100,19 @@ internal static class RaidSummary
         }
     }
 
+    private static string Range(IEnumerable<float> values)
+    {
+        float[] all = values.Order().ToArray();
+        return FormattableString.Invariant($"{all[0]:0.##} to {all[^1]:0.##}, median {all[all.Length / 2]:0.##}");
+    }
+
     /// <summary>One line per feature, so that a normal raid shows what worked, what did not, and what never came up.</summary>
     private static void WriteChecks(SummaryData raid, Action<FormattableString> line)
     {
         line($"");
         line($"## Feature checks");
         line($"");
-        line($"- Practice mode (you take no damage): {(raid.Practice ? "ON for at least a part of this raid" : "off")}");
+        line($"- Practice mode (you take no damage, endless stamina): {(raid.Practice ? "ON for at least a part of this raid" : "off")}");
         line($"");
         line($"| Feature | Came up | Good | Notes |");
         line($"|---|---:|---:|---|");
@@ -118,10 +125,13 @@ internal static class RaidSummary
             var retreats = fights.Shelter.Runs.Where(run => run.Kind == ShelterKind.Retreat).ToArray();
             Row("Retreat", retreats.Length, retreats.Count(run => run.Helped > 0 || run.Reloaded), "good: healed or reloaded");
             Row("Shoot at once", fights.Snap.Started, fights.Snap.Fired, $"good: fired; instead of {List(fights.Snap.Before)}; ended: {List(fights.Snap.Ends)}");
+            FlankBehaviour flank = fights.Flank;
+            Row("Go round the side", flank.Started, flank.Good, $"good: got there or saw the target; ended: {List(flank.Ends)}");
+            Row("Groups with a character", fights.Squads.Styles.Values.Sum(style => style.Groups), fights.Squads.Styles.Values.Sum(style => style.Groups), $"{string.Join(", ", fights.Squads.Styles.Select(pair => $"{pair.Key} {pair.Value.Groups} ({pair.Value.Members} bots)"))}; lost half their people: {fights.Squads.Broken}");
             Row("Watch for a remembered enemy", fights.Watch.Started, fights.Watch.Started - fights.Watch.Ends.GetValueOrDefault("died"), List(fights.Watch.Ends));
             PeekBehaviour peek = fights.Peek;
             Row("Peek", peek.Started.Values.Sum(), peek.Saw, $"good: saw the target; drew fire {peek.DrewFire}; {string.Join(", ", peek.Started.Select(pair => $"{pair.Key} {pair.Value}"))}");
-            Row("Calm bot treats its wounds", fights.Tend.Started, fights.Tend.Helped, string.Join(", ", fights.Tend.Ends.Select(pair => $"{pair.Key} {pair.Value}")));
+            Row("Calm bot treats its wounds", fights.Tend.Started, fights.Tend.Helped, string.Join(", ", fights.Tend.Ends.Select(pair => $"{pair.Key} {pair.Value}")) + (fights.Tend.Refusals.Count == 0 ? "" : $"; refused, state of surgery: {string.Join(" / ", fights.Tend.Refusals)}"));
         }
 
         if (raid.Rescue is { } rescue)
@@ -131,13 +141,16 @@ internal static class RaidSummary
 
         if (raid.Errand is { } errand)
         {
-            Row("Trips", errand.Trips, errand.Reached, $"good: got there; no way {errand.Unreachable}; asleep {errand.Asleep}");
+            Row("Trips", errand.Trips, errand.Reached, $"good: got there; no way {errand.Unreachable}; asleep {errand.Asleep}; went on early, nothing left to loot {errand.CutShort}");
             var tasks = errand.Places.Where(place => place.Kind == PlaceKind.PlayerTask).ToArray();
             foreach ((string purpose, (int begun, int reached)) in errand.Purposes.OrderBy(pair => pair.Key))
             {
                 Row($"- {purpose}", begun, reached, "");
             }
 
+            Row("PMCs and player scavs go home", errand.Departures.Began, errand.Departures.Left.Count, $"good: left the raid, with companions; usable exits {errand.Departures.Count}; failed {errand.Departures.Failed}; {string.Join(", ", errand.Departures.Left.Values.GroupBy(exit => exit).Select(group => $"{group.Key} {group.Count()}"))}");
+            Row("Airdrops", errand.Airdrops, errand.CrateEnds.GetValueOrDefault("took something"), $"good: bots that took something; {List(errand.CrateEnds)}");
+            Row("Your hot zones", errand.HotSpotsUsed, errand.Places.Count(place => place is { Kind: PlaceKind.Favourite, Visits: > 0 }), "good: somebody got there");
             Row("Your task places", tasks.Length, tasks.Count(place => place.Visits > 0), $"good: somebody got there; bots sent {errand.VisitsSent}");
             Row("Noises let go", errand.Noises.Old + errand.Noises.Distant, errand.Noises.Old, $"good: the bot had listened long enough; the other {errand.Noises.Distant} were too far away to stop it");
             Row("Scavs went to guard", errand.ReturnsToPost, errand.ReturnsToPost, FormattableString.Invariant($"farthest calm scav {errand.FarthestCalmScav:F0} m from its post"));
@@ -205,9 +218,14 @@ internal static class RaidSummary
         Line($"- Bots spawned: {s.Spawned}; most at once: {s.MaxBots}; still registered at the end: {raid.BotsLeft}");
         Line($"- Active bots Outrider did not track: {s.MaxUntracked}");
         Line($"- Outrider errors: {raid.Errors}; stopped by an error: {raid.Halted}; native errors seen: {s.NativeErrors}");
+        if (raid.TurnedOff.Count > 0)
+        {
+            Line($"- **Turned off by errors, so not tested: {string.Join(", ", raid.TurnedOff)}**");
+        }
+
         Line($"- Native brain updates: {s.BrainUpdates}; held back by Outrider: {s.BrainUpdatesHeld}");
         Line($"- Evaluations: {s.Evaluations}; largest backlog: {raid.MaxBacklog}; brains rebuilt by the game: {s.BrainRebuilds}");
-        Line($"- Recording records dropped: {raid.Dropped}; recording failed: {s.RecordingFailed}");
+        Line($"- Recording records dropped: {raid.Dropped}; recording failed: {s.RecordingFailed}{(raid.Truncated ? "; **size limit reached, the end of the raid is missing**" : "")}");
         Line($"- Process memory: {ProcessMegabytes():F0} MB");
         Line($"");
         Line($"## Cost per frame, without the first minute");
@@ -307,6 +325,13 @@ internal static class RaidSummary
             Line($"## Difficulty and personality");
             Line($"");
             Line($"- Preset: {characters.Preset}; bots changed: {characters.Changed}; left alone because values are shared: {characters.Shared}; set again: {characters.SetAgain}");
+            foreach ((string kind, var list) in characters.Senses)
+            {
+                var scoped = list.Where(entry => entry.Gear.Zoom >= 1.5f).ToArray();
+                Line($"- Senses, {kind}: hearing {Range(list.Select(entry => entry.Values.HearingRange))}, sight {Range(list.Select(entry => entry.Values.SightRange))} m; with a headset {list.Count(entry => entry.Gear.Headset)} of {list.Count}, with a scope {scoped.Length}{(scoped.Length == 0 ? "" : $" ({Range(scoped.Select(entry => entry.Gear.Zoom))}x)")}");
+            }
+
+            Line($"- PMCs whose scope or headset changed later: {characters.GearChanges}; gear that could not be read: {characters.GearErrors}");
             foreach (var group in characters.Levels.GroupBy(entry => entry.Key.Group))
             {
                 Line($"- Levels, {group.Key}: {string.Join(", ", group.Select(entry => $"{entry.Key.Level} {entry.Value}"))}");

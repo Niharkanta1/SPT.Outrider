@@ -1,10 +1,17 @@
 # Squads: styles and tactics
 
-**State:** spec only (M6). Requirements: FR-009, FR-010, FR-028.
+**State:** styles, flanking, voice lines and loss of courage built in 0.14.0, not tested in a raid. **Left out:** delayed reports, pinning by order, regrouping and the two sliders. See "Built in 0.14.0". Requirements: FR-009, FR-010, FR-028.
 
 ## Purpose
 
 A group of bots that feels like a team with its own character, and that shares what it knows like people do: by telling each other, with a delay.
+
+## Built in 0.14.0
+
+- **Styles** as in the tables below, without Teamwork. Every group of two or more PMCs or scavs draws one.
+- **Round the side:** while one member fights the enemy (it saw it within the last 4 s), another walks to a place 15 to 25 m beside the enemy. Needs a style with Tactics 40 or more, 60% health, and 20 to 80 m to the enemy. The way may be 100 m long and must not lead past the enemy within 10 m. It ends after 40 s.
+- **Losses:** when half of a group of three or more is dead, the others lose courage, calm groups less.
+- **Why no delayed reports:** `BotsGroup.ReportAboutEnemy` sets one position for the whole group, and the reporter uses the same one. A delay would take his own knowledge from him.
 
 ## Squad styles
 

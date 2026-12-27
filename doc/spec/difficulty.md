@@ -53,6 +53,23 @@ Each runs from 0 to 100. **50 is the game's own value.** One step rule for all: 
 - Each bot gets its own offset between -4 and +4. Infected, the BTR gunner and event characters are left alone.
 - Until 0.10.3 there was one preset for all, "Normal", with -10 for scavs. That made them aim 20% slower than the unmodded game, one cause of their slow reactions.
 
+### Ears and scopes (0.13.0, not tested in a raid)
+
+**Asked for by the user (2026-12-27).** These come on top of the level. Vanilla leaves them out; two settings scale or stop them.
+
+| Bots | The game's hearing value | Times | Result before the level |
+|---|---:|---:|---:|
+| Scavs | 0.8 | 1.4 | 1.12 |
+| PMCs | 0.85 | 1.5 | 1.28 |
+| PMCs with a headset | 0.85 | 2.03 | 1.72 |
+| Guards of a boss | 0.85 | 2.35 | 2 |
+| Bosses | 4.8 (Sanitar) | 1 | 4.8 |
+
+- A bot hears a sound when it is closer than *strength of the sound* x *hearing value*, so twice the value is twice the distance.
+- Extra hearing stops at a value of 2.5. Bots that the game gives more keep it.
+- Sight range of a PMC grows by a quarter for each doubling of the scope's magnification: 2x 25%, 4x 50%, 8x 75%, at most 80%. Weather and night still count. The game itself ignores scopes.
+- The gear of PMCs is read again every 10 s, because they change weapons and loot headsets.
+
 ### Limits no preset can break
 
 - At least 0.2 s from first sight to first shot, also at 100.

@@ -59,7 +59,10 @@ internal static class PlaceFinder
         return places;
     }
 
-    /// <summary>Loot that the game itself has grouped, the richest first.</summary>
+    /// <summary>
+    /// Loot that the game itself has grouped, the richest first. An area's own list of points stays empty in the released game,
+    /// so never ask for their number: that fails with a native error.
+    /// </summary>
     /// <param name="first">Number of the first new place.</param>
     public static List<(ErrandPlace Place, AILootPointsCluster Cluster)> FindLoot(AICoversData? map, int first)
     {
@@ -68,7 +71,7 @@ internal static class PlaceFinder
         var clusters = map?.Patrols?.LootPointClusters;
         for (int i = 0; i < (clusters?.Count ?? 0); i++)
         {
-            if (clusters![i] is { Looted: false, PointsCount: > 0 } cluster)
+            if (clusters![i] is { Looted: false } cluster)
             {
                 all.Add(cluster);
             }

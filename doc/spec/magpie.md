@@ -1,6 +1,6 @@
 # Magpie: looting
 
-**State:** looting time and bodies of others built in 0.12.0, not tested in a raid. First part built in 0.9.0; in its first raid (Interchange, 2026-12-26) 2 of 3 searches finished. Bots loot their own kills, and the raid report shows what bots take. Requirements: FR-023.
+**State:** looting time and bodies of others built in 0.12.0; in raids it adds 4 to 5 s at containers and 13 to 14 s at bodies. In six raids 21 of 38 searches of a body finished. First part built in 0.9.0; in its first raid (Interchange, 2026-12-26) 2 of 3 searches finished. Bots loot their own kills, and the raid report shows what bots take. Requirements: FR-023.
 
 ## Purpose
 

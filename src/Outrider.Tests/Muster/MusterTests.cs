@@ -164,4 +164,22 @@ public sealed class MusterTests
         Assert.False(never.Attacks(true, 1, 2));
         Assert.True(new HostilityDice(new HostilityPlan(100, 0), () => 0.9999f).Attacks(true, 1, 2));
     }
+
+    [Fact]
+    public void Player_scavs_come_after_a_quarter_of_the_raid_alone_or_in_pairs()
+    {
+        var planner = new MusterPlanner(Customs, Length, new Random(4).NextSingle, 100);
+        var orders = new List<(float Time, MusterOrder Order)>();
+        for (float time = 0; time < Length; time += 5)
+        {
+            if (planner.Next(new MusterView(time, 5, 10, 15, false)) is { } order)
+            {
+                orders.Add((time, order));
+            }
+        }
+
+        Assert.All(orders, entry => Assert.Equal(entry.Time >= Length / 4, entry.Order.PlayerScavs));
+        Assert.All(orders.Where(entry => entry.Order.PlayerScavs), entry => Assert.InRange(entry.Order.Size, 1, 2));
+        Assert.Contains(orders, entry => entry.Order.PlayerScavs);
+    }
 }

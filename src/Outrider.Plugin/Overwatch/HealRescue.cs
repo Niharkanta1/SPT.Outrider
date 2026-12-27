@@ -6,12 +6,13 @@ namespace Outrider.Plugin;
 /// <summary>
 /// Frees bots from a treatment that never ends. The game cancels when a bot is hit. If the bot is still putting its weapon away
 /// then, nothing reports the end: first aid blocks the bot for 30 s, surgery possibly for the rest of the raid.
-/// First aid can also hang without a cancel, when the bot's hands were busy as it began.
+/// First aid and surgery can also hang without a cancel, when the bot's hands were busy as it began.
 /// </summary>
 internal sealed class HealRescue(Action<BlackboxRecord> record)
 {
     private readonly StuckWatch _watch = new(StuckWatch.CancelPatience);
     private readonly StuckWatch _slow = new(StuckWatch.FirstAidPatience);
+    private readonly StuckWatch _surgery = new(StuckWatch.SurgeryPatience);
 
     public int Rescued { get; private set; }
 
@@ -32,7 +33,8 @@ internal sealed class HealRescue(Action<BlackboxRecord> record)
 
         bool cancelled = _watch.IsStuck(bot.Id, bot.IsCancelledTreatmentRunning(), now);
         bool slow = _slow.IsStuck(bot.Id, bot.IsFirstAidRunning(), now);
-        if (!cancelled && !slow)
+        bool surgery = _surgery.IsStuck(bot.Id, bot.IsSurgeryRunning(), now);
+        if (!cancelled && !slow && !surgery)
         {
             return;
         }
@@ -42,6 +44,10 @@ internal sealed class HealRescue(Action<BlackboxRecord> record)
         if (cancelled)
         {
             bot.EndCancelledTreatment();
+        }
+        else if (surgery)
+        {
+            bot.EndSurgery();
         }
         else
         {
@@ -57,5 +63,6 @@ internal sealed class HealRescue(Action<BlackboxRecord> record)
     {
         _watch.Remove(bot);
         _slow.Remove(bot);
+        _surgery.Remove(bot);
     }
 }

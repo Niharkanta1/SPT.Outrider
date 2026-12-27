@@ -2,17 +2,17 @@
 
 One file per module: what it does, how it works, its settings, and how we know it is done. For the developer of Outrider and for players who want to follow the plan.
 
-| Spec | Module | Milestone | State on 2026-12-26 |
+| Spec | Module | Milestone | State on 2026-12-27 |
 |---|---|---|---|
 | [core.md](core.md) | Core: hook, scheduler, control of bots | M1 | Built, tested in raids |
 | [trailhead.md](trailhead.md) | Trailhead: navigation | M2 | Built, tested in raids |
-| [overwatch.md](overwatch.md) | Overwatch: combat | M3 | Search works; cover and retreat partly; healing starts but does not raise health yet |
-| [difficulty.md](difficulty.md) | Overwatch: difficulty and individual personality | M3b | Built in 0.7.0, raid test pending |
-| [squads.md](squads.md) | Overwatch: squad styles and tactics | M6 | Spec only |
-| [magpie.md](magpie.md) | Magpie: looting | M4 | Spec only |
-| [errand.md](errand.md) | Errand: objectives and extraction | M5 | Spec only |
-| [muster.md](muster.md) | Muster: bot placement (spawning) | 1.1 | Spec only |
-| [quartermaster.md](quartermaster.md) | Quartermaster: loadouts that progress | 1.1 | Spec only |
+| [overwatch.md](overwatch.md) | Overwatch: combat | M3 | Search and running to cover work; retreats often fail |
+| [difficulty.md](difficulty.md) | Overwatch: difficulty and individual personality | M3b | Works; presets not compared yet |
+| [squads.md](squads.md) | Overwatch: squad styles and tactics | M6 | Built in 0.14.0, raid test pending |
+| [magpie.md](magpie.md) | Magpie: looting | M4 | First part works |
+| [errand.md](errand.md) | Errand: objectives and extraction | M5 | Goals and duties work; exits, airdrops and hot zones built in 0.14.0, raid test pending |
+| [muster.md](muster.md) | Muster: bot placement (spawning) | 1.1 | Works; player scavs built in 0.14.0, raid test pending |
+| [quartermaster.md](quartermaster.md) | Quartermaster: loadouts that progress | 1.1 | Built in 0.14.0, raid test pending |
 | [blackbox.md](blackbox.md) | Blackbox: recording and tools | M1 | Built, tested in raids |
 | [configuration.md](configuration.md) | Settings, presets and precedence for all modules | M3b to M7 | Switches built, presets spec only |
 

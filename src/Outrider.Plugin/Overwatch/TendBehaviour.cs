@@ -17,11 +17,21 @@ internal sealed class TendBehaviour : ICombatBehaviour
 
     public Dictionary<string, int> Ends { get; } = [];
 
+    /// <summary>What the game looked at when it refused a treatment, for the first few.</summary>
+    public List<string> Refusals { get; } = [];
+
     public string? Wants(BotHandle bot, in BotSnapshot snapshot)
     {
         if (!_states.TryGetValue(bot.Id, out State? state))
         {
             _states.Add(bot.Id, state = new State());
+        }
+
+        if (state.Useless > 0 && snapshot.Time - bot.SinceHit() > state.EndedAt)
+        {
+            // A new wound, so the last failures say nothing about it.
+            state.Useless = 0;
+            state.NextTry = 0;
         }
 
         if (snapshot.Time < state.NextTry || !NativeLayers.IsPatrol(snapshot.NativeLayer))
@@ -67,7 +77,15 @@ internal sealed class TendBehaviour : ICombatBehaviour
         }
 
         bot.StandUp();
-        state.NextTry = now + TendRules.PauseAfter(reason, state.Recovery is { Helped: > 0 });
+        if (state.Recovery is { Refused: > 0 } && Refusals.Count < 5)
+        {
+            Refusals.Add($"bot {bot.Id}: {bot.SurgeryFlags()}");
+        }
+
+        state.EndedAt = now;
+        bool helped = state.Recovery is { Helped: > 0 };
+        state.Useless = helped ? 0 : reason == "done" ? state.Useless + 1 : state.Useless;
+        state.NextTry = now + TendRules.PauseAfter(reason, helped, state.Useless);
         Close(state, reason);
     }
 
@@ -96,5 +114,7 @@ internal sealed class TendBehaviour : ICombatBehaviour
         public Recovery? Recovery;
         public float Since;
         public float NextTry;
+        public int Useless;
+        public float EndedAt;
     }
 }

@@ -1,0 +1,77 @@
+using System.Reflection;
+using System.Text.Json;
+using Outrider.Core;
+using SPTarkov.Common.Models.Logging;
+using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.DI;
+using SPTarkov.Server.Core.Models.Eft.Common;
+using SPTarkov.Server.Core.Models.Spt.Mod;
+using SPTarkov.Server.Core.Models.Spt.Tables;
+
+namespace Outrider.Server;
+
+/// <summary>Starts the server part: loadouts that fit the player's level, and boss chances.</summary>
+[Injectable(TypePriority = OnLoadOrder.PostLoad + 1)]
+public sealed class ServerMod(Quartermaster quartermaster, SelfTest test, LocationTable locations, IReadOnlyList<SptMod> mods, ISptLogger<ServerMod> logger) : IOnLoad
+{
+    private static readonly string[] Rivals = ["progressivebotsystem", "apbs"];
+
+    /// <summary>Null until the patches may act.</summary>
+    internal static Quartermaster? Quartermaster { get; private set; }
+
+    public async Task OnLoadAsync(CancellationToken cancellationToken)
+    {
+        string folder = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)!;
+        try
+        {
+            quartermaster.Settings = ServerSettings.Read(Path.Combine(folder, "config.json"));
+        }
+        catch (JsonException error)
+        {
+            logger.Error($"[Outrider] config.json is not valid, so the defaults count: {error.Message}");
+        }
+
+        ServerSettings settings = quartermaster.Settings;
+        ChangeBosses(settings.BossChancePercent);
+        if (mods.FirstOrDefault(mod => Rivals.Any(rival => mod.ModMetadata.ModGuid.Contains(rival, StringComparison.OrdinalIgnoreCase))) is { } other)
+        {
+            logger.Warning($"[Outrider] Quartermaster is off, because {other.ModMetadata.Name} chooses the gear of bots.");
+            return;
+        }
+
+        if (settings.Preset != LoadoutPreset.Server)
+        {
+            new GeneratePatch().Enable();
+            new LevelPatch().Enable();
+            new EquipPatch().Enable();
+            Quartermaster = quartermaster;
+        }
+
+        logger.Info($"[Outrider] {ModInfo.Version}: loadouts {settings.Preset}, scavs {(settings.Scavs ? "by your level" : "as the server likes")}, bosses {settings.BossChancePercent}%");
+        await test.RunIfAsked(folder);
+    }
+
+    /// <summary>The list of bosses also holds the server's PMCs. Those stay.</summary>
+    private void ChangeBosses(double percent)
+    {
+        if (percent is 100 or < 0)
+        {
+            return;
+        }
+
+        int changed = 0;
+        foreach (Location location in locations.GetDictionary().Values)
+        {
+            foreach (BossLocationSpawn boss in location?.Base?.BossLocationSpawn ?? [])
+            {
+                if (boss.BossName?.StartsWith("boss", StringComparison.OrdinalIgnoreCase) ?? false)
+                {
+                    boss.BossChance = Math.Min(100, (boss.BossChance ?? 0) * percent / 100);
+                    changed++;
+                }
+            }
+        }
+
+        logger.Info($"[Outrider] Chances of {changed} boss entries changed to {percent}%.");
+    }
+}

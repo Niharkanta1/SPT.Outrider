@@ -1,6 +1,6 @@
 # Quartermaster: loadouts that progress
 
-**State:** spec only (1.1). Requirements: FR-030.
+**State:** built in 0.14.0 and tested offline with 5,600 bots ([results](../tests/RESULTS.md)), not in a raid. Requirements: FR-030.
 
 ## Purpose
 
@@ -15,6 +15,14 @@ Bots carry gear that fits their level, and their level fits yours. Early on you 
 - There are places for rules by level, but PMCs use only part of it: armour plates, random attachments and a few bans depend on level. The list that would change the weights of weapons and gear by level is empty.
 
 So the server can build valid bots. Quartermaster changes **which choices are likely**, not how a bot is put together.
+
+## Built in 0.14.0
+
+- Ratings for ammunition, weapons and armour from the items' own data; the weights of a bot's lists move towards what fits its level.
+- PMC level around yours, with the presets below. On a headless: average or highest level of the players.
+- Settings in `config.json` beside the server mod. It turns itself off when it finds APBS.
+- Test: with `OUTRIDER_SELFTEST=<count>` set, a **copy** of the server makes that many bots per level, writes a table and ends.
+- Not built: ratings for scopes, bags and medicine, rules for night raids and single maps, equal gear within a group.
 
 ## Design
 

@@ -19,6 +19,7 @@ internal sealed class BotHandle(BotOwner owner, int id)
     private const float FullLean = 5;
     private BotSettingsInGameModif? _skill;
     private BotSettingsInGameModif? _panic;
+    private BotSettingsInGameModif? _senses;
     private ShootFromPlace? _shooter;
 
     public int Id { get; } = id;
@@ -54,6 +55,12 @@ internal sealed class BotHandle(BotOwner owner, int id)
     public string BotType { get; } = owner.Role.ToString();
 
     public BotGroup Group { get; } = BotTypes.GroupOf(owner.Role.ToString());
+
+    /// <summary>Goes where it likes and leaves through an exit, as players do. Scavs that stand for players do so too.</summary>
+    public bool Wanders { get; set; } = BotTypes.GroupOf(owner.Role.ToString()) == BotGroup.Pmc;
+
+    /// <summary>Character of its group; null while it is alone.</summary>
+    public Squad? Squad { get; set; }
 
     public Personality Personality { get; set; } = new(PersonalityProfile.Tactical, 50, 50, 50, 50);
 
@@ -347,7 +354,7 @@ internal sealed class BotHandle(BotOwner owner, int id)
 
     public bool HasSniperRifle() => owner.WeaponManager?.CurrentWeapon?.WeapClass is "sniperRifle" or "marksmanRifle";
 
-    /// <summary>What the bot heard and has not looked into yet. <c>Danger</c> means shots at the bot itself.</summary>
+    /// <summary>What the bot heard and has not looked into yet. <c>Danger</c> means gunfire, at any distance and at anybody.</summary>
     public (float Distance, bool Danger)? ReadNoise() => owner.Memory?.GoalTarget is not { } target ? null
         : target._goalTarget is { } place ? (Vector3.Distance(place.BasePoint, owner.Position), place.IsDanger)
         : null;
@@ -379,6 +386,15 @@ internal sealed class BotHandle(BotOwner owner, int id)
             owner.PatrollingData?._lootData?.SetTargetLootCluster(cluster);
         }
     }
+
+    public int Level() => owner.Profile?.Info?.Level ?? 1;
+
+    /// <summary>The game decides whether the group has just talked enough.</summary>
+    public void Speak(EPhraseTrigger what) => owner.BotTalk?.TrySay(what, true);
+
+    /// <summary>Lets the game's own code take what this bot can use from a container.</summary>
+    public Il2CppSystem.Threading.Tasks.Task<bool> TakeFrom(EFT.InventoryLogic.Item root, Il2CppSystem.Threading.CancellationToken token) =>
+        owner.Looting.LootItemsAsync(root, EBotLootSource.LootPointContainer, token);
 
     public bool SeesEnemy() => owner.Memory?.GoalEnemy is { IsVisible: true };
 
@@ -598,11 +614,26 @@ internal sealed class BotHandle(BotOwner owner, int id)
 
         if (medicine.SurgicalKit.Using && medicine.SurgicalKit._lastIsCanceled)
         {
-            // Surgery has no such function of its own.
-            medicine.SurgicalKit._using = false;
-            medicine.SurgicalKit._callback?.Invoke(false);
-            owner.WeaponManager?.Selector?.TakePrevWeapon();
+            EndSurgery();
         }
+    }
+
+    public bool IsSurgeryRunning() => owner.Medecine is { SurgicalKit.Using: true };
+
+    /// <summary>The game has a function like this for first aid only.</summary>
+    public void EndSurgery()
+    {
+        BotSurgicalKit surgery = owner.Medecine.SurgicalKit;
+        surgery._using = false;
+        surgery._callback?.Invoke(false);
+        owner.WeaponManager?.Selector?.TakePrevWeapon();
+    }
+
+    /// <summary>What the game looks at before it allows surgery.</summary>
+    public string SurgeryFlags()
+    {
+        BotSurgicalKit surgery = owner.Medecine.SurgicalKit;
+        return FormattableString.Invariant($"pause {surgery._nextPosibleUseTime - UnityEngine.Time.time:F1} s, grenade {owner.WeaponManager?.Grenades?.ThrowindNow}, running {surgery._using}/{surgery._lastIsCanceled}, damaged {surgery.Damaged}, kit {surgery.CurUsingMeds is not null}, allowed {surgery.ShallStartUse()}");
     }
 
     /// <summary>Changes when one treatment ends and another begins. Never the default value during a treatment.</summary>
@@ -682,9 +713,71 @@ internal sealed class BotHandle(BotOwner owner, int id)
         }
     }
 
+    /// <summary>On top of the skill. Replaces what an earlier call set.</summary>
+    public void SetSenses(float sight, float hearing)
+    {
+        if (_senses is not null)
+        {
+            owner.Settings.Current.Dismiss(_senses);
+            _senses = null;
+        }
+
+        if (sight != 1 || hearing != 1)
+        {
+            _senses = new BotSettingsInGameModif { VisibleDistCoef = sight, HearingDistCoef = hearing };
+            owner.Settings.Current.Apply(_senses, 0);
+        }
+    }
+
+    /// <summary>Headset in the ear slot or on the helmet, and the strongest scope on the weapon in use.</summary>
+    public SenseGear ReadGear()
+    {
+        if (owner.GetPlayer?.Inventory?.Equipment is not { } equipment)
+        {
+            return SenseGear.None;
+        }
+
+        bool headset = equipment.GetSlot(EquipmentSlot.Earpiece)?.ContainedItem is not null
+            || Parts(equipment.GetSlot(EquipmentSlot.Headwear)?.ContainedItem, 0).Any(part => part.TryCast<Headphones>() is not null);
+        Item? weapon = owner.WeaponManager?.CurrentWeapon ?? equipment.GetSlot(EquipmentSlot.FirstPrimaryWeapon)?.ContainedItem;
+        float zoom = 1;
+        foreach (Item part in Parts(weapon, 0))
+        {
+            // The game fails here when a sight has no list of magnifications.
+            if (part.TryCast<SightMod>()?.Sight is { _template.Zooms: { Length: > 0 } zooms } sight
+                && sight.SelectedScope >= 0 && sight.SelectedScope < zooms.Length && zooms[sight.SelectedScope] is not null)
+            {
+                zoom = Math.Max(zoom, sight.GetMaxOpticZoom());
+            }
+        }
+
+        return new SenseGear(headset, zoom);
+
+        static IEnumerable<Item> Parts(Item? item, int depth)
+        {
+            if (depth > 6 || item?.TryCast<CompoundItem>()?.Slots is not { } slots)
+            {
+                yield break;
+            }
+
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (slots[i]?.ContainedItem is { } part)
+                {
+                    yield return part;
+                    foreach (Item inner in Parts(part, depth + 1))
+                    {
+                        yield return inner;
+                    }
+                }
+            }
+        }
+    }
+
     /// <summary>The game replaced the values, so nothing of ours is in them.</summary>
     public void ForgetSkill()
     {
+        _senses = null;
         _skill = null;
         _panic = null;
     }

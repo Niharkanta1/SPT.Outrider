@@ -180,6 +180,9 @@ internal sealed class BotWaves(Func<BotsController?> controller, Action<string> 
 
         public string Reason { get; set; } = "";
 
+        /// <summary>Scavs that behave like players.</summary>
+        public bool PlayerScavs { get; set; }
+
         public int Arrived { get; set; }
 
         /// <summary>From the order until the last bot was there.</summary>

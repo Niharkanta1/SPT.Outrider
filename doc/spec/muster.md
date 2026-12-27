@@ -1,6 +1,6 @@
 # Muster: bot placement
 
-**State:** first part built, placement and hostility proven in raids; refill by count built in 0.11.0, not tested. See "Already built". Requirements: FR-029.
+**State:** first part built, placement and hostility proven in raids; refill by count since 0.11.0 (held 4.9 PMCs and 19.8 scavs for a target of 5 and 20). Player scavs built in 0.14.0, not tested in a raid. See "Already built". Requirements: FR-029.
 
 ## Purpose
 
@@ -198,10 +198,11 @@ Rules for player scavs (karma, warnings) stay with the game. Before building, ch
 - `Muster` (Plugin): the place is chosen when the bots are ready. Checks 1, 2 (sight at any distance), 3, 4 and 5; scavs also keep 100 m from PMCs. Without a good place it tries again after 20 s, five times.
 - `Hostility`: decides once per pair of groups with its own dice and puts the enemies into the game's list of single enemies (`EnemiesByPairLogic`), because the game's own chance per type never made an enemy (measured on Woods, 2026-12-26). PMCs and scavs are taken out of the table in the raid's map data, which is undone after the raid. With "As SPT" nothing is changed, so PMCs then rarely attack scavs first. The report shows how many pairs really were enemies.
 - Off on the Lab, the Labyrinth and other maps with special rules.
-- Not built: player scavs, boss chances, profiles ordered ahead, 200 m rule for the view, detecting other spawn mods, settings per map.
+- **0.14.0, not tested in a raid:** 25% of the scav groups that come after a quarter of the raid are player scavs: alone or in pairs, they roam the whole map, loot and leave through an exit. Boss chances are a setting of the server part. Muster turns itself off when it finds another spawn mod.
+- Not built: profiles ordered ahead, 200 m rule for the view, settings per map.
 
 **Found:** bots of the same side in the same zone join one native group, so a group from Muster shares what it knows. Whether it also has a leader is shown by the scripted test.
 
 **Earlier:**
 
-`BotWaves` (0.9.2) brings a group of any type into a running raid at chosen spawn points: the server makes the profiles, `SpawnChoice` picks one area near the wanted place, and the game creates the bots in the same way as boss groups, past the limits for ordinary waves. Only the scripted test uses it so far (`../TEST_SESSION.md`). Proven on Interchange on 2026-12-26 with 0.9.2: ten bots of two types ordered at once all came within 4 s and stood on the ground, in every later wave as well, and the longest frames were 20 to 69 ms. Removing 25 bots in one frame took 68 ms, so bots are now removed one per tick (0.9.3). One frame of 872 ms came while ten bots appeared on Woods (0.9.4 run); Outrider used 0.03 ms of it. Its cause is unknown, so Muster should bring bots in smaller groups.
+`BotWaves` (0.9.2) brings a group of any type into a running raid at chosen spawn points: the server makes the profiles, `SpawnChoice` picks one area near the wanted place, and the game creates the bots in the same way as boss groups, past the limits for ordinary waves. Only the scripted test uses it so far (`../tests/TEST_SESSION.md`). Proven on Interchange on 2026-12-26 with 0.9.2: ten bots of two types ordered at once all came within 4 s and stood on the ground, in every later wave as well, and the longest frames were 20 to 69 ms. Removing 25 bots in one frame took 68 ms, so bots are now removed one per tick (0.9.3). One frame of 872 ms came while ten bots appeared on Woods (0.9.4 run); Outrider used 0.03 ms of it. Its cause is unknown, so Muster should bring bots in smaller groups.

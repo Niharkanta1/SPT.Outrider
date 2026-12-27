@@ -1,6 +1,6 @@
 # M2 Test Guide
 
-M2 passed on 2026-12-26. The current test is in `M3_TEST.md`.
+M2 passed on 2026-12-26. The current test is in [TEST_SESSION.md](TEST_SESSION.md).
 
 ## Finished: build 0.4.5, looser path limits
 

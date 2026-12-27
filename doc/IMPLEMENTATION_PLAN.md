@@ -74,6 +74,8 @@ Every module combination must work. With Overwatch off, Magpie and Errand releas
 
 ## 5. Milestones
 
+All results so far: [tests/RESULTS.md](tests/RESULTS.md).
+
 Each milestone ends with a gate. Do not start the next one until the gate passes.
 
 ### M0: Technical proof (go/no-go)
@@ -89,7 +91,7 @@ Each milestone ends with a gate. Do not start the next one until the gate passes
 
 **Gate:** 20 takeovers and releases with no stuck bot; three raids in a row with no leaked state or new log errors; works in solo and on the headless.
 **Result:** passed. 138 clean releases, 5 to review, 0 failed over 9 raids with takeovers; Woods, Interchange and Factory ran in a row without a leak or new error. Carried into M1: one native exception in `LootPatrolLayer.GetDecision` (seen once), two Woods bots that never moved (type not recorded, not seen again), and the untested joining client.
-**How to run it:** see `M0_TEST.md`.
+**How to run it:** see [M0_TEST.md](tests/M0_TEST.md).
 **If it fails:** try registering a native `AICoreLayer`, as BigBrain does, before going further.
 
 ### M1: Core and Blackbox
@@ -104,21 +106,21 @@ Each milestone ends with a gate. Do not start the next one until the gate passes
 
 **Gate:** all bots are tracked and recorded while behaving exactly as vanilla; every module on/off combination loads cleanly; numeric budgets are agreed from the baseline.
 **Result:** six raids (Factory and Customs, hosted and headless): no untracked bots, no Outrider errors, 40 of 40 test takeovers released cleanly, and no bot update held back unless the takeover test was on. All 80,202 recorded decisions replay identically. Module combinations: all 64 are covered by unit tests of the switch logic, three ran in raids. Budgets agreed, see section 8.
-**How to run it:** see `M1_TEST.md`.
+**How to run it:** see [M1_TEST.md](tests/M1_TEST.md).
 
 ### M2: Trailhead basics
 
 - [x] Decide how to fix failed paths. With build 0.1.1 on Woods and Interchange, 430 of 436 failures checked had a partial Unity path with both ends on the navmesh, so the two ends are not connected. The median path ended 42 m short on Woods and 10 m short on Interchange, and a few targets failed again and again. Find what separates them (locked doors or navmesh gaps) before choosing between accepting partial paths, picking better targets, door links and custom navmeshes. 0.4.0 records where each partial path ends and the state of a door within 4 m of it. Its raids point to two causes and neither is a locked door: long searches stop after 90-190 m although the goal is probably reachable, and some goals 6-15 m above the bot are cut off. 0.4.1 confirmed the first cause on Customs: 61 of 80 long failed searches reached the goal when continued from where they stopped. The game has its own fallback for these (it links a way through its waypoints), so native bots need no fix and no custom navmesh for long ways. `Navigator` walks them in parts and uses that fallback, which takes over 10 ms, only as a last resort (0.4.2). 0.4.2 also counted how often `PathGuard` cuts the native fallback short: 4 of 68 times on Customs, but 61 of 208 on Interchange, where some bots stood still meanwhile. 0.4.4 showed why: an ordinary long way costs 5-8 ms of failures and bots set off together, so the limits were too tight. 0.4.5 raises them from 8 to 16 ms per bot and from 10 to 30 ms per frame; confirmed on Interchange (1 of 213 cut short).
-- [x] Path queue, short-lived cache and limited retries. On Customs with 0.2.0, frames froze for up to 0.5 s inside the native bot brains, in bursts where several bots asked for a path to the same unreachable point every 3 s (7,319 of 11,898 requests failed). An earlier Customs raid had a 470 ms spike too. Confirmed with 0.2.1: one 474 ms frame spent 461 ms on 313 native path searches by a single bot, 300 of them failed (about 1.5 ms each). Outrider used 2 ms. Built in 0.3.0: `PathGuard` remembers failed searches for 10-30 s and limits them per bot and per frame. Its first Customs raid ran without errors (longest brain frame 23 ms), but had no burst of slow failures, so it proves nothing yet. It also counted quick failures (0.01 ms), which could limit a bot for no gain; 0.3.1 counts lost time instead. Tested with 0.3.1 on Customs: six freezes of about 0.5 s in the raid with Trailhead off, none in two raids with it on (`M2_TEST.md`). The path queue for our own modules is part of `Navigator` in 0.4.0.
+- [x] Path queue, short-lived cache and limited retries. On Customs with 0.2.0, frames froze for up to 0.5 s inside the native bot brains, in bursts where several bots asked for a path to the same unreachable point every 3 s (7,319 of 11,898 requests failed). An earlier Customs raid had a 470 ms spike too. Confirmed with 0.2.1: one 474 ms frame spent 461 ms on 313 native path searches by a single bot, 300 of them failed (about 1.5 ms each). Outrider used 2 ms. Built in 0.3.0: `PathGuard` remembers failed searches for 10-30 s and limits them per bot and per frame. Its first Customs raid ran without errors (longest brain frame 23 ms), but had no burst of slow failures, so it proves nothing yet. It also counted quick failures (0.01 ms), which could limit a bot for no gain; 0.3.1 counts lost time instead. Tested with 0.3.1 on Customs: six freezes of about 0.5 s in the raid with Trailhead off, none in two raids with it on (`tests/M2_TEST.md`). The path queue for our own modules is part of `Navigator` in 0.4.0.
 - [x] Door handling and stuck recovery. Measured first: in 1,630 bot-minutes on Customs, no moving bot stayed within 1 m for 20 s except one in standby, and bots other than bosses and snipers stood still while a travel, search or cover decision was active for 1-2% of the time, part of it normal behaviour. Native bots therefore get no stuck recovery. Built in 0.4.0 for bots that modules control: `Journey` (Core) notices a stalled bot, searches again, steps aside and gives up after a fixed number of tries; `Navigator` (plugin) runs at most one path search per frame. Doors are left to the game's own `BotDoorOpener`. In 0.4.0 it did not run for held bots, because only native actions call it; since 0.4.1 it is called once per frame for bots that `Navigator` moves. In 0.4.2 one held bot started to open a shut door and another waited 18 s at one; 0.4.3 settled it: held bots open shut doors, and native bots themselves cross shut doors without opening them (29 of 76 crossings).
 - [x] Navmesh gap report per map. `outrider gaps` lists places no search reached, from recordings of 0.4.1 or newer. Customs is done: the worst places are sniper roofs, so no repairs. Woods has none. On Interchange searches stop at the right spot on the wrong floor.
 
 **Gate:** fewer failed paths and stuck bots than vanilla on the same routes, and no bot retries forever.
-**How to run it:** see `M2_TEST.md`.
+**How to run it:** see [M2_TEST.md](tests/M2_TEST.md).
 
 ### M3: Overwatch, first playable
 
-- [x] Measure what native bots know about targets they cannot see (0.5.0, `M3_TEST.md`), to replace only what is unfair. On Customs they were mostly fair: a player who moved unseen was still known exactly in 13 of 1,674 samples, with an average error of 80 m. So Outrider keeps the native senses. What is missing is behaviour: in none of 20 long losses did a bot move 5 m towards the last known place within 15 s. Open: 19 times a bot learned a player's exact place without sight. Hearing without any error is the likely cause, not confirmed.
+- [x] Measure what native bots know about targets they cannot see (0.5.0, `tests/M3_TEST.md`), to replace only what is unfair. On Customs they were mostly fair: a player who moved unseen was still known exactly in 13 of 1,674 samples, with an average error of 80 m. So Outrider keeps the native senses. What is missing is behaviour: in none of 20 long losses did a bot move 5 m towards the last known place within 15 s. Open: 19 times a bot learned a player's exact place without sight. Hearing without any error is the likely cause, not confirmed.
 - [x] Enemy memory with confidence decay; sight and sound observations. Not built: the game's own memory already keeps the last known place. Overwatch ignores it after 60 s.
 - [ ] Throttle native vision by LOD. Postponed: its cost has not been measured, and it needs a patch on a busy method. Measure first.
 - [ ] Gate `BotsGroup.ReportAboutEnemy` so native group reporting can't bypass fairness rules. Moved to M6 with delayed squad reports: 0.5.0 showed that groups share a target at once, but it is no way to see through walls.
@@ -167,11 +169,12 @@ Spec: `spec/errand.md`.
 - [ ] Objectives from in-scene quest zones plus our own per-map JSON. Built in 0.8.0 from quest zones and the map's bot areas, including places of the player's own tasks; raid pending. Our own JSON only if these are not enough.
 - [ ] Scavs stay near their post (0.8.0; raid pending).
 - [ ] Goals for PMCs, duties for scavs, letting go of old noises, visits to the player's task places (built in 0.12.0; raid pending).
-- [ ] Take loot out of airdrops.
+- [ ] Take loot out of airdrops. Built in 0.14.0 with the game's own looting code; raid pending.
+- [ ] Hot zones that the user marks (Ctrl+F9) or writes into a file. Built in 0.14.0; raid pending.
 - [ ] Scoring by distance, value, direction and crowding.
 - [ ] Steps: travel, hold, search area, loot area (asks Magpie), extract.
 - [ ] Followers stay with their leader.
-- [ ] Extraction: bots leave through exits, also for Fika clients.
+- [ ] Extraction: bots leave through exits, also for Fika clients. Built in 0.14.0 for PMCs and player scavs; raid and client pending.
 
 **Gate:** bots complete objectives on three maps without crowding one location, and give way correctly to combat and looting.
 
@@ -179,9 +182,10 @@ Spec: `spec/errand.md`.
 
 Spec: `spec/squads.md`.
 
-- [ ] Delayed squad reports, roles, suppression, flanking.
-- [ ] Squad styles: Raiders, Operators, Ghosts, Rookies, Regulars.
-- [ ] Teamwork and Tactics sliders.
+- [ ] Flanking: one goes round the side while another keeps the enemy busy. Built in 0.14.0; raid pending.
+- [x] Delayed squad reports, orders to pin: left out. `BotsGroup.ReportAboutEnemy` sets one shared position that the reporter itself uses, so a delay would blind him too. The one who keeps the enemy busy fights under the game's own AI.
+- [ ] Squad styles: Raiders, Operators, Ghosts, Rookies, Regulars. Built in 0.14.0; raid pending.
+- [x] Teamwork and Tactics sliders: replaced by the choice of a style. Tactics is a value of the style; Teamwork only made sense with delayed reports.
 - [ ] Precomputed cover cache per map, only if measurements show a need.
 
 **Gate:** squad scenarios in section 7 pass, and a recording can explain every order.
@@ -196,11 +200,11 @@ Spec: `spec/squads.md`.
 
 Specs: `spec/muster.md` and `spec/quartermaster.md`. Both need a small server part, `Outrider.Server`, in the same download.
 
-- [ ] Server project with a proof: one hook in bot generation, called once per bot.
-- [ ] Find out whose level the server uses in a headless raid.
-- [ ] Quartermaster: item ratings, tiers, level policy, offline test with 1,000 bots per tier.
+- [x] Server project with a proof: one hook in bot generation, called once per bot (0.14.0, 5,600 bots).
+- [ ] Whose level counts in a headless raid. 0.14.0 uses the average level of the players, not the headless's own; raid pending.
+- [ ] Quartermaster: item ratings, level policy, offline test. Built in 0.14.0 and tested offline; raid pending.
 - [ ] Muster (built in 0.10.0 without a server part; placement and hostility work, refill by count works since 0.11.0): order one group at a chosen point; then the plan for a whole raid, limits and distance checks. Hostility between PMCs and scavs comes with a least number of living scavs, so that PMCs cannot empty the map.
-- [ ] Turn each off automatically when another mod does the same job.
+- [x] Turn each off automatically when another mod does the same job (0.14.0, `Rivals`; tested offline only).
 - [ ] Benchmark again, since more living bots cost more.
 
 **Gate:** bots never spawn in view of or right beside a player; limits hold for a full raid; every loadout tier is better than the one before; with both off, raids and bots are as before.
@@ -313,4 +317,4 @@ There may be no SPT 5.0 build of SAIN, Waypoints or Questing Bots to compare aga
 
 ## 12. Conflicts
 
-Outrider must detect these and disable the overlapping module with a clear warning: BigBrain-based AI mods, SAIN, Waypoints, Looting Bots, Questing Bots, ORBIT and Phobos.
+Since 0.14.0 Outrider detects these and turns the overlapping module off with a warning in the log: SAIN (Overwatch), Looting Bots (Magpie), Questing Bots, ORBIT and Phobos (Errand), several spawn mods (Muster), APBS (Quartermaster). Not detected: Waypoints and other mods built on BigBrain. No combination was tried in a raid.

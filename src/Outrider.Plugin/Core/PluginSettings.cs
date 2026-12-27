@@ -32,9 +32,20 @@ internal sealed class PluginSettings
         Accuracy = Slider("Accuracy", "How close its shots land.");
         Sight = Slider("Sight range", "How far it sees. Weather and night still count.");
         Hearing = Slider("Hearing range", "How far it hears.");
+        ExtraHearing = config.Bind("Difficulty", "Extra hearing, percent", 100,
+            new ConfigDescription("100: scavs hear 40 percent farther than in the unmodded game, PMCs 50, PMCs with a headset 100, and guards of bosses about as well as raiders. 0: only the skill level counts. Not used by Vanilla. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 200)));
+        ScopeSight = config.Bind("Difficulty", "Extra sight with scopes, percent", 100,
+            new ConfigDescription("100: a PMC with a scope sees farther, by 25 percent with 2x, 50 with 4x, 75 with 8x and 80 at most. 0: scopes do not count, as in the unmodded game. Not used by Vanilla. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 200)));
         Personality = config.Bind("Personality", "Profile", PersonalityChoice.Mixed,
             "What bots prefer to do. Mixed: every bot draws its own, depending on its type. Needs Overwatch. Takes effect in the next raid.");
         Peek = config.Bind("Combat", "Peek", true, "Bots in cover lean out or look over it when they lost sight of their enemy.");
+        SquadStyle = config.Bind("Squads", "Squad style", SquadChoice.Mixed,
+            "The character of a group of two or more. Mixed: every group draws its own. Raiders push hard, Operators are calm and go round your side, Ghosts avoid fights, Rookies are loud and disorderly, Regulars are balanced. Off: every bot is itself. Needs Overwatch. Takes effect in the next raid.");
+        Flank = config.Bind("Squads", "Go round the side", true, "While one member of a group keeps you busy, another one comes from the side. Needs a squad style. Takes effect in the next raid.");
+        Leave = config.Bind("Objectives", "PMCs leave through exits", true,
+            "PMCs and player scavs go to an open exit in the later part of the raid, wait there and are gone, like players. New groups then come as set under Placement. Takes effect in the next raid.");
+        MarkHotSpot = config.Bind("Objectives", "Mark a hot zone here",
+            new KeyboardShortcut(KeyCode.F9, KeyCode.LeftControl), "Adds the place where you stand to BepInEx/config/Outrider.hotzones.json. PMCs, most of all groups, then like to go there. You can edit names and weights in the file, or delete places. Solo or host only.");
         ScavLeash = config.Bind("Objectives", "Scavs stay within, metres", 60,
             new ConfigDescription("How far a calm scav may go from the place where it appeared. 0: it roams as the game likes. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 300)));
         PlayerTasks = config.Bind("Objectives", "PMCs visit your task places", true,
@@ -50,6 +61,7 @@ internal sealed class PluginSettings
             new ConfigDescription("When fewer PMCs are alive, new groups come, far from you and out of sight. The number is for a large map; Factory gets 40 percent of it, Ground Zero 50, Reserve 90, Streets 110. Stops 5 minutes before the end. 0: none. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 12)));
         LeastScavs = config.Bind("Placement", "Fewest scavs alive", 20,
             new ConfigDescription("The same for scavs. More bots cost frame time.", new AcceptableValueRange<int>(0, 30)));
+        PlayerScavs = Percent("Placement", "Player scavs, percent", 25, "How many of the scav groups that come after a quarter of the raid behave like player scavs: alone or in pairs, they roam the whole map, loot and leave through an exit. Takes effect in the next raid.");
         Hostility = config.Bind("Placement", "PMCs against scavs", HostilityChoice.Balanced,
             "How often a PMC group and a scav group are enemies. AsSpt: untouched. Balanced: PMCs attack 60 percent of scav groups, scavs 40 percent of PMC groups, so that scavs do not die out. Wiki: always, as in the live game. Custom: the two sliders below. Bots that are not enemies still defend themselves. Never changes how bots see you.");
         PmcsAttackScavs = config.Bind("Placement", "PMCs attack scavs, percent", 60,
@@ -58,7 +70,7 @@ internal sealed class PluginSettings
             new ConfigDescription("For Custom only.", new AcceptableValueRange<int>(0, 100)));
         MaxEvaluations = config.Bind("Performance", "Bot evaluations per frame", 4,
             new ConfigDescription("Upper limit. Lower spreads the work over more frames.", new AcceptableValueRange<int>(1, 20)));
-        RecordingSize = config.Bind("Blackbox", "Largest recording in MB", 32,
+        RecordingSize = config.Bind("Blackbox", "Largest recording, MB", 96,
             new ConfigDescription("Recording stops for that raid at this size.", new AcceptableValueRange<int>(1, 256)));
         RecordingsKept = config.Bind("Blackbox", "Recordings to keep", 10,
             new ConfigDescription("Older recordings are deleted when a raid starts.", new AcceptableValueRange<int>(1, 100)));
@@ -71,7 +83,7 @@ internal sealed class PluginSettings
         TestConcurrency = config.Bind("Developer", "Bots at once", 3,
             new ConfigDescription("How many bots may be under test together.", new AcceptableValueRange<int>(1, 10)));
         Practice = config.Bind("Developer", "Practice mode", false,
-            "For testing: you take no damage. Bots still see you and shoot. Works at once, in solo or as host only. The raid report says that it was on.");
+            "For testing: you take no damage and your stamina does not run out. Bots still see you and shoot. Works at once, in solo or as host only. The raid report says that it was on.");
         Mark = config.Bind("Developer", "Mark this moment",
             new KeyboardShortcut(KeyCode.F7, KeyCode.LeftControl), "Press when a bot does something odd. The recording then names the time, the place and the nearest bots. Solo or host only.");
         Script = config.Bind("Developer", "Start the scripted test",
@@ -106,6 +118,10 @@ internal sealed class PluginSettings
 
     public ConfigEntry<int> Hearing { get; }
 
+    public ConfigEntry<int> ExtraHearing { get; }
+
+    public ConfigEntry<int> ScopeSight { get; }
+
     public ConfigEntry<bool> DeadlyBosses { get; }
 
     public ConfigEntry<int> ScavEasy { get; }
@@ -121,6 +137,16 @@ internal sealed class PluginSettings
     public ConfigEntry<PersonalityChoice> Personality { get; }
 
     public ConfigEntry<bool> Peek { get; }
+
+    public ConfigEntry<SquadChoice> SquadStyle { get; }
+
+    public ConfigEntry<bool> Flank { get; }
+
+    public ConfigEntry<bool> Leave { get; }
+
+    public ConfigEntry<KeyboardShortcut> MarkHotSpot { get; }
+
+    public ConfigEntry<int> PlayerScavs { get; }
 
     public ConfigEntry<int> ScavLeash { get; }
 
@@ -175,6 +201,8 @@ internal sealed class PluginSettings
     public DutyShares ReadDuties() => new(ScavRoam.Value, ScavMove.Value);
 
     public LevelShares ReadShares() => new(ScavEasy.Value, ScavHard.Value, PmcEasy.Value, PmcHard.Value, PmcVeryHard.Value);
+
+    public SenseSettings ReadSenses() => new(ExtraHearing.Value, ScopeSight.Value);
 
     public Skill ReadSkill() => new(Reaction.Value, AimSpeed.Value, Accuracy.Value, Sight.Value, Hearing.Value);
 

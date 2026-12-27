@@ -21,12 +21,18 @@ $ErrorActionPreference = 'Stop'
 $source = Join-Path $PSScriptRoot 'src'
 $installs = @($GamePath, $HeadlessPath)
 $files = @('Outrider.dll', 'Outrider.Core.dll')
+$serverFiles = @('Outrider.Server.dll', 'Outrider.Core.dll')
 
 function Get-PluginFolder([string]$Root) { Join-Path $Root 'BepInEx\plugins\Outrider' }
+
+function Get-ServerFolder { Join-Path $GamePath 'SPT_Runtime\user\mods\Outrider' }
 
 function Assert-GameClosed {
     if (Get-Process -Name 'EscapeFromTarkov' -ErrorAction SilentlyContinue) {
         throw 'EscapeFromTarkov is running. Close the game and the headless client first.'
+    }
+    if (Get-Process -Name 'SPT.Server' -ErrorAction SilentlyContinue) {
+        throw 'SPT.Server is running. Close it first, because it holds the server part of Outrider.'
     }
 }
 
@@ -78,6 +84,10 @@ if ($Remove) {
             if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path; Write-Host "Removed $path" }
         }
     }
+    foreach ($file in $serverFiles) {
+        $path = Join-Path (Get-ServerFolder) $file
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path; Write-Host "Removed $path" }
+    }
     return
 }
 
@@ -90,6 +100,7 @@ Write-Host 'Game files match in both installs.'
 Invoke-DotNet @('test', "$source\Outrider.Tests", '--nologo', '-v', 'q')
 Invoke-DotNet @('run', '--project', "$source\Outrider.Tools", '--', 'audit', $GamePath)
 Invoke-DotNet @('build', "$source\Outrider.Plugin", '-c', 'Release', '--nologo', '-v', 'q', "-p:SptPath=$GamePath")
+Invoke-DotNet @('build', "$source\Outrider.Server", '-c', 'Release', '--nologo', '-v', 'q', "-p:SptPath=$GamePath")
 
 if (-not $Install) {
     Write-Host 'All checks passed. Nothing was copied. Use -Install to copy.'
@@ -104,3 +115,11 @@ foreach ($root in $installs) {
     foreach ($file in $files) { Copy-Item -LiteralPath (Join-Path $output $file) -Destination $folder -Force }
     Write-Host "Installed to $folder"
 }
+
+# The headless uses the server of the game. Settings that the user changed stay.
+$folder = Get-ServerFolder
+New-Item -ItemType Directory -Force -Path $folder | Out-Null
+$output = "$source\Outrider.Server\bin\Release\net10.0"
+foreach ($file in $serverFiles) { Copy-Item -LiteralPath (Join-Path $output $file) -Destination $folder -Force }
+if (-not (Test-Path -LiteralPath (Join-Path $folder 'config.json'))) { Copy-Item -LiteralPath (Join-Path $output 'config.json') -Destination $folder }
+Write-Host "Installed to $folder"

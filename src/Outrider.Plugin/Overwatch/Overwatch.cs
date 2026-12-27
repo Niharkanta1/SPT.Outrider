@@ -14,21 +14,27 @@ internal sealed class Overwatch : IBotModule
     private readonly Func<int, bool> _isAlive;
     private readonly Dictionary<int, State> _states = [];
 
-    public Overwatch(Navigator navigator, Characters characters, CoverMap covers, bool peeks, Func<int, bool> isAlive)
+    public Overwatch(Navigator navigator, Characters characters, Squads squads, CoverMap covers, IReadOnlyDictionary<int, BotHandle> bots, bool peeks, bool flanks, Func<int, bool> isAlive)
     {
         _isAlive = isAlive;
         Characters = characters;
+        Squads = squads;
+        Flank = new FlankBehaviour(navigator, bots);
         Search = new SearchBehaviour(navigator);
         Shelter = new ShelterBehaviour(navigator, covers);
 
         // Most urgent first.
-        _behaviours = peeks ? [Shelter, Snap, Search, Peek] : [Shelter, Snap, Search];
+        _behaviours = [Shelter, Snap, .. flanks ? [Flank] : Array.Empty<ICombatBehaviour>(), Search, .. peeks ? [Peek] : Array.Empty<ICombatBehaviour>()];
         _calm = [Tend, Search, Watch];
     }
 
     public ModuleId Id => ModuleId.Overwatch;
 
     public Characters Characters { get; }
+
+    public Squads Squads { get; }
+
+    public FlankBehaviour Flank { get; }
 
     public SearchBehaviour Search { get; }
 

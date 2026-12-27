@@ -1,6 +1,6 @@
 # Errand: objectives and extraction
 
-**State:** trips and scav posts run in raids since 0.8.0. Goals, scav duties, noises and visits were built in 0.12.0 and are not tested in a raid. Extraction and looting airdrops are spec only. Requirements: FR-024.
+**State:** trips and scav posts run in raids since 0.8.0. Goals, scav duties and noises run since 0.12.2 (Shoreline: 34 of 70 trips arrived). Visits to your task places never came up yet. Exits, airdrops and hot zones were built in 0.14.0 and are not tested in a raid. Requirements: FR-024.
 
 ## Purpose
 
@@ -27,7 +27,7 @@ Decided by the user (2026-12-27): a PMC always has a goal, and scavs mostly guar
 - No place for the goal: another goal. A new one follows 3 s after the last.
 - Bots know where a boss **lives**, not where he is. Everybody may know of an airdrop for 15 minutes.
 - Followers of a group go with their leader.
-- Bots cannot take anything out of an airdrop yet.
+- An airdrop is searched with the game's own looting code (0.14.0, not tested in a raid).
 
 ### Duties of scavs
 
@@ -42,6 +42,13 @@ Now a PMC listens for 10 to 25 s and a scav for 20 to 35 s, careful ones longest
 ### Visits to your task places
 
 Every 4 to 7 minutes one or two free bots within 450 m, mostly PMCs, go to a place of your open tasks. Items that you have to find count as places too. If none of your tasks has a place on the map, nobody is sent.
+
+## Built in 0.14.0
+
+Not tested in a raid.
+
+- **Exits:** PMC groups and player scavs draw a time between 30% of the raid and 8 minutes before its end, late rather than early, and stay at least 12 minutes. They go to an open exit, near ones first, wait there as long as a player (5 to 30 s) and are gone without a body. Exits with a price, a switch or a car are for players. After three exits without a way they stay.
+- **Hot zones:** Ctrl+F9 adds the place where you stand to `BepInEx/config/Outrider.hotzones.json`. A weight from 0 (off) to 10 says how much it attracts. PMCs, most of all groups, go there.
 
 ## Objectives
 

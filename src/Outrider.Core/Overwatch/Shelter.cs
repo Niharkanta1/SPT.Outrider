@@ -93,12 +93,16 @@ public static class TendRules
     public const float Longest = 120;
     private const float PauseAfterSuccess = 20;
     private const float PauseAfterFailure = 90;
+    private const float LongestPause = 600;
     private const float Hurt = 0.75f;
     private const float QuietFor = 8;
 
     /// <summary>Somebody else interrupted, so the treatment itself did not fail. A bot that then waits long bleeds to death.</summary>
-    public static float PauseAfter(string ended, bool helped) =>
-        ended is "met an enemy" or "hit" or "no longer requested" ? CheckEvery : helped ? PauseAfterSuccess : PauseAfterFailure;
+    /// <param name="useless">Times in a row, this one included, that nothing helped.</param>
+    public static float PauseAfter(string ended, bool helped, int useless = 1) =>
+        ended is "met an enemy" or "hit" or "no longer requested" ? CheckEvery
+        : helped ? PauseAfterSuccess
+        : Math.Min(PauseAfterFailure * MathF.Pow(2, Math.Clamp(useless - 1, 0, 4)), LongestPause);
 
     public static bool ShouldStart(float health, bool bleeding, float sinceHit) => sinceHit >= QuietFor && (bleeding || health < Hurt);
 }
@@ -111,6 +115,9 @@ public sealed class StuckWatch(float patience)
 
     /// <summary>Measured: every first aid that worked took 5.7 to 6.0 s.</summary>
     public const float FirstAidPatience = 9;
+
+    /// <summary>Measured: the longest surgery that worked took 35 s. One that hung took 281 s.</summary>
+    public const float SurgeryPatience = 50;
     private readonly Dictionary<int, float> _since = [];
 
     /// <returns>True when it is time to end the treatment. Starts counting again afterwards.</returns>

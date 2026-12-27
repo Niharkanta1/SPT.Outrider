@@ -83,6 +83,8 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     private int _nextBotId;
     private int _raidNumber;
     private int _errors;
+    private FaultBudget _faults = new();
+    private readonly List<string> _turnedOff = [];
     private float _raidStart;
     private float _nextTick;
     private float _nextSlow;
@@ -111,11 +113,13 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _nextTick = _nextSlow = _nextPerf = 0;
         _nextBotId = _errors = _slowNotes = 0;
         _halted = false;
+        _faults = new FaultBudget();
+        _turnedOff.Clear();
         _stats = new RaidStats();
         _meter = new FrameMeter();
         _due = new int[settings.MaxEvaluations.Value];
         _name = $"{DateTime.Now:yyyyMMdd-HHmmss}-raid{_raidNumber}-{string.Concat(_map.Select(c => char.IsLetterOrDigit(c) ? c : '_'))}";
-        _on = _role.RunsAi() ? settings.ReadModules() : default;
+        _on = _role.RunsAi() ? WithoutRivals(settings.ReadModules()) : default;
         if (!patches.Enable(_on))
         {
             log.LogError("[Raid] The brain hook is unavailable, so every module that needs it is off.");
@@ -167,6 +171,21 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
                 _modules.OfType<Errand>().FirstOrDefault(), (bot, reason) => Release(bot, reason, Now()), text => Record(new NoteRecord(Now(), text))), log);
         _inRaid = true;
         log.LogInfo($"[Raid] Started #{_raidNumber} on {_map}. Role: {_role}. AI active: {_role.RunsAi()}. Modules: {_on}.");
+    }
+
+    /// <summary>A module steps back when another mod does its work.</summary>
+    private ModuleSet WithoutRivals(ModuleSet modules)
+    {
+        foreach (BepInEx.PluginInfo mod in BepInEx.Unity.IL2CPP.IL2CPPChainloader.Instance.Plugins.Values)
+        {
+            if ((Rivals.ModuleFor(mod.Metadata.GUID) ?? Rivals.ModuleFor(mod.Metadata.Name)) is { } module && modules.Has(module))
+            {
+                modules = modules.With(module, false);
+                log.LogWarning($"[Raid] {module} is off, because {mod.Metadata.Name} does the same work.");
+            }
+        }
+
+        return modules;
     }
 
     public void EndRaid(string reason)
@@ -326,7 +345,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             bot.EndShooting();
             if (_modules.Find(module => module.Id == ModuleId.Overwatch) is { } overwatch)
             {
-                Disable(overwatch, "shooting", error);
+                Fault(overwatch, "shooting", error, bot);
             }
         }
     }
@@ -523,6 +542,11 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             MarkMoment(now);
         }
 
+        if (settings.MarkHotSpot.Value.IsDown())
+        {
+            MarkHotSpot();
+        }
+
         if (settings.Script.Value.IsDown() && _role != RaidRole.Headless)
         {
             RunScript(script => script.Toggle(now));
@@ -620,7 +644,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             }
             catch (Exception error)
             {
-                Disable(module, "proposal", error);
+                Fault(module, "proposal", error, bot);
             }
         }
 
@@ -699,7 +723,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
         catch (Exception error)
         {
-            Disable(module, "start", error);
+            Fault(module, "start", error, bot);
         }
     }
 
@@ -770,7 +794,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             }
             catch (Exception error)
             {
-                Disable(module, "tick", error);
+                Fault(module, "tick", error, bot);
                 return;
             }
         }
@@ -848,8 +872,8 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
 
         try
         {
-            float length = (float)(Singleton<AbstractGame>.Instantiated && Singleton<AbstractGame>.Instance.GameTimer?.SessionTime is { HasValue: true } time ? time.Value.TotalSeconds : 2400);
-            var planner = new MusterPlanner(plan, length, () => UnityEngine.Random.value);
+            float length = RaidLength();
+            var planner = new MusterPlanner(plan, length, () => UnityEngine.Random.value, settings.PlayerScavs.Value);
             _hostility = new Hostility();
             _muster = new Muster(plan, planner, _waves!, _byId, _humans, _hostility, _dangers, text => Record(new NoteRecord(Now(), text)));
             if (HostilityPlan.For(settings.Hostility.Value, settings.PmcsAttackScavs.Value, settings.ScavsAttackPmcs.Value) is { } hostility)
@@ -867,6 +891,9 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             _muster = null;
         }
     }
+
+    private static float RaidLength() =>
+        (float)(Singleton<AbstractGame>.Instantiated && Singleton<AbstractGame>.Instance.GameTimer?.SessionTime is { HasValue: true } time ? time.Value.TotalSeconds : 2400);
 
     /// <summary>During and after a scripted test only the script brings bots.</summary>
     private void PlaceBots(float now)
@@ -894,7 +921,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
 
         long start = Stopwatch.GetTimestamp();
-        Guard(errand, "preparation", errand.Prepare);
+        Guard(errand, "preparation", () => errand.Prepare(HotSpots.Read(Note).For(_map)));
         log.LogInfo(FormattableString.Invariant($"[Errand] {errand.Places.Count} places found in {Stopwatch.GetElapsedTime(start).TotalMilliseconds:F0} ms."));
     }
 
@@ -917,6 +944,29 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         {
             // Bots then treat all places alike.
             LogError("[Errand] Reading your tasks failed.", error);
+        }
+    }
+
+    /// <summary>Adds the player's place to the file of hot zones, for this raid and all later ones.</summary>
+    private void MarkHotSpot()
+    {
+        if (!_role.RunsAi() || Singleton<GameWorld>.Instance.MainPlayer is not { } player || player == null)
+        {
+            return;
+        }
+
+        try
+        {
+            HotSpot spot = HotSpots.Add(_map, BotHandle.ToCore(player.Position));
+            bool used = _modules.OfType<Errand>().FirstOrDefault()?.AddHotSpot(spot) ?? false;
+            string text = $"{spot.Name} saved for {_map}{(used ? "" : "; bots cannot walk there")}";
+            log.LogMessage($"[Errand] {text}");
+            Record(new NoteRecord(Now(), "Errand: " + text));
+            EFT.Communications.NotificationManager.DisplayMessageNotification("Outrider: " + text, EFT.Communications.ENotificationDurationType.Default, EFT.Communications.ENotificationIconType.Default, null, true);
+        }
+        catch (Exception error)
+        {
+            LogError("[Errand] The hot zone was not saved.", error);
         }
     }
 
@@ -1043,7 +1093,15 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             }
         }
 
-        _modules.OfType<Overwatch>().FirstOrDefault()?.Characters.Update(_byId.Values, now);
+        if (_modules.OfType<Overwatch>().FirstOrDefault() is { } overwatch)
+        {
+            Guard(overwatch, "characters", () =>
+            {
+                overwatch.Characters.Update(_byId.Values, now);
+                overwatch.Squads.Update(_byId.Values, now);
+            });
+        }
+
         RescueHealing(now);
         CatchFalls(now);
         _practice?.EverySecond();
@@ -1175,8 +1233,8 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             if (_on.Has(id))
             {
                 _modules.Add(id == ModuleId.Overwatch
-                    ? new Overwatch(_navigator, new Characters(settings, Record), _covers, settings.Peek.Value, IsPlayerAlive)
-                    : id == ModuleId.Errand ? new Errand(settings, _navigator, _controller?.CoversData, _covers, text => Record(new NoteRecord(Now(), text)))
+                    ? new Overwatch(_navigator, new Characters(settings, Record), new Squads(settings.SquadStyle.Value, Note), _covers, _byId, settings.Peek.Value, settings.Flank.Value, IsPlayerAlive)
+                    : id == ModuleId.Errand ? new Errand(settings, _navigator, _controller?.CoversData, _covers, new Departures(RaidLength(), _dangers, settings.Leave.Value, (bot, reason) => Release(bot, reason, Now()), Note), Note)
                     : new Magpie(_navigator, _pace = new LootPace(new LootTime(settings.LootTime.Value))));
             }
         }
@@ -1195,22 +1253,35 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
         catch (Exception error)
         {
-            Disable(module, operation, error);
+            Fault(module, operation, error);
         }
     }
 
-    /// <summary>Turns one module off for the rest of the raid and gives its bots back.</summary>
-    private void Disable(IBotModule module, string operation, Exception error)
+    /// <summary>Gives the bot back after an error. A module that makes too many is off for the rest of the raid.</summary>
+    private void Fault(IBotModule module, string operation, Exception error, BotHandle? bot = null)
     {
-        if (!_modules.Remove(module))
+        if (!_modules.Contains(module))
         {
             return;
         }
 
-        LogError($"[{module.Id}] {operation} failed; {module.Id} is off for this raid.", error);
-        foreach (BotHandle bot in _held.Where(bot => bot.Mind.Lease?.Owner == module.Id).ToArray())
+        if (!_faults.Spend(module.Id))
         {
-            Release(bot, $"{module.Id} failed", Now());
+            LogError($"[{module.Id}] {operation} failed; {module.Id} goes on.", error);
+            if (bot?.Mind.Lease?.Owner == module.Id)
+            {
+                Release(bot, "error", Now());
+            }
+
+            return;
+        }
+
+        _modules.Remove(module);
+        _turnedOff.Add($"{module.Id} at {Now():F0} s ({operation})");
+        LogError($"[{module.Id}] {operation} failed; too many errors, {module.Id} is off for this raid.", error);
+        foreach (BotHandle held in _held.Where(held => held.Mind.Lease?.Owner == module.Id).ToArray())
+        {
+            Release(held, $"{module.Id} failed", Now());
         }
     }
 
@@ -1229,13 +1300,15 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
 
     private void Record(BlackboxRecord record) => _blackbox?.Add(record);
 
+    private void Note(string text) => Record(new NoteRecord(Now(), text));
+
     private SummaryData Summarise(float duration)
     {
         patches.SetHits(PatchTargets.BrainUpdate.Id, _stats.BrainUpdates);
         patches.SetHits(PatchTargets.BrainMeter.Id, _stats.BrainPasses);
         patches.SetHits(PatchTargets.FindPath.Id, _paths?.Requests ?? 0);
         return new SummaryData(_name, _map, _role, _on, duration, _bots.Count, _errors, _halted, _stats, _meter, _paths,
-            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault(), _modules.OfType<Overwatch>().FirstOrDefault(), _navigator, _doors, _doorWatch, _fights, _rescue, _falls, _modules.OfType<Errand>().FirstOrDefault(), _practice?.WasOn ?? false, _modules.OfType<Magpie>().FirstOrDefault(), _loot, _script, _muster);
+            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault(), _modules.OfType<Overwatch>().FirstOrDefault(), _navigator, _doors, _doorWatch, _fights, _rescue, _falls, _modules.OfType<Errand>().FirstOrDefault(), _practice?.WasOn ?? false, _modules.OfType<Magpie>().FirstOrDefault(), _loot, _script, _muster, _turnedOff.ToArray(), _blackbox?.Truncated ?? false);
     }
 }
 

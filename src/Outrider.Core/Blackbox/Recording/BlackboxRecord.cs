@@ -90,7 +90,7 @@ public sealed record StallRecord(
 /// <param name="After">The same values read back afterwards.</param>
 public sealed record CharacterRecord(
     float Time, int Bot, string Profile, float Aggression, float Courage, float Composure, float Persistence,
-    Skill? Skill, SkillValues? Before, SkillValues? After, SkillLevel? Level = null) : BlackboxRecord(Time);
+    Skill? Skill, SkillValues? Before, SkillValues? After, SkillLevel? Level = null, bool Headset = false, float Zoom = 1) : BlackboxRecord(Time);
 
 /// <summary>Values the game uses for one bot.</summary>
 public readonly record struct SkillValues(float SightGain, float AimSpeed, float Spread, float SightRange, float HearingRange);

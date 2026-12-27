@@ -10,7 +10,7 @@ For builds from 0.10.0 on. There are two kinds: the scripted test checks every f
 4. Do nothing but watch. The game names every wave on screen. Do not shoot: a killed bot counts as a failure.
 5. After the message "Scripted test over", leave the raid and close the game. The raid is empty then.
 
-Ctrl+F8 again stops the test early. It takes about 8 to 18 minutes.
+Ctrl+F8 again stops the test early. It takes about 10 to 25 minutes.
 
 | Wave | What the script does | Good when |
 |---|---|---|
@@ -27,6 +27,9 @@ Ctrl+F8 again stops the test early. It takes about 8 to 18 minutes.
 | Loot its own kill | 2 PMCs each kill a scav, far from you | they search the body |
 | Scav goes back to its post | 2 scavs are put 75 to 105 m from their post | they come back within the limit |
 | PMC goes to a task place | 1 PMC gets a place 45 to 80 m away | it arrives |
+| One goes round the side | 2 PMCs fight you | one of them comes from the side |
+| Search a container the game's bots ignore | 2 PMCs, as at an airdrop | they search it |
+| Leave through an exit | 1 PMC is sent home | it waits at the exit and is gone |
 
 The raid report has a table "Scripted test" with the place, the result, the longest frame and the reason for every bot. "Not tested" means that the scene could not be set up, for example because the place has no fitting cover. That says nothing about the feature. During and after a scripted test Muster brings nobody by itself, so its refills need a normal raid of 15 minutes or more: see "Bot placement" in the report.
 
@@ -38,7 +41,7 @@ They still show what no script can: whether bots seem human, whether fights are 
 
 In the F12 menu, under Outrider:
 
-1. **Developer, Practice mode: on.** You take no damage, so gear does not matter. Bots still see you and shoot at you. Works in solo or as Fika host. It does nothing when you join a headless.
+1. **Developer, Practice mode: on.** You take no damage, so gear does not matter, and stamina, arm stamina and breath do not run out (since 0.12.1). Too much weight or a broken leg can still stop you from sprinting. Bots still see you and shoot at you. Works in solo or as Fika host. It does nothing when you join a headless.
 2. Leave everything else as it is.
 
 Hunger and thirst can still run out in a long raid. Take food and water.
@@ -50,15 +53,30 @@ Hunger and thirst can still run out in a long raid. Take food and water.
 
 ## Which raids
 
-| Raid | Why |
+| Step | Why |
 |---|---|
-| Interchange | Done on 2026-12-27 with 0.11.0 |
-| Customs | Done on 2026-12-27 with 0.10.3. Next, with 0.12.0, 20 minutes or more: goals, noises, looting time |
-| Factory | Not needed for now |
+| 1. Scripted test on Woods or Customs | Shows quickly whether the new parts run at all |
+| 2. A normal raid on a large map, **played nearly to its end** | Bots leave only after 30% of the raid, most of them late |
+| 3. If you like, a raid through the headless | Shows whether PMC levels follow yours there |
 
 If you can, have an open task with a place on one of these maps. PMC groups should come there.
 
-## What to watch with 0.12.0
+## What to watch with 0.14.0
+
+- **Exits:** do PMCs go to exits late in the raid, wait and vanish? Nothing should lie there afterwards.
+- **Squads:** does one of a PMC group come from your side while another keeps shooting? Do groups feel different from each other?
+- **Airdrops:** do bots kneel at one and search it?
+- **Hot zones:** press Ctrl+F9 at one or two places, then look in the next raid whether PMC groups come there.
+- **Gear:** do PMCs fit your level? If another server mod sets their level, Outrider now overrides it. To keep the other mod's levels, set `pmcLevels` to `false` in `SPT_Runtime\user\mods\Outrider\config.json`.
+- **Player scavs:** some late scavs roam alone or in pairs.
+
+## What to watch with 0.13.0
+
+- Do bots notice your steps and shots from a fitting distance, neither deaf nor all-knowing? Guards of bosses changed most.
+- Do PMCs with a scope open fire from farther away than others?
+- Do scavs stand still less after distant gunfire?
+
+## What to watch from 0.12.2
 
 - Do PMCs still stand somewhere without a reason? If so, press Ctrl+F7 next to them.
 - Does looting look right, 5 to 20 s?

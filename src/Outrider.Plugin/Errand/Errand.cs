@@ -1,4 +1,5 @@
 using EFT;
+using EFT.Interactive;
 using EFT.SynchronizableObjects;
 using Outrider.Core;
 using UnityEngine;
@@ -10,7 +11,7 @@ namespace Outrider.Plugin;
 /// Gives calm bots a reason to be somewhere. PMC groups loot, do tasks and hunt; snipers watch from high places; scavs mostly guard
 /// the place where they appeared. Fights, wounds and near noises always come first; old and distant noises do not.
 /// </summary>
-internal sealed class Errand(PluginSettings settings, Navigator navigator, AICoversData? map, CoverMap covers, Action<string> note) : IBotModule
+internal sealed class Errand(PluginSettings settings, Navigator navigator, AICoversData? map, CoverMap covers, Departures departures, Action<string> note) : IBotModule
 {
     private const float SettleTime = 10;
     private const float SettleSpread = 30;
@@ -30,10 +31,18 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     private const float FarthestMove = 200;
     private const float CalmAfterHit = 20;
 
+    /// <summary>Seconds that a PMC may stand around when the game finds nothing more to loot.</summary>
+    private const float IdleLimit = 6;
+
     /// <summary>The game has filled its loot by then, and all bosses of the start are there.</summary>
     private const float ReadLootAt = 8;
     private const float WatchInterval = 10;
     private const float AirdropLasts = 900;
+
+    /// <summary>An airdrop is about as big as this many cells; decides how long a bot kneels at it.</summary>
+    private const int CrateCells = 60;
+    private const int SearchersPerCrate = 2;
+    private const float LeaveTogether = 40;
     private const float VisitWithin = 450;
     private readonly Dictionary<int, State> _states = [];
     private readonly Dictionary<string, ErrandPlace> _ids = [];
@@ -43,6 +52,8 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     private readonly PostSettings _post = new(settings.ScavLeash.Value);
     private readonly GoalShares _goals = settings.ReadGoals();
     private readonly DutyShares _duties = settings.ReadDuties();
+    private readonly LootTime _lootTime = new(settings.LootTime.Value);
+    private readonly Dictionary<ErrandPlace, LootableContainer> _crates = [];
     private readonly VisitClock _visits = new(() => UnityEngine.Random.value);
     private ErrandPlanner? _planner;
     private bool _lootRead;
@@ -74,13 +85,48 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     /// <summary>Old noises that bots stopped waiting for, and distant ones that did not stop a bot on its way.</summary>
     public (int Old, int Distant) Noises { get; private set; }
 
+    public Departures Departures => departures;
+
+    /// <summary>Airdrops that came down, and how bots' visits to their containers ended.</summary>
+    public int Airdrops { get; private set; }
+
+    public Dictionary<string, int> CrateEnds { get; } = [];
+
+    /// <summary>How the last search of a container ended, per bot.</summary>
+    public Dictionary<int, string> LastCrate { get; } = [];
+
+    /// <summary>Hot zones of the user on this map.</summary>
+    public int HotSpotsUsed { get; private set; }
+
     public int VisitsSent { get; private set; }
 
+    /// <summary>Times a PMC set out again early, because nothing was left to loot.</summary>
+    public int CutShort { get; private set; }
+
     /// <summary>Call while the raid loads: it searches the whole map.</summary>
-    public void Prepare()
+    public void Prepare(IReadOnlyList<HotSpot> hotSpots)
     {
         _planner = new ErrandPlanner(PlaceFinder.Find(_ids, covers), new ErrandSettings(), () => UnityEngine.Random.value);
+        int unusable = hotSpots.Count(spot => !AddHotSpot(spot));
+        if (hotSpots.Count > 0)
+        {
+            note($"Errand: {hotSpots.Count} hot zones of yours, {unusable} of them where bots cannot walk");
+        }
+
         note($"Errand found {Count(PlaceKind.Task)} task places, {Count(PlaceKind.Zone)} bot zones and {Count(PlaceKind.Overlook)} high places.");
+    }
+
+    /// <returns>False when bots cannot walk there.</returns>
+    public bool AddHotSpot(HotSpot spot)
+    {
+        if (_planner is null || HotSpots.Ground(spot) is not { } ground)
+        {
+            return false;
+        }
+
+        _planner.Add(new ErrandPlace(Places.Count, spot.Name, BotHandle.ToCore(ground)) { Kind = PlaceKind.Favourite, Weight = spot.Weight, Hot = true });
+        HotSpotsUsed++;
+        return true;
     }
 
     /// <summary>Marks where this machine's player has something to do. Reads tasks only, never where the player is.</summary>
@@ -127,7 +173,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
         LeavePlace(state, now);
         state.Place = place;
-        state.Goal = Goal.Quest;
+        state.Goal = place?.Kind == PlaceKind.Exit ? Goal.Leave : Goal.Quest;
         state.Duty = Duty.Guard;
         state.DutyUntil = now + KeepPlaceFor;
         state.PlaceUntil = now + KeepPlaceFor;
@@ -136,7 +182,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
     public ActivityRequest? Propose(BotHandle bot, in BotSnapshot snapshot)
     {
-        if (snapshot.Protected || bot.Group is not (BotGroup.Pmc or BotGroup.Scav))
+        if (snapshot.Protected || bot.Group is not (BotGroup.Pmc or BotGroup.Scav) || departures.Left.ContainsKey(bot.Id))
         {
             return null;
         }
@@ -160,7 +206,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             return null;
         }
 
-        return bot.Group == BotGroup.Scav ? ProposeForScav(bot, state, snapshot) : ProposeForPmc(bot, state, snapshot);
+        return bot.Wanders ? ProposeForPmc(bot, state, snapshot) : ProposeForScav(bot, state, snapshot);
     }
 
     public void Start(BotHandle bot, float now)
@@ -211,6 +257,29 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             return Settle(state, bot, now);
         }
 
+        if (state.Crate is { } crate)
+        {
+            if (crate.Tick(now) is not { } end)
+            {
+                return null;
+            }
+
+            EndCrate(state, end);
+            LeavePlace(state, now);
+            return state.Ended = "errand done";
+        }
+
+        if (state.Place is { Kind: PlaceKind.Exit } exit && now >= state.StayUntil)
+        {
+            if (!departures.IsOpen(exit))
+            {
+                return state.Ended = NoWay(state, bot);
+            }
+
+            LeaveRaid(bot, state, exit);
+            return state.Ended = "left the raid";
+        }
+
         if (state.Place is null ? now >= state.DutyUntil : now >= state.StayUntil)
         {
             LeavePlace(state, now);
@@ -234,6 +303,12 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     public void Stop(BotHandle bot, string reason, float now)
     {
         State state = _states[bot.Id];
+        if (state.Crate is { } crate)
+        {
+            crate.Cancel();
+            EndCrate(state, reason);
+        }
+
         if (state.Crouched)
         {
             state.Crouched = false;
@@ -243,6 +318,8 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         state.Active = false;
         state.Walking = false;
         state.PlaceUntil = now + KeepPlaceFor;
+        state.Looting = reason == "loot here";
+        state.IdleSince = null;
         state.NextTry = now + reason switch
         {
             // The game loots there by itself.
@@ -254,6 +331,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
     public void Update(float now)
     {
+        departures.Update();
         if (_planner is null || now < _nextWatch)
         {
             return;
@@ -284,6 +362,8 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     {
         if (_states.Remove(bot.Id, out State? state))
         {
+            // The bot is gone, so its search must not be touched any more.
+            state.Crate = null;
             LeavePlace(state, now);
         }
     }
@@ -294,6 +374,14 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
     private ActivityRequest? ProposeForPmc(BotHandle bot, State state, in BotSnapshot snapshot)
     {
+        state.IdleSince = snapshot.NativeDecision == "holdPosition" ? state.IdleSince ?? snapshot.Time : null;
+        if (snapshot.Time < state.NextTry && state.Looting && snapshot.Time - state.IdleSince >= IdleLimit)
+        {
+            state.Looting = false;
+            state.NextTry = snapshot.Time;
+            CutShort++;
+        }
+
         if (_planner is null || snapshot.Time < state.NextTry || bot.HasLeader() || snapshot.NativeDecision is "goToLootPointNode" or "deadBody")
         {
             return null;
@@ -307,6 +395,15 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         if (state.Place is not null && snapshot.Time > state.PlaceUntil)
         {
             LeavePlace(state, snapshot.Time);
+        }
+
+        if (state.Place is not { Kind: PlaceKind.Exit } && state.ClosedExits.Count < ExitRules.MostTries && departures.IsTime(bot, state.Arrived, snapshot.Time)
+            && departures.Choose(snapshot.Position, state.ClosedExits) is { } exit)
+        {
+            LeavePlace(state, snapshot.Time);
+            state.Place = exit;
+            state.Goal = Goal.Leave;
+            departures.Began++;
         }
 
         if (state.Place is null)
@@ -389,7 +486,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
         state.NoiseSince ??= snapshot.Time;
         bool matters = bot.ReadNoise() is not { } noise || NoiseRules.Matters(bot.Personality, noise.Distance, noise.Danger);
-        if (snapshot.Time - state.NoiseSince >= NoiseRules.Patience(bot.Personality, bot.Group == BotGroup.Scav, state.Listened, matters)
+        if (snapshot.Time - state.NoiseSince >= NoiseRules.Patience(bot.Personality, !bot.Wanders, state.Listened, matters)
             && bot.SinceHit() > CalmAfterHit && !bot.IsHealing() && snapshot.NativeDecision != "heal" && bot.ForgetNoise())
         {
             Noises = Noises with { Old = Noises.Old + 1 };
@@ -406,8 +503,11 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             _clusters.Add(place, cluster);
         }
 
-        note($"Errand found {_clusters.Count} places with loot, {_clusters.Keys.Count(place => place.Hot)} of them rich; {Count(PlaceKind.Boss)} homes of bosses.");
+        note($"Errand found {_clusters.Count} places with loot, {_clusters.Keys.Count(place => place.Hot)} of them rich, value {Values()}; {Count(PlaceKind.Boss)} homes of bosses.");
     }
+
+    private string Values() => _clusters.Count == 0 ? "unknown"
+        : FormattableString.Invariant($"{_clusters.Values.Min(cluster => cluster.EvaluatedCostRuntime):F0} to {_clusters.Values.Max(cluster => cluster.EvaluatedCostRuntime):F0}");
 
     /// <summary>Everybody on the map can see an airdrop come down. It counts once it lies still.</summary>
     private void WatchAirdrops(float now)
@@ -437,8 +537,14 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
                 {
                     var place = new ErrandPlace(Places.Count, "airdrop", BotHandle.ToCore(ground.position)) { Kind = PlaceKind.Airdrop };
                     _planner!.Add(place);
+                    Airdrops++;
+                    if (thing.GetComponentInChildren(Il2CppInterop.Runtime.Il2CppType.Of<LootableContainer>(), true)?.TryCast<LootableContainer>() is { } crate)
+                    {
+                        _crates.Add(place, crate);
+                    }
+
                     _shortLived.Add((place, now + AirdropLasts));
-                    note($"Errand: an airdrop lies at {here.x:F0}, {here.z:F0}");
+                    note(FormattableString.Invariant($"Errand: an airdrop lies at {here.x:F0}, {here.z:F0}; its container was {(_crates.ContainsKey(place) ? "" : "not ")}found"));
                 }
 
                 _airdrops[thing.Pointer] = (here, lies);
@@ -484,13 +590,13 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     }
 
     private static ActivityRequest Request(State state) =>
-        new(ModuleId.Errand, Activity.Objective, state.Place is { } place ? $"{state.Goal}: go to {place.Name}" : "guard its post");
+        new(ModuleId.Errand, state.Goal == Goal.Leave && state.Place is not null ? Activity.Extraction : Activity.Objective, state.Place is { } place ? $"{state.Goal}: go to {place.Name}" : "guard its post");
 
     private State StateOf(BotHandle bot, in BotSnapshot snapshot)
     {
         if (!_states.TryGetValue(bot.Id, out State? state))
         {
-            state = new State(bot) { NextTry = snapshot.Time + SettleTime + (UnityEngine.Random.value * SettleSpread) };
+            state = new State(bot) { Arrived = snapshot.Time, NextTry = snapshot.Time + SettleTime + (UnityEngine.Random.value * SettleSpread) };
             _states.Add(bot.Id, state);
         }
 
@@ -511,12 +617,24 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
                 _planner!.Arrived(place);
                 state.Visited = true;
                 state.StayUntil = now + GoalRules.Stay(state.Goal, place, UnityEngine.Random.value);
-                if (bot.Group == BotGroup.Scav && state.Duty == Duty.Move)
+                if (!bot.Wanders && state.Duty == Duty.Move)
                 {
                     bot.Home = place.Position;
                 }
 
-                if (state.Goal == Goal.Loot && bot.Group == BotGroup.Pmc)
+                if (place.Kind == PlaceKind.Exit)
+                {
+                    state.StayUntil = now + departures.Wait(place);
+                    state.Crouched = true;
+                    bot.SetHeight(0.3f);
+                }
+
+                if (place.Kind == PlaceKind.Airdrop && _crates.TryGetValue(place, out LootableContainer? crate))
+                {
+                    BeginCrate(bot, state, crate, now);
+                }
+
+                if (state.Goal == Goal.Loot && bot.Wanders)
                 {
                     if (_clusters.TryGetValue(place, out AILootPointsCluster? cluster))
                     {
@@ -537,8 +655,49 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         }
 
         state.NextLook = now + 1;
-        state.NextStroll = state.Place is { Kind: PlaceKind.Overlook } ? float.MaxValue : now + (state.Place is null ? 25 : 10) + (UnityEngine.Random.value * 25);
+        state.NextStroll = state.Crate is not null || state.Place is { Kind: PlaceKind.Overlook or PlaceKind.Exit } ? float.MaxValue : now + (state.Place is null ? 25 : 10) + (UnityEngine.Random.value * 25);
         return null;
+    }
+
+    /// <summary>Kneels and searches a container that the game's bots ignore.</summary>
+    public void BeginCrate(BotHandle bot, LootableContainer crate, float now)
+    {
+        if (_states.TryGetValue(bot.Id, out State? state))
+        {
+            BeginCrate(bot, state, crate, now);
+        }
+    }
+
+    private void BeginCrate(BotHandle bot, State state, LootableContainer crate, float now)
+    {
+        state.Crate = new CrateWork(bot, crate, now + _lootTime.AtBody(CrateCells));
+        state.Crouched = true;
+        bot.SetHeight(0);
+        bot.LookTo(crate.transform.position - bot.Position());
+    }
+
+    private void EndCrate(State state, string end)
+    {
+        state.Crate = null;
+        LastCrate[state.Bot.Id] = end;
+        CrateEnds[end] = CrateEnds.GetValueOrDefault(end) + 1;
+        if (state.Place is { Kind: PlaceKind.Airdrop } place)
+        {
+            place.Gone |= end is "took nothing" or "nothing to search" || place.Visits >= SearchersPerCrate;
+        }
+    }
+
+    /// <summary>Calm members of the group who are close go too.</summary>
+    private void LeaveRaid(BotHandle bot, State state, ErrandPlace exit)
+    {
+        departures.Leave(bot, exit);
+        foreach (State other in _states.Values)
+        {
+            if (other != state && other.Calm && other.Bot.IsAlive() && bot.IsWith(other.Bot) && Vector3.Distance(bot.Position(), other.Bot.Position()) <= LeaveTogether)
+            {
+                departures.Leave(other.Bot, exit);
+            }
+        }
     }
 
     /// <summary>A few steps, so that nobody stands like a statue.</summary>
@@ -560,6 +719,11 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         if (state.Place is { } place)
         {
             _planner!.Unreachable(place, bot.Id);
+            if (place.Kind == PlaceKind.Exit)
+            {
+                state.ClosedExits.Add(place.Id);
+            }
+
             state.Place = null;
             state.Visited = false;
         }
@@ -579,7 +743,8 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
     private void Tally(State state, int begun, int reached)
     {
-        string name = state.Bot.Group == BotGroup.Scav ? $"scav, {(state.Place?.Kind == PlaceKind.PlayerTask ? "your task place" : state.Duty)}"
+        string name = state.Bot is { Group: BotGroup.Scav, Wanders: true } ? $"player scav, {state.Goal}"
+            : state.Bot.Group == BotGroup.Scav ? $"scav, {(state.Place?.Kind == PlaceKind.PlayerTask ? "your task place" : state.Duty)}"
             : state.Place?.Kind == PlaceKind.PlayerTask ? "PMC, your task place" : $"PMC, {state.Goal}, {state.Place?.Kind}";
         (int allBegun, int allReached) = Purposes.GetValueOrDefault(name);
         Purposes[name] = (allBegun + begun, allReached + reached);
@@ -606,10 +771,19 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     {
         public BotHandle Bot { get; } = bot;
 
+        public float Arrived { get; init; }
+
+        /// <summary>Exits that it could not reach, or that closed.</summary>
+        public HashSet<int> ClosedExits { get; } = [];
+        public CrateWork? Crate;
         public Goal Goal;
         public Duty Duty;
         public float DutyUntil;
         public bool LootNext;
+
+        /// <summary>The game is looting here, until the next goal.</summary>
+        public bool Looting;
+        public float? IdleSince;
         public bool Calm;
         public bool Crouched;
 

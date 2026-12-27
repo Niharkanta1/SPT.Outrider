@@ -80,8 +80,10 @@ public class GoalTests
     {
         Assert.False(NoiseRules.Matters(Who(90), 60, false));
         Assert.True(NoiseRules.Matters(Who(10), 60, false));
-        Assert.True(NoiseRules.Matters(Who(90), 200, true)); // Shots at the bot itself.
-        Assert.InRange(NoiseRules.Patience(Who(100), false, false, false), 10, 10.1);
+        Assert.True(NoiseRules.Matters(Who(90), 60, true)); // Gunfire counts from farther away,
+        Assert.False(NoiseRules.Matters(Who(10), 200, true)); // but not from the other end of the map.
+        Assert.InRange(NoiseRules.Patience(Who(100), false, false, true), 10, 10.1);
+        Assert.True(NoiseRules.Patience(Who(0), true, false, false) <= 10);
         Assert.InRange(NoiseRules.Patience(Who(0), true, true, true), 34.9, 35.1);
         Assert.Equal(2, NoiseRules.Patience(Who(0), true, true, false));
     }

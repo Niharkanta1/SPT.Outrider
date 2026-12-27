@@ -15,9 +15,11 @@ internal sealed class Characters(PluginSettings settings, Action<BlackboxRecord>
     private readonly Skill _custom = settings.ReadSkill();
     private readonly LevelShares _shares = settings.ReadShares();
     private readonly bool _deadlyBosses = settings.DeadlyBosses.Value;
+    private readonly SenseSettings _senses = settings.ReadSenses();
     private readonly PersonalityChoice _personality = settings.Personality.Value;
     private readonly Dictionary<int, State> _states = [];
     private float _nextCheck;
+    private float _now;
 
     public DifficultyPreset Preset => _preset;
 
@@ -35,8 +37,18 @@ internal sealed class Characters(PluginSettings settings, Action<BlackboxRecord>
     /// <summary>How many bots of each kind got each level.</summary>
     public SortedDictionary<(BotGroup Group, SkillLevel Level), int> Levels { get; } = [];
 
+    /// <summary>Per kind of bot: hearing and sight range as they are in the raid, headsets and scopes. From the moment they appeared.</summary>
+    public SortedDictionary<string, List<(SkillValues Values, SenseGear Gear)>> Senses { get; } = [];
+
+    /// <summary>Times a PMC changed to a weapon with another scope, or got or lost a headset.</summary>
+    public int GearChanges { get; private set; }
+
+    /// <summary>Times the gear of a bot could not be read. Should be zero.</summary>
+    public int GearErrors { get; private set; }
+
     public void Create(BotHandle bot, float now)
     {
+        _now = now;
         Personality personality = Personality.Draw(_personality, bot.BotType, die => Dice.Roll(_seed, bot.Id, die));
         bot.Personality = personality;
         Profiles[personality.Profile] = Profiles.GetValueOrDefault(personality.Profile) + 1;
@@ -48,12 +60,24 @@ internal sealed class Characters(PluginSettings settings, Action<BlackboxRecord>
 
         Skill? skill = DifficultyRules.For(_preset, level, _custom, bot.BotType, Dice.Roll(_seed, bot.Id, 9));
         bot.ReactionTime = (skill ?? Skill.Vanilla).ReactionTime;
-        var state = new State { Factors = skill is { } own ? DifficultyRules.Factors(own) : null, NeverPanics = level == SkillLevel.Deadly };
+        var state = new State { Factors = skill is { } own ? DifficultyRules.Factors(own) : null, NeverPanics = level == SkillLevel.Deadly, OwnHearing = bot.ReadSkill()?.HearingRange ?? 0 };
         _states.Add(bot.Id, state);
         SkillValues? before = bot.ReadSkill();
         Apply(state, bot);
+        SkillValues? after = state.Settings != IntPtr.Zero ? bot.ReadSkill() : null;
+        if (after is { } values)
+        {
+            string kind = BotTypes.IsElite(bot.BotType) ? "Boss, guard or other elite" : bot.Group.ToString();
+            if (!Senses.TryGetValue(kind, out var list))
+            {
+                Senses.Add(kind, list = []);
+            }
+
+            list.Add((values, state.Gear));
+        }
+
         record(new CharacterRecord(now, bot.Id, personality.Profile.ToString(), personality.Aggression, personality.Courage,
-            personality.Composure, personality.Persistence, skill, before, state.Settings != IntPtr.Zero ? bot.ReadSkill() : null, level));
+            personality.Composure, personality.Persistence, skill, before, after, level, state.Gear.Headset, state.Gear.Zoom));
     }
 
     /// <summary>Worse aim under fire, for as long as the bot's composure decides. Vanilla leaves the aim alone.</summary>
@@ -85,14 +109,26 @@ internal sealed class Characters(PluginSettings settings, Action<BlackboxRecord>
         }
 
         _nextCheck = now + CheckInterval;
+        _now = now;
         foreach (BotHandle bot in bots)
         {
-            if (_states.TryGetValue(bot.Id, out State? state) && state.Settings != IntPtr.Zero && bot.IsAlive() && bot.SkillPointer() != state.Settings)
+            if (!_states.TryGetValue(bot.Id, out State? state) || state.Settings == IntPtr.Zero || !bot.IsAlive())
+            {
+                continue;
+            }
+
+            if (bot.SkillPointer() != state.Settings)
             {
                 SetAgain++;
                 state.Panics = false;
                 bot.ForgetSkill();
                 Apply(state, bot);
+            }
+            else if (bot.Group == BotGroup.Pmc && ReadGear(bot) is var gear && gear != state.Gear)
+            {
+                GearChanges++;
+                state.Gear = gear;
+                SetSenses(state, bot);
             }
         }
     }
@@ -115,14 +151,42 @@ internal sealed class Characters(PluginSettings settings, Action<BlackboxRecord>
         }
 
         bot.SetSkill(factors);
+        state.Gear = ReadGear(bot);
+        SetSenses(state, bot);
         state.Settings = settingsOfBot;
         Changed++;
+    }
+
+    /// <summary>Odd equipment must not cost a bot its skill, so an error counts as no gear.</summary>
+    private SenseGear ReadGear(BotHandle bot)
+    {
+        try
+        {
+            return bot.ReadGear();
+        }
+        catch (Exception error)
+        {
+            if (GearErrors++ == 0)
+            {
+                record(new NoteRecord(_now, $"Could not read the gear of bot {bot.Id}: {error.GetType().Name}: {error.Message}"));
+            }
+
+            return SenseGear.None;
+        }
+    }
+
+    private void SetSenses(State state, BotHandle bot)
+    {
+        bool elite = BotTypes.IsElite(bot.BotType);
+        bot.SetSenses(SenseRules.Sight(bot.Group, elite, state.Gear.Zoom, _senses), SenseRules.Hearing(bot.Group, elite, state.Gear.Headset, state.OwnHearing, _senses));
     }
 
     private sealed class State
     {
         public SkillFactors? Factors;
         public bool NeverPanics;
+        public float OwnHearing;
+        public SenseGear Gear = SenseGear.None;
         public IntPtr Settings;
         public float CalmAt;
         public bool Panics;
