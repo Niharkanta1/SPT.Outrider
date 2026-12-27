@@ -1,0 +1,209 @@
+namespace Outrider.Core;
+
+public enum HostilityChoice
+{
+    AsSpt,
+    Balanced,
+    Wiki,
+    Custom,
+}
+
+/// <summary>How many bots a map should have.</summary>
+/// <param name="LeastPmcs">Living PMCs below which a new group comes.</param>
+/// <param name="LeastScavs">The same for scavs.</param>
+/// <param name="MostBots">Living bots of all kinds above which Muster adds nobody.</param>
+/// <param name="Distance">Metres that a new bot keeps from every player.</param>
+public sealed record MapPlan(int LeastPmcs, int LeastScavs, int MostBots, float Distance)
+{
+    /// <summary>Kept free on a large map for bosses, events and the PMCs of the start.</summary>
+    private const float Reserve = 10;
+
+    /// <returns>Null for maps with their own rules, such as the Lab. Muster leaves those alone.</returns>
+    public static MapPlan? For(string map, MusterSettings settings)
+    {
+        (float size, float distance) = map.ToLowerInvariant() switch
+        {
+            "factory4_day" or "factory4_night" => (0.4f, 40),
+            "sandbox" or "sandbox_high" => (0.5f, 80),
+            "rezervbase" => (0.9f, 80),
+            "bigmap" or "interchange" => (1, 80),
+            "shoreline" or "woods" or "lighthouse" => (1, 120),
+            "tarkovstreets" => (1.1f, 80),
+            _ => (0f, 0f),
+        };
+        if (size == 0)
+        {
+            return null;
+        }
+
+        int pmcs = Share(settings.LeastPmcs);
+        int scavs = Share(settings.LeastScavs);
+        return new MapPlan(pmcs, scavs, pmcs + scavs + Share(Reserve), distance);
+
+        int Share(float count) => (int)MathF.Round(count * size, MidpointRounding.AwayFromZero);
+    }
+}
+
+/// <summary>Living bots that a large map should never fall below. Smaller maps get their share. 0 adds none.</summary>
+public sealed record MusterSettings(int LeastPmcs = 5, int LeastScavs = 20);
+
+/// <summary>Who is in the raid now. Bots on their way count as living.</summary>
+/// <param name="Slow">The game has been too slow for a while.</param>
+public readonly record struct MusterView(float Time, int Pmcs, int Scavs, int All, bool Slow);
+
+public readonly record struct MusterOrder(BotGroup Kind, int Size, string Reason);
+
+/// <summary>
+/// Keeps the map filled by counting: when fewer PMCs or scavs live than the map should have, new groups come until the number
+/// is right again. Groups have pauses between them, so that a refill is neither a burst of work nor a horde. It knows no positions.
+/// </summary>
+public sealed class MusterPlanner(MapPlan map, float raidLength, Func<float> dice)
+{
+    /// <summary>The game itself fills the map first.</summary>
+    private const float Start = 60;
+    private const float LastBeforeEnd = 300;
+    private static readonly float[] PmcSizes = [0.40f, 0.30f, 0.18f, 0.12f];
+    private static readonly float[] ScavSizes = [0.35f, 0.35f, 0.30f];
+    private readonly Refill _pmcs = new(BotGroup.Pmc, map.LeastPmcs, PmcSizes, 45, 90, "too few PMCs");
+    private readonly Refill _scavs = new(BotGroup.Scav, map.LeastScavs, ScavSizes, 15, 30, "too few scavs");
+
+    /// <returns>One group to bring now, or null.</returns>
+    public MusterOrder? Next(in MusterView view)
+    {
+        if (view.Slow || view.Time < Start || view.Time > raidLength - LastBeforeEnd)
+        {
+            return null;
+        }
+
+        int free = map.MostBots - view.All;
+        return _pmcs.Next(view.Time, view.Pmcs, free, dice) ?? _scavs.Next(view.Time, view.Scavs, free, dice);
+    }
+
+    private sealed class Refill(BotGroup kind, int least, float[] sizes, float shortest, float longest, string reason)
+    {
+        private bool _low;
+        private float _next;
+
+        public MusterOrder? Next(float now, int living, int free, Func<float> dice)
+        {
+            int missing = least - living;
+            if (missing <= 0)
+            {
+                _low = false;
+                return null;
+            }
+
+            if (!_low)
+            {
+                // A kill is not replaced in the same moment.
+                _low = true;
+                _next = Math.Max(_next, now + Pause(dice));
+            }
+
+            if (now < _next || free <= 0)
+            {
+                return null;
+            }
+
+            _next = now + Pause(dice);
+            return new MusterOrder(kind, Math.Min(Math.Min(missing, free), Draw(sizes, dice())), reason);
+        }
+
+        private float Pause(Func<float> dice) => shortest + ((longest - shortest) * dice());
+
+        private static int Draw(float[] chances, float roll)
+        {
+            for (int i = 0; i < chances.Length; i++)
+            {
+                roll -= chances[i];
+                if (roll < 0)
+                {
+                    return i + 1;
+                }
+            }
+
+            return chances.Length;
+        }
+    }
+}
+
+/// <summary>Judges a spawn point by distances alone. Whether a player sees it is the caller's check.</summary>
+/// <summary>Decides once per pair of groups whether the first attacks the second on sight.</summary>
+public sealed class HostilityDice(HostilityPlan plan, Func<float> dice)
+{
+    private readonly Dictionary<(long From, long To), bool> _pairs = [];
+
+    /// <summary>Pairs decided and pairs that became enemies.</summary>
+    public (int Decided, int Enemies) Pmcs { get; private set; }
+
+    public (int Decided, int Enemies) Scavs { get; private set; }
+
+    public bool Attacks(bool pmcs, long from, long to)
+    {
+        if (_pairs.TryGetValue((from, to), out bool enemies))
+        {
+            return enemies;
+        }
+
+        enemies = dice() * 100 < (pmcs ? plan.PmcsAttackScavs : plan.ScavsAttackPmcs);
+        _pairs.Add((from, to), enemies);
+        if (pmcs)
+        {
+            Pmcs = (Pmcs.Decided + 1, Pmcs.Enemies + (enemies ? 1 : 0));
+        }
+        else
+        {
+            Scavs = (Scavs.Decided + 1, Scavs.Enemies + (enemies ? 1 : 0));
+        }
+
+        return enemies;
+    }
+}
+
+public static class MusterPlaces
+{
+    private const float FromAnyBot = 30;
+    private const float FromPmcs = 100;
+    private const float NormalDistance = 80;
+    private const float Empty = 200;
+
+    /// <returns>Higher is better; null means not allowed.</returns>
+    public static float? Score(Vec3 point, float distance, IReadOnlyList<Vec3> players, IReadOnlyList<Vec3> pmcs, IReadOnlyList<Vec3> others, Func<float> dice)
+    {
+        // Small maps have no room for the full distances.
+        float scale = Math.Min(1, distance / NormalDistance);
+        float toPmc = Nearest(point, pmcs);
+        float toOther = Nearest(point, others);
+        if (players.Count == 0 || Nearest(point, players) < distance || toPmc < FromPmcs * scale || toOther < FromAnyBot * scale)
+        {
+            return null;
+        }
+
+        // Empty parts of the map come first, but not always the same ones.
+        return Math.Min(Math.Min(toPmc, toOther), Empty) * (0.3f + dice());
+    }
+
+    public static float Nearest(Vec3 point, IReadOnlyList<Vec3> others)
+    {
+        float nearest = float.MaxValue;
+        for (int i = 0; i < others.Count; i++)
+        {
+            nearest = Math.Min(nearest, point.DistanceTo(others[i]));
+        }
+
+        return nearest;
+    }
+}
+
+/// <summary>How often PMCs and scavs are enemies, in percent. The game draws it once per pair of groups.</summary>
+public sealed record HostilityPlan(int PmcsAttackScavs, int ScavsAttackPmcs)
+{
+    /// <returns>Null when SPT's own values stay.</returns>
+    public static HostilityPlan? For(HostilityChoice choice, int pmcs, int scavs) => choice switch
+    {
+        HostilityChoice.AsSpt => null,
+        HostilityChoice.Wiki => new(100, 100),
+        HostilityChoice.Custom => new(pmcs, scavs),
+        _ => new(60, 40),
+    };
+}

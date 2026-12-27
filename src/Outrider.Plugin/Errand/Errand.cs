@@ -1,0 +1,636 @@
+using EFT;
+using EFT.SynchronizableObjects;
+using Outrider.Core;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace Outrider.Plugin;
+
+/// <summary>
+/// Gives calm bots a reason to be somewhere. PMC groups loot, do tasks and hunt; snipers watch from high places; scavs mostly guard
+/// the place where they appeared. Fights, wounds and near noises always come first; old and distant noises do not.
+/// </summary>
+internal sealed class Errand(PluginSettings settings, Navigator navigator, AICoversData? map, CoverMap covers, Action<string> note) : IBotModule
+{
+    private const float SettleTime = 10;
+    private const float SettleSpread = 30;
+    private const float SampleRadius = 3;
+    private const float LookTime = 3.5f;
+    private const float StrollRadius = 8;
+    private const float HuntRadius = 20;
+    private const float ShortBreak = 3;
+    private const float KeepPlaceFor = 300;
+    private const float TryAgain = 15;
+
+    /// <summary>Seconds that the game may loot around a place before the bot gets its next goal.</summary>
+    private const float LootAtLeast = 60;
+    private const float LootSpread = 80;
+    private const float DutyAtLeast = 90;
+    private const float DutySpread = 150;
+    private const float FarthestMove = 200;
+    private const float CalmAfterHit = 20;
+
+    /// <summary>The game has filled its loot by then, and all bosses of the start are there.</summary>
+    private const float ReadLootAt = 8;
+    private const float WatchInterval = 10;
+    private const float AirdropLasts = 900;
+    private const float VisitWithin = 450;
+    private readonly Dictionary<int, State> _states = [];
+    private readonly Dictionary<string, ErrandPlace> _ids = [];
+    private readonly Dictionary<ErrandPlace, AILootPointsCluster> _clusters = [];
+    private readonly Dictionary<IntPtr, (Vector3 Place, bool Known)> _airdrops = [];
+    private readonly List<(ErrandPlace Place, float Until)> _shortLived = [];
+    private readonly PostSettings _post = new(settings.ScavLeash.Value);
+    private readonly GoalShares _goals = settings.ReadGoals();
+    private readonly DutyShares _duties = settings.ReadDuties();
+    private readonly VisitClock _visits = new(() => UnityEngine.Random.value);
+    private ErrandPlanner? _planner;
+    private bool _lootRead;
+    private float _nextWatch;
+
+    public ModuleId Id => ModuleId.Errand;
+
+    public IReadOnlyList<ErrandPlace> Places => _planner?.Places ?? [];
+
+    public PostSettings Post => _post;
+
+    public int Trips { get; private set; }
+
+    public int Reached { get; private set; }
+
+    public int Unreachable { get; private set; }
+
+    public int ReturnsToPost { get; private set; }
+
+    /// <summary>Farthest that a scav was seen from its post while calm.</summary>
+    public float FarthestCalmScav { get; private set; }
+
+    /// <summary>Times a bot would have set out while the game had put it to sleep far from every player.</summary>
+    public int Asleep { get; private set; }
+
+    /// <summary>Trips begun and finished, by what the bot was out for.</summary>
+    public Dictionary<string, (int Begun, int Reached)> Purposes { get; } = [];
+
+    /// <summary>Old noises that bots stopped waiting for, and distant ones that did not stop a bot on its way.</summary>
+    public (int Old, int Distant) Noises { get; private set; }
+
+    public int VisitsSent { get; private set; }
+
+    /// <summary>Call while the raid loads: it searches the whole map.</summary>
+    public void Prepare()
+    {
+        _planner = new ErrandPlanner(PlaceFinder.Find(_ids, covers), new ErrandSettings(), () => UnityEngine.Random.value);
+        note($"Errand found {Count(PlaceKind.Task)} task places, {Count(PlaceKind.Zone)} bot zones and {Count(PlaceKind.Overlook)} high places.");
+    }
+
+    /// <summary>Marks where this machine's player has something to do. Reads tasks only, never where the player is.</summary>
+    public void UseTasksOf(Player player)
+    {
+        PlaceFinder.TaskNeeds needs = PlaceFinder.ReadTasks(player);
+        var marked = new HashSet<string>();
+        foreach (string id in needs.Places)
+        {
+            if (_ids.TryGetValue(id, out ErrandPlace? place))
+            {
+                place.Kind = PlaceKind.PlayerTask;
+                marked.Add(place.Name);
+            }
+        }
+
+        foreach ((string name, Vec3 position) in PlaceFinder.FindTaskItems(needs.Items))
+        {
+            _planner!.Add(new ErrandPlace(_planner.Places.Count, name, position) { Kind = PlaceKind.PlayerTask });
+            marked.Add(name);
+        }
+
+        note($"Errand: your open tasks name {needs.Places.Count} places and {needs.Items.Count} items, {marked.Count} of them on this map: {string.Join(", ", marked)}");
+    }
+
+    /// <summary>PMCs know where a boss lives, not where he is.</summary>
+    public void BossArrived(BotHandle boss)
+    {
+        Vector3 home = ToUnity(boss.Home);
+        if (_planner is not null && Places.All(place => place.Kind != PlaceKind.Boss || place.Position.DistanceTo(boss.Home) > 40)
+            && NavMesh.SamplePosition(home, out NavMeshHit ground, SampleRadius, NavMesh.AllAreas))
+        {
+            _planner.Add(new ErrandPlace(Places.Count, $"home of {boss.BotType}", BotHandle.ToCore(ground.position)) { Kind = PlaceKind.Boss });
+        }
+    }
+
+    /// <summary>Sets off at once, to this place or back to its post.</summary>
+    public void SendNow(BotHandle bot, ErrandPlace? place, float now)
+    {
+        if (!_states.TryGetValue(bot.Id, out State? state))
+        {
+            _states.Add(bot.Id, state = new State(bot));
+        }
+
+        LeavePlace(state, now);
+        state.Place = place;
+        state.Goal = Goal.Quest;
+        state.Duty = Duty.Guard;
+        state.DutyUntil = now + KeepPlaceFor;
+        state.PlaceUntil = now + KeepPlaceFor;
+        state.NextTry = now;
+    }
+
+    public ActivityRequest? Propose(BotHandle bot, in BotSnapshot snapshot)
+    {
+        if (snapshot.Protected || bot.Group is not (BotGroup.Pmc or BotGroup.Scav))
+        {
+            return null;
+        }
+
+        State state = StateOf(bot, snapshot);
+        if (state.Active)
+        {
+            return state.Ended is null && !snapshot.HasEnemy && !snapshot.UnderFire ? Request(state) : null;
+        }
+
+        state.Calm = !snapshot.HasEnemy && !snapshot.UnderFire;
+        if (!state.Calm)
+        {
+            state.NoiseSince = null;
+            return null;
+        }
+
+        WatchNoise(bot, state, snapshot);
+        if (!NativeLayers.IsPatrol(snapshot.NativeLayer))
+        {
+            return null;
+        }
+
+        return bot.Group == BotGroup.Scav ? ProposeForScav(bot, state, snapshot) : ProposeForPmc(bot, state, snapshot);
+    }
+
+    public void Start(BotHandle bot, float now)
+    {
+        State state = _states[bot.Id];
+        state.Active = true;
+        state.Ended = null;
+        state.There = false;
+        if (state.Place is { } place)
+        {
+            Trips++;
+            Tally(state, 1, 0);
+            navigator.Go(bot, ToUnity(place.Position), now);
+        }
+        else
+        {
+            ReturnsToPost++;
+            navigator.Go(bot, NextPost(bot), now);
+        }
+
+        state.Walking = true;
+    }
+
+    public string? Tick(BotHandle bot, float now)
+    {
+        State state = _states[bot.Id];
+        if (bot.ReadNoise() is { } noise && !NoiseRules.Matters(bot.Personality, noise.Distance, noise.Danger))
+        {
+            bot.ForgetNoise();
+            Noises = Noises with { Distant = Noises.Distant + 1 };
+        }
+
+        if (state.Walking)
+        {
+            JourneyResult trip = navigator.Follow(bot, now).Result;
+            if (trip == JourneyResult.Pending)
+            {
+                bot.LookAhead();
+                return null;
+            }
+
+            state.Walking = false;
+            if (trip != JourneyResult.Arrived && !state.There)
+            {
+                return state.Ended = NoWay(state, bot);
+            }
+
+            return Settle(state, bot, now);
+        }
+
+        if (state.Place is null ? now >= state.DutyUntil : now >= state.StayUntil)
+        {
+            LeavePlace(state, now);
+            return state.Ended = "errand done";
+        }
+
+        if (now >= state.NextStroll)
+        {
+            Stroll(state, bot, now);
+        }
+        else if (now >= state.NextLook)
+        {
+            bool watches = state.Place is { Kind: PlaceKind.Overlook };
+            state.NextLook = now + (LookTime * (watches ? 2 : 1)) + UnityEngine.Random.value;
+            bot.LookTo(Quaternion.Euler(0, UnityEngine.Random.Range(watches ? -60f : -110f, watches ? 60f : 110f), 0) * bot.LookDirection());
+        }
+
+        return null;
+    }
+
+    public void Stop(BotHandle bot, string reason, float now)
+    {
+        State state = _states[bot.Id];
+        if (state.Crouched)
+        {
+            state.Crouched = false;
+            bot.StandUp();
+        }
+
+        state.Active = false;
+        state.Walking = false;
+        state.PlaceUntil = now + KeepPlaceFor;
+        state.NextTry = now + reason switch
+        {
+            // The game loots there by itself.
+            "loot here" => LootAtLeast + (UnityEngine.Random.value * LootSpread),
+            "no way there" => Math.Min(5 * state.Failures * state.Failures, 120),
+            _ => ShortBreak,
+        };
+    }
+
+    public void Update(float now)
+    {
+        if (_planner is null || now < _nextWatch)
+        {
+            return;
+        }
+
+        _nextWatch = now + WatchInterval;
+        if (!_lootRead && now >= ReadLootAt)
+        {
+            _lootRead = true;
+            ReadLoot();
+        }
+
+        foreach ((ErrandPlace place, AILootPointsCluster cluster) in _clusters)
+        {
+            place.Gone = cluster.Looted;
+        }
+
+        foreach ((ErrandPlace place, float until) in _shortLived)
+        {
+            place.Gone |= now > until;
+        }
+
+        WatchAirdrops(now);
+        SendVisitors(now);
+    }
+
+    public void BotRemoved(BotHandle bot, bool died, float now)
+    {
+        if (_states.Remove(bot.Id, out State? state))
+        {
+            LeavePlace(state, now);
+        }
+    }
+
+    public void RaidEnded(float now)
+    {
+    }
+
+    private ActivityRequest? ProposeForPmc(BotHandle bot, State state, in BotSnapshot snapshot)
+    {
+        if (_planner is null || snapshot.Time < state.NextTry || bot.HasLeader() || snapshot.NativeDecision is "goToLootPointNode" or "deadBody")
+        {
+            return null;
+        }
+
+        if (IsAsleep(bot, state, snapshot.Time))
+        {
+            return null;
+        }
+
+        if (state.Place is not null && snapshot.Time > state.PlaceUntil)
+        {
+            LeavePlace(state, snapshot.Time);
+        }
+
+        if (state.Place is null)
+        {
+            Goal goal = state.LootNext ? Goal.Loot
+                : GoalRules.Draw(_goals, bot.GroupSize() > 1, bot.HasSniperRifle(), (UnityEngine.Random.value, UnityEngine.Random.value));
+            state.LootNext = false;
+            if (_planner.Choose(bot.Id, snapshot.Position, snapshot.Time, goal) is not { } choice)
+            {
+                state.NextTry = snapshot.Time + TryAgain;
+                return null;
+            }
+
+            (state.Place, state.Goal) = choice;
+        }
+
+        state.PlaceUntil = snapshot.Time + KeepPlaceFor;
+        return Request(state);
+    }
+
+    private ActivityRequest? ProposeForScav(BotHandle bot, State state, in BotSnapshot snapshot)
+    {
+        float distance = snapshot.Position.DistanceTo(bot.Home);
+        FarthestCalmScav = Math.Max(FarthestCalmScav, distance);
+        if (snapshot.Time < state.NextTry)
+        {
+            return null;
+        }
+
+        if (state.Place is not null && snapshot.Time > state.PlaceUntil)
+        {
+            LeavePlace(state, snapshot.Time);
+        }
+
+        if (state.Place is null && _post.Leash > 0 && snapshot.Time >= state.DutyUntil)
+        {
+            state.DutyUntil = snapshot.Time + DutyAtLeast + (UnityEngine.Random.value * DutySpread);
+            state.Duty = GoalRules.Draw(_duties, UnityEngine.Random.value);
+            if (state.Duty == Duty.Move)
+            {
+                Vec3 from = snapshot.Position;
+                state.Place = IsAsleep(bot, state, snapshot.Time) || bot.HasLeader() ? null : _planner?.Choose(bot.Id, from, snapshot.Time,
+                    place => place.Kind is PlaceKind.Loot or PlaceKind.Zone or PlaceKind.Task && place.Position.DistanceTo(from) <= FarthestMove ? 1 : 0);
+                state.Goal = Goal.Quest;
+                state.Duty = state.Place is null ? Duty.Guard : Duty.Move;
+            }
+
+            Tally(state, state.Duty == Duty.Move ? 0 : 1, 0);
+        }
+
+        if (state.Place is not null)
+        {
+            return Request(state);
+        }
+
+        return _post.TooFar(distance) || (_post.Leash > 0 && state.Duty == Duty.Guard) ? Request(state) : null;
+    }
+
+    private bool IsAsleep(BotHandle bot, State state, float now)
+    {
+        if (!bot.IsAsleep())
+        {
+            return false;
+        }
+
+        Asleep++;
+        state.NextTry = now + TryAgain;
+        return true;
+    }
+
+    /// <summary>The game lets bots stand still for minutes after a noise. Ours listen for a while, then get on with it.</summary>
+    private void WatchNoise(BotHandle bot, State state, in BotSnapshot snapshot)
+    {
+        if (!NativeLayers.IsNoise(snapshot.NativeLayer))
+        {
+            state.NoiseSince = null;
+            state.Listened = false;
+            return;
+        }
+
+        state.NoiseSince ??= snapshot.Time;
+        bool matters = bot.ReadNoise() is not { } noise || NoiseRules.Matters(bot.Personality, noise.Distance, noise.Danger);
+        if (snapshot.Time - state.NoiseSince >= NoiseRules.Patience(bot.Personality, bot.Group == BotGroup.Scav, state.Listened, matters)
+            && bot.SinceHit() > CalmAfterHit && !bot.IsHealing() && snapshot.NativeDecision != "heal" && bot.ForgetNoise())
+        {
+            Noises = Noises with { Old = Noises.Old + 1 };
+            state.NoiseSince = snapshot.Time;
+            state.Listened = true;
+        }
+    }
+
+    private void ReadLoot()
+    {
+        foreach ((ErrandPlace place, AILootPointsCluster cluster) in PlaceFinder.FindLoot(map, Places.Count))
+        {
+            _planner!.Add(place);
+            _clusters.Add(place, cluster);
+        }
+
+        note($"Errand found {_clusters.Count} places with loot, {_clusters.Keys.Count(place => place.Hot)} of them rich; {Count(PlaceKind.Boss)} homes of bosses.");
+    }
+
+    /// <summary>Everybody on the map can see an airdrop come down. It counts once it lies still.</summary>
+    private void WatchAirdrops(float now)
+    {
+        if (Comfort.Common.Singleton<GameWorld>.Instance.SynchronizableObjectLogicProcessor is not { } objects)
+        {
+            return;
+        }
+
+        Look(objects._activeSynchronizableObjects);
+        Look(objects._staticSynchronizableObjects);
+
+        void Look(Il2CppSystem.Collections.Generic.List<SynchronizableObject>? list)
+        {
+            for (int i = 0; i < (list?.Count ?? 0); i++)
+            {
+                SynchronizableObject thing = list![i];
+                if (thing == null || thing.Type != SynchronizableObjectType.AirDrop)
+                {
+                    continue;
+                }
+
+                Vector3 here = thing.transform.position;
+                bool seen = _airdrops.TryGetValue(thing.Pointer, out var before);
+                bool lies = seen && Vector3.Distance(before.Place, here) < 0.5f;
+                if (lies && !before.Known && NavMesh.SamplePosition(here, out NavMeshHit ground, 6, NavMesh.AllAreas))
+                {
+                    var place = new ErrandPlace(Places.Count, "airdrop", BotHandle.ToCore(ground.position)) { Kind = PlaceKind.Airdrop };
+                    _planner!.Add(place);
+                    _shortLived.Add((place, now + AirdropLasts));
+                    note($"Errand: an airdrop lies at {here.x:F0}, {here.z:F0}");
+                }
+
+                _airdrops[thing.Pointer] = (here, lies);
+            }
+        }
+    }
+
+    /// <summary>One or two bots go to a place of the player's tasks from time to time, whether the player is there or not.</summary>
+    private void SendVisitors(float now)
+    {
+        if (!_visits.IsDue(now) || Places.Where(place => place.Kind == PlaceKind.PlayerTask && place.Failures < 3).ToArray() is not { Length: > 0 } wanted)
+        {
+            return;
+        }
+
+        ErrandPlace goal = wanted[UnityEngine.Random.Range(0, wanted.Length)];
+        BotGroup kind = _visits.WantsScavs() ? BotGroup.Scav : BotGroup.Pmc;
+        State[] free = _states.Values
+            .Where(state => state is { Calm: true, Place: null } && state.Bot.IsAlive() && state.Bot.Mind.Lease is null or { Owner: ModuleId.Errand }
+                && !state.Bot.HasLeader() && !state.Bot.IsAsleep())
+            .Select(state => (State: state, Distance: BotHandle.ToCore(state.Bot.Position()).DistanceTo(goal.Position)))
+            .Where(entry => entry.Distance is > 30 and < VisitWithin)
+            .OrderBy(entry => entry.State.Bot.Group == kind ? 0 : 1).ThenBy(entry => entry.Distance)
+            .Take(_visits.Size()).Select(entry => entry.State).ToArray();
+        foreach (State state in free)
+        {
+            // A guard that is held now changes its goal in its next step.
+            SendNow(state.Bot, goal, now);
+            goal.Heading++;
+            VisitsSent++;
+            if (state.Active)
+            {
+                Trips++;
+                Tally(state, 1, 0);
+                state.There = false;
+                state.Walking = true;
+                navigator.Go(state.Bot, ToUnity(goal.Position), now);
+            }
+        }
+
+        _visits.Tried(now, free.Length > 0);
+        note($"Errand: {free.Length} bots sent to your task place {goal.Name}: {string.Join(", ", free.Select(state => $"{state.Bot.Id} {state.Bot.BotType}"))}");
+    }
+
+    private static ActivityRequest Request(State state) =>
+        new(ModuleId.Errand, Activity.Objective, state.Place is { } place ? $"{state.Goal}: go to {place.Name}" : "guard its post");
+
+    private State StateOf(BotHandle bot, in BotSnapshot snapshot)
+    {
+        if (!_states.TryGetValue(bot.Id, out State? state))
+        {
+            state = new State(bot) { NextTry = snapshot.Time + SettleTime + (UnityEngine.Random.value * SettleSpread) };
+            _states.Add(bot.Id, state);
+        }
+
+        return state;
+    }
+
+    /// <returns>Why the errand is over, or null when the bot stays.</returns>
+    private string? Settle(State state, BotHandle bot, float now)
+    {
+        state.Failures = 0;
+        if (!state.There)
+        {
+            state.There = true;
+            if (state.Place is { } place)
+            {
+                Reached++;
+                Tally(state, 0, 1);
+                _planner!.Arrived(place);
+                state.Visited = true;
+                state.StayUntil = now + GoalRules.Stay(state.Goal, place, UnityEngine.Random.value);
+                if (bot.Group == BotGroup.Scav && state.Duty == Duty.Move)
+                {
+                    bot.Home = place.Position;
+                }
+
+                if (state.Goal == Goal.Loot && bot.Group == BotGroup.Pmc)
+                {
+                    if (_clusters.TryGetValue(place, out AILootPointsCluster? cluster))
+                    {
+                        bot.LootAround(cluster);
+                    }
+
+                    LeavePlace(state, now);
+                    return state.Ended = "loot here";
+                }
+
+                if (place.Kind == PlaceKind.Overlook)
+                {
+                    state.LootNext = true;
+                    state.Crouched = true;
+                    bot.SetHeight(0.3f);
+                }
+            }
+        }
+
+        state.NextLook = now + 1;
+        state.NextStroll = state.Place is { Kind: PlaceKind.Overlook } ? float.MaxValue : now + (state.Place is null ? 25 : 10) + (UnityEngine.Random.value * 25);
+        return null;
+    }
+
+    /// <summary>A few steps, so that nobody stands like a statue.</summary>
+    private void Stroll(State state, BotHandle bot, float now)
+    {
+        state.NextStroll = now + 15;
+        Vector3 goal = state.Place is { } place ? ToUnity(place.Position) + Around(state.Goal == Goal.Hunt ? HuntRadius : StrollRadius) : NextPost(bot);
+        if (NavMesh.SamplePosition(goal, out NavMeshHit ground, SampleRadius, NavMesh.AllAreas))
+        {
+            navigator.Go(bot, ground.position, now);
+            state.Walking = true;
+        }
+    }
+
+    private string NoWay(State state, BotHandle bot)
+    {
+        Unreachable++;
+        state.Failures++;
+        if (state.Place is { } place)
+        {
+            _planner!.Unreachable(place, bot.Id);
+            state.Place = null;
+            state.Visited = false;
+        }
+
+        return "no way there";
+    }
+
+    private void LeavePlace(State state, float now)
+    {
+        if (state.Place is { } place)
+        {
+            _planner?.Done(place, now, state.Visited);
+            state.Place = null;
+            state.Visited = false;
+        }
+    }
+
+    private void Tally(State state, int begun, int reached)
+    {
+        string name = state.Bot.Group == BotGroup.Scav ? $"scav, {(state.Place?.Kind == PlaceKind.PlayerTask ? "your task place" : state.Duty)}"
+            : state.Place?.Kind == PlaceKind.PlayerTask ? "PMC, your task place" : $"PMC, {state.Goal}, {state.Place?.Kind}";
+        (int allBegun, int allReached) = Purposes.GetValueOrDefault(name);
+        Purposes[name] = (allBegun + begun, allReached + reached);
+    }
+
+    private int Count(PlaceKind kind) => Places.Count(place => place.Kind == kind);
+
+    private Vector3 NextPost(BotHandle bot)
+    {
+        Vector3 home = ToUnity(bot.Home);
+        return NavMesh.SamplePosition(home + Around(_post.GuardRadius), out NavMeshHit ground, SampleRadius, NavMesh.AllAreas) ? ground.position : home;
+    }
+
+    private static Vector3 Around(float radius)
+    {
+        float angle = UnityEngine.Random.value * Mathf.PI * 2;
+        float distance = radius * (0.3f + (0.7f * UnityEngine.Random.value));
+        return new Vector3(Mathf.Cos(angle) * distance, 0, Mathf.Sin(angle) * distance);
+    }
+
+    private static Vector3 ToUnity(Vec3 point) => BotHandle.ToUnity(point);
+
+    private sealed class State(BotHandle bot)
+    {
+        public BotHandle Bot { get; } = bot;
+
+        public Goal Goal;
+        public Duty Duty;
+        public float DutyUntil;
+        public bool LootNext;
+        public bool Calm;
+        public bool Crouched;
+
+        /// <summary>Since when the game has kept the bot busy with a noise.</summary>
+        public float? NoiseSince;
+
+        /// <summary>It has just waited out one noise.</summary>
+        public bool Listened;
+        public int Failures;
+        public bool Visited;
+
+        /// <summary>Null while a scav guards its post.</summary>
+        public ErrandPlace? Place;
+        public float PlaceUntil;
+        public bool Active;
+        public bool Walking;
+        public bool There;
+        public string? Ended;
+        public float NextTry;
+        public float StayUntil;
+        public float NextLook;
+        public float NextStroll;
+    }
+}

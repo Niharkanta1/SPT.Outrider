@@ -29,7 +29,7 @@ Stop the freezes that failed path searches cause, and move bots safely for the o
 | Task | When |
 |---|---|
 | Locked doors: treat as closed unless the bot has the key or the door is open | M4 |
-| Avoid mines and border zones for held bots | M4 |
+| Avoid mines and border zones for held bots | Built in 0.10.2, not tested: a way that crosses a minefield or sniper zone is refused |
 | Walk quietly, normally or at a run, as the module asks | Run is built; quiet with M6 |
 | Several bots with one goal arrive at different spots | M5 |
 | Gap report for the remaining maps | As recordings arrive |

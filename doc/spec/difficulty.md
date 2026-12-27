@@ -1,6 +1,6 @@
 # Difficulty and personality
 
-**State:** built in 0.7.0 except recoil control, "Aim at" and offsets as settings; raid test pending (M3b). Requirements: FR-011, FR-012.
+**State:** built in 0.7.0, levels per bot in 0.11.0, except recoil control, "Aim at" and offsets as settings; raid test pending (M3b). Requirements: FR-011, FR-012.
 
 ## Purpose
 
@@ -28,34 +28,30 @@ Each runs from 0 to 100. **50 is the game's own value.** One step rule for all: 
 
 **Where it aims** is a choice, not a slider: *Game* (default), *Body* or *Any visible part*. Headshots stay possible by chance in all three.
 
-### Presets
+### Levels (0.11.0, not tested)
 
-| Slider | Easy | Normal | Hard | Realistic |
-|---|---:|---:|---:|---:|
-| Reaction | 25 | 50 | 65 | 55 |
-| Aim speed | 30 | 50 | 65 | 60 |
-| Accuracy | 25 | 50 | 65 | 50 |
-| Recoil control | 30 | 50 | 65 | 40 |
-| Sight range | 40 | 50 | 55 | 45 |
-| Hearing range | 40 | 50 | 55 | 50 |
+**Decided by the user (2026-12-27):** bots of one kind differ, and bosses and elites are deadly every time. Every bot draws its level when it appears:
 
-- **Vanilla** is a fifth choice: Outrider touches none of these values.
-- **Realistic** is quick up close, but automatic fire at range misses a lot.
-- **Custom** uses your own sliders. The other presets ignore them.
+| Bots | Easy | Normal | Hard | Very hard | Deadly |
+|---|---:|---:|---:|---:|---:|
+| Scavs, sniper scavs | 10% | 70% | 20% | - | - |
+| PMCs | 10% | 40% | 40% | 10% | - |
+| Bosses, guards, cultists, raiders, rogues | - | - | - | - | 100% |
 
-### By bot type
+| Slider | Scav easy | normal | hard | PMC easy | normal | hard | very hard | Deadly |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Reaction | 55 | 75 | 95 | 60 | 80 | 100 | 120 | 130 |
+| Aim speed | 60 | 85 | 105 | 65 | 90 | 110 | 120 | 125 |
+| Accuracy | 30 | 45 | 60 | 40 | 55 | 70 | 78 | 80 |
+| Sight range | 45 | 50 | 55 | 50 | 52 | 56 | 60 | 60 |
+| Hearing range | 45 | 50 | 55 | 50 | 52 | 56 | 60 | 60 |
 
-Added to the preset, then limited to 0 to 100.
-
-| Type | Offset | Why |
-|---|---:|---|
-| Scavs | -10 | Sloppy |
-| Player scavs | 0 | Mixed |
-| PMCs | +5 | Trained |
-| Raiders and Rogues | +10 | Professional |
-| Bosses and followers | 0 | Already tuned by the game; only changed when you switch it on |
-
-Each bot also gets its own offset between -8 and +8, fixed for the raid, so a group is never five copies of one bot. With Quartermaster on, PMC level adds -5 to +5.
+- A normal scav reacts like an ordinary person but still shoots a little worse than in the unmodded game.
+- Values over 100 follow the same step rule, up to 150. The game's aim time also has a fixed part that no value removes.
+- The setting is called "Bot skill". **Mixed** is the default. Easy, Normal, Hard and Very hard put all scavs and PMCs at one level; **Custom** uses the sliders; **Vanilla** touches nothing. The shares for Mixed are settings, too.
+- Bosses are deadly with every choice except Vanilla, unless "Bosses are always deadly" is off. Deadly bots do not panic under fire.
+- Each bot gets its own offset between -4 and +4. Infected, the BTR gunner and event characters are left alone.
+- Until 0.10.3 there was one preset for all, "Normal", with -10 for scavs. That made them aim 20% slower than the unmodded game, one cause of their slow reactions.
 
 ### Limits no preset can break
 

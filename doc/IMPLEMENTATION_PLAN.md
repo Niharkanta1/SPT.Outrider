@@ -149,6 +149,7 @@ Spec: `spec/magpie.md`.
 - [ ] Measure what the game's own looting already does. Visits measured from old recordings (`spec/magpie.md`): PMCs loot often. What they take is recorded since 0.9.0; raid pending.
 - [ ] Loot own kills with the game's own body search. Built in 0.9.0; raid pending.
 - [ ] Prove that a held bot can run and cancel the game's own item moves.
+- [ ] Looting takes 5 to 20 s by size, and bots check bodies of others (built in 0.12.0; raid pending).
 - [ ] Loot index built at raid start and updated by loot events.
 - [ ] Avoid mines and locked doors while a module moves a bot.
 - [ ] Choose, reserve, approach, open, search and take.
@@ -165,6 +166,8 @@ Spec: `spec/errand.md`.
 - [ ] Developer key that saves places for our own map data.
 - [ ] Objectives from in-scene quest zones plus our own per-map JSON. Built in 0.8.0 from quest zones and the map's bot areas, including places of the player's own tasks; raid pending. Our own JSON only if these are not enough.
 - [ ] Scavs stay near their post (0.8.0; raid pending).
+- [ ] Goals for PMCs, duties for scavs, letting go of old noises, visits to the player's task places (built in 0.12.0; raid pending).
+- [ ] Take loot out of airdrops.
 - [ ] Scoring by distance, value, direction and crowding.
 - [ ] Steps: travel, hold, search area, loot area (asks Magpie), extract.
 - [ ] Followers stay with their leader.
@@ -196,7 +199,7 @@ Specs: `spec/muster.md` and `spec/quartermaster.md`. Both need a small server pa
 - [ ] Server project with a proof: one hook in bot generation, called once per bot.
 - [ ] Find out whose level the server uses in a headless raid.
 - [ ] Quartermaster: item ratings, tiers, level policy, offline test with 1,000 bots per tier.
-- [ ] Muster: order one group at a chosen point; then the plan for a whole raid, limits and distance checks. Hostility between PMCs and scavs comes with a least number of living scavs, so that PMCs cannot empty the map.
+- [ ] Muster (built in 0.10.0 without a server part; placement and hostility work, refill by count works since 0.11.0): order one group at a chosen point; then the plan for a whole raid, limits and distance checks. Hostility between PMCs and scavs comes with a least number of living scavs, so that PMCs cannot empty the map.
 - [ ] Turn each off automatically when another mod does the same job.
 - [ ] Benchmark again, since more living bots cost more.
 

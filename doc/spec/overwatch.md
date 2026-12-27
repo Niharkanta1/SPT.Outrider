@@ -1,6 +1,6 @@
 # Overwatch: combat
 
-**State:** in progress (M3). Requirements: FR-004 to 008. Skill and character of a bot: [difficulty.md](difficulty.md). Teamwork: [squads.md](squads.md).
+**State:** in progress (M3). 0.11.0 adds shooting at once and a longer memory, not tested. Requirements: FR-004 to 008. Skill and character of a bot: [difficulty.md](difficulty.md). Teamwork: [squads.md](squads.md).
 
 ## Purpose
 
@@ -15,7 +15,8 @@ Measured in recordings of 20 raids.
 | Seeing and hearing | Mostly fair: a player who moved unseen was known exactly in about 1% of samples | Stays native; strength set by difficulty |
 | Aiming and shooting | Works | Stays native; strength set by difficulty |
 | Holding, shooting from cover | Works; 57% of fighting time is holding | Stays native |
-| Losing the target | Bots stay where they are | **Search** |
+| A clear shot while holding, walking or searching | These actions contain no shooting | **Shoot at once** |
+| Losing the target | Bots stay where they are, and forget it after about 50 s | **Search**, **Remember** |
 | Fire in the open | In 238 of 450 cases the bot was still within 3 m after 5 s | **Run to cover** |
 | Badly hurt | Nothing that looks like a retreat | **Retreat, reload, heal** |
 | Hearing a shot far away | To measure | Investigate |
@@ -79,6 +80,24 @@ The game's own holding after a sound already looks like this.
 - **Does:** leans around the edge that the game knows for that cover place: slowly (3 s), quickly (0.9 s) or three very short times. Behind low cover without an edge it stands up for 1.4 s. Calm bots watch, bold ones look briefly, nervous ones jiggle.
 - **Ends:** sees the enemy (the game's combat takes over at once), comes under fire, or is done. Then a pause of 6 to 22 s.
 - **Left out:** jump peeks. The game lets bots jump, but they lose their aim. Maybe later for the Elite preset.
+
+### 8. Shoot at once (built in 0.11.0, not tested)
+
+- **Found:** the game's action for holding a position only looks and reloads; it never aims or shoots. A bot in cover chooses holding instead of attacking.
+- **Measured** on Customs with 0.10.3: from first sight to first shot, scavs took 2.3 s, PMCs 3.4 s and bosses 1.8 s (medians). Outrider itself was part of the cause: it made scavs aim 20% slower than the game does.
+- **Starts:** the bot sees its enemy, nothing stands in the line of fire, it has not shot for 1 s, and its reaction time is over: about 0.45 s for an easy scav, 0.35 s normal, 0.2 s for a hard PMC, 0.05 s for the best. Not while it heals or reloads, nor under fire on its way to cover.
+- **Does:** runs the game's own action for shooting from the spot, once per brain update as the game does. Aim, spread and trigger stay the game's.
+- **Ends:** after 4 s, after 0.7 s without a line of fire, or when hit. Then the game or another behaviour goes on.
+- Not for bosses, which Outrider never holds. They only get faster through their skill.
+- The report splits the time to the first shot: sight to clear line of fire, and from there to the shot.
+
+### 9. Remember (built in 0.11.0, not tested)
+
+- **Found:** the game drops a lost enemy after about 50 s. A retreat with treatment took 45 to 68 s, so the bot came out of it knowing nothing and went back on patrol.
+- Every bot keeps its own note: the last enemy, where it believed that enemy to be, and since when. It lasts 90 to 240 s, depending on persistence. It holds nothing the bot did not know, and is dropped when that enemy dies.
+- **Hiding goes on** when the game forgets the enemy; the bot keeps looking towards the remembered place while it heals.
+- **Afterwards** a bolder, healthy bot goes there and searches as in 3. A careful or hurt one, or a scav too far from its post, stays and watches that direction for 15 to 40 s. Once per piece of news.
+- **Any enemy it notices, the old or a new one, ends this at once**, and the bot fights.
 
 ## Rules against odd behaviour
 

@@ -1,0 +1,191 @@
+using BepInEx.Configuration;
+using BepInEx.Unity.IL2CPP.Configuration;
+using Outrider.Core;
+using UnityEngine;
+
+namespace Outrider.Plugin;
+
+/// <summary>Player settings. BepInEx keeps numbers inside the ranges given here.</summary>
+internal sealed class PluginSettings
+{
+    private readonly Dictionary<ModuleId, ConfigEntry<bool>> _modules = [];
+
+    public PluginSettings(ConfigFile config)
+    {
+        Module(ModuleId.Trailhead, true, "Navigation. Skips path searches that are bound to fail, which freeze the game on large maps. Takes effect in the next raid.");
+        Module(ModuleId.Overwatch, true, "Combat. Bots run to cover under fire, peek out of it, retreat to heal when badly hurt, and look for a target they lost. Takes effect in the next raid.");
+        Module(ModuleId.Magpie, true, "Looting. Bots search the bodies of those they killed and sometimes others, and looting takes a realistic time. The game's own looting goes on in any case. Takes effect in the next raid.");
+        Module(ModuleId.Errand, true, "Objectives. PMCs loot, do tasks and hunt; scavs guard, roam a little and rarely change place. Takes effect in the next raid.");
+        Module(ModuleId.Muster, true, "Bot placement. Brings new PMC and scav groups later in the raid, far from you and out of sight. The game itself still fills the map at the start. Not on the Lab and other special maps. Takes effect in the next raid.");
+        Module(ModuleId.Blackbox, true, "Records what every bot does, for the raid report. Changes no behaviour. Takes effect in the next raid.");
+
+        Difficulty = config.Bind("Difficulty", "Bot skill", DifficultyPreset.Mixed,
+            "How well bots see, react and shoot. Mixed: every bot draws its own level, in the shares below. Easy to VeryHard: all scavs and PMCs at that level. Custom: the sliders below. Vanilla: the game's own values, untouched. Needs Overwatch. Takes effect in the next raid.");
+        DeadlyBosses = config.Bind("Difficulty", "Bosses are always deadly", true, "Bosses, their guards, cultists, raiders and rogues get the highest level with every setting except Vanilla. Off: they keep the game's own values.");
+        ScavEasy = Share("Easy scavs, percent", 10);
+        ScavHard = Share("Hard scavs, percent", 20);
+        PmcEasy = Share("Easy PMCs, percent", 10);
+        PmcHard = Share("Hard PMCs, percent", 40);
+        PmcVeryHard = Share("Very hard PMCs, percent", 10);
+        Reaction = Slider("Reaction", "How fast a bot notices what it could see.");
+        AimSpeed = Slider("Aim speed", "How fast a bot aims.");
+        Accuracy = Slider("Accuracy", "How close its shots land.");
+        Sight = Slider("Sight range", "How far it sees. Weather and night still count.");
+        Hearing = Slider("Hearing range", "How far it hears.");
+        Personality = config.Bind("Personality", "Profile", PersonalityChoice.Mixed,
+            "What bots prefer to do. Mixed: every bot draws its own, depending on its type. Needs Overwatch. Takes effect in the next raid.");
+        Peek = config.Bind("Combat", "Peek", true, "Bots in cover lean out or look over it when they lost sight of their enemy.");
+        ScavLeash = config.Bind("Objectives", "Scavs stay within, metres", 60,
+            new ConfigDescription("How far a calm scav may go from the place where it appeared. 0: it roams as the game likes. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 300)));
+        PlayerTasks = config.Bind("Objectives", "PMCs visit your task places", true,
+            "PMC groups prefer places where you have an open task. They know the place, never where you are. Works for the player on this machine, not for Fika clients. Takes effect in the next raid.");
+        GoalLoot = Percent("Objectives", "PMCs go looting, percent", 60, "How often a PMC sets out for a place with loot. The three shares need not add up to 100. Takes effect in the next raid.");
+        GoalQuest = Percent("Objectives", "PMCs go questing, percent", 30, "How often a PMC sets out for a place that belongs to a task.");
+        GoalHunt = Percent("Objectives", "PMCs go hunting, percent", 10, "How often a single PMC sets out for airdrops, homes of bosses and the richest places. Groups do it four times as often. PMCs with a sniper rifle also watch from high places.");
+        ScavRoam = Percent("Objectives", "Scavs roam and loot, percent", 20, "How often a scav strolls and loots near its post instead of guarding it. Takes effect in the next raid.");
+        ScavMove = Percent("Objectives", "Scavs change place, percent", 10, "How often a scav moves to a neighbouring place, up to 200 m away, which becomes its new post.");
+        LootTime = config.Bind("Looting", "Looting time, percent", 100,
+            new ConfigDescription("100: 5 to 20 s for a container or a body, longer for bigger containers and backpacks. 0: as fast as the game does it. Needs Magpie. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 300)));
+        LeastPmcs = config.Bind("Placement", "Fewest PMCs alive", 5,
+            new ConfigDescription("When fewer PMCs are alive, new groups come, far from you and out of sight. The number is for a large map; Factory gets 40 percent of it, Ground Zero 50, Reserve 90, Streets 110. Stops 5 minutes before the end. 0: none. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 12)));
+        LeastScavs = config.Bind("Placement", "Fewest scavs alive", 20,
+            new ConfigDescription("The same for scavs. More bots cost frame time.", new AcceptableValueRange<int>(0, 30)));
+        Hostility = config.Bind("Placement", "PMCs against scavs", HostilityChoice.Balanced,
+            "How often a PMC group and a scav group are enemies. AsSpt: untouched. Balanced: PMCs attack 60 percent of scav groups, scavs 40 percent of PMC groups, so that scavs do not die out. Wiki: always, as in the live game. Custom: the two sliders below. Bots that are not enemies still defend themselves. Never changes how bots see you.");
+        PmcsAttackScavs = config.Bind("Placement", "PMCs attack scavs, percent", 60,
+            new ConfigDescription("For Custom only.", new AcceptableValueRange<int>(0, 100)));
+        ScavsAttackPmcs = config.Bind("Placement", "Scavs attack PMCs, percent", 40,
+            new ConfigDescription("For Custom only.", new AcceptableValueRange<int>(0, 100)));
+        MaxEvaluations = config.Bind("Performance", "Bot evaluations per frame", 4,
+            new ConfigDescription("Upper limit. Lower spreads the work over more frames.", new AcceptableValueRange<int>(1, 20)));
+        RecordingSize = config.Bind("Blackbox", "Largest recording in MB", 32,
+            new ConfigDescription("Recording stops for that raid at this size.", new AcceptableValueRange<int>(1, 256)));
+        RecordingsKept = config.Bind("Blackbox", "Recordings to keep", 10,
+            new ConfigDescription("Older recordings are deleted when a raid starts.", new AcceptableValueRange<int>(1, 100)));
+
+        Module(ModuleId.Developer, false,
+            "Takes over idle bots one after another, moves them and gives them back. For testing only: bots will walk to random places.",
+            "Developer", "Takeover test");
+        TestCount = config.Bind("Developer", "Takeovers per raid", 20,
+            new ConfigDescription("Number of completed takeovers to aim for.", new AcceptableValueRange<int>(1, 100)));
+        TestConcurrency = config.Bind("Developer", "Bots at once", 3,
+            new ConfigDescription("How many bots may be under test together.", new AcceptableValueRange<int>(1, 10)));
+        Practice = config.Bind("Developer", "Practice mode", false,
+            "For testing: you take no damage. Bots still see you and shoot. Works at once, in solo or as host only. The raid report says that it was on.");
+        Mark = config.Bind("Developer", "Mark this moment",
+            new KeyboardShortcut(KeyCode.F7, KeyCode.LeftControl), "Press when a bot does something odd. The recording then names the time, the place and the nearest bots. Solo or host only.");
+        Script = config.Bind("Developer", "Start the scripted test",
+            new KeyboardShortcut(KeyCode.F8, KeyCode.LeftControl), "Removes the ordinary bots of this raid and sends waves of test bots, each to check one feature. You take no damage meanwhile. Press again to stop. Solo or host only.");
+        TakeNearest = config.Bind("Developer", "Send nearest bot to aim point",
+            new KeyboardShortcut(KeyCode.F5, KeyCode.LeftControl), "Needs the takeover test to be on. Solo or host only.");
+        ReleaseAll = config.Bind("Developer", "Release all bots",
+            new KeyboardShortcut(KeyCode.F6, KeyCode.LeftControl), "Returns every controlled bot to the game's AI.");
+
+        void Module(ModuleId id, bool on, string text, string section = "Modules", string? key = null) =>
+            _modules[id] = config.Bind(section, key ?? id.ToString(), on, text);
+
+        ConfigEntry<int> Percent(string section, string key, int percent, string text) => config.Bind(section, key, percent,
+            new ConfigDescription(text, new AcceptableValueRange<int>(0, 100)));
+
+        ConfigEntry<int> Share(string key, int percent) => config.Bind("Difficulty", key, percent,
+            new ConfigDescription("For Mixed only. The rest is normal.", new AcceptableValueRange<int>(0, 100)));
+
+        ConfigEntry<int> Slider(string key, string text) => config.Bind("Difficulty", key, 50,
+            new ConfigDescription(text + " 50 is the game's own value, 0 is half as good, 100 twice as good. Used by the Custom preset only.", new AcceptableValueRange<int>(0, 100)));
+    }
+
+    public ConfigEntry<DifficultyPreset> Difficulty { get; }
+
+    public ConfigEntry<int> Reaction { get; }
+
+    public ConfigEntry<int> AimSpeed { get; }
+
+    public ConfigEntry<int> Accuracy { get; }
+
+    public ConfigEntry<int> Sight { get; }
+
+    public ConfigEntry<int> Hearing { get; }
+
+    public ConfigEntry<bool> DeadlyBosses { get; }
+
+    public ConfigEntry<int> ScavEasy { get; }
+
+    public ConfigEntry<int> ScavHard { get; }
+
+    public ConfigEntry<int> PmcEasy { get; }
+
+    public ConfigEntry<int> PmcHard { get; }
+
+    public ConfigEntry<int> PmcVeryHard { get; }
+
+    public ConfigEntry<PersonalityChoice> Personality { get; }
+
+    public ConfigEntry<bool> Peek { get; }
+
+    public ConfigEntry<int> ScavLeash { get; }
+
+    public ConfigEntry<bool> PlayerTasks { get; }
+
+    public ConfigEntry<int> GoalLoot { get; }
+
+    public ConfigEntry<int> GoalQuest { get; }
+
+    public ConfigEntry<int> GoalHunt { get; }
+
+    public ConfigEntry<int> ScavRoam { get; }
+
+    public ConfigEntry<int> ScavMove { get; }
+
+    public ConfigEntry<int> LootTime { get; }
+
+    public ConfigEntry<int> LeastPmcs { get; }
+
+    public ConfigEntry<int> LeastScavs { get; }
+
+    public ConfigEntry<HostilityChoice> Hostility { get; }
+
+    public ConfigEntry<int> PmcsAttackScavs { get; }
+
+    public ConfigEntry<int> ScavsAttackPmcs { get; }
+
+    public ConfigEntry<bool> Practice { get; }
+
+    public ConfigEntry<KeyboardShortcut> Mark { get; }
+
+    public ConfigEntry<KeyboardShortcut> Script { get; }
+
+    public ConfigEntry<int> MaxEvaluations { get; }
+
+    public ConfigEntry<int> RecordingSize { get; }
+
+    public ConfigEntry<int> RecordingsKept { get; }
+
+    public ConfigEntry<int> TestCount { get; }
+
+    public ConfigEntry<int> TestConcurrency { get; }
+
+    public ConfigEntry<KeyboardShortcut> TakeNearest { get; }
+
+    public ConfigEntry<KeyboardShortcut> ReleaseAll { get; }
+
+    public MusterSettings ReadMuster() => new(LeastPmcs.Value, LeastScavs.Value);
+
+    public GoalShares ReadGoals() => new(GoalLoot.Value, GoalQuest.Value, GoalHunt.Value);
+
+    public DutyShares ReadDuties() => new(ScavRoam.Value, ScavMove.Value);
+
+    public LevelShares ReadShares() => new(ScavEasy.Value, ScavHard.Value, PmcEasy.Value, PmcHard.Value, PmcVeryHard.Value);
+
+    public Skill ReadSkill() => new(Reaction.Value, AimSpeed.Value, Accuracy.Value, Sight.Value, Hearing.Value);
+
+    public ModuleSet ReadModules()
+    {
+        ModuleSet set = default;
+        foreach ((ModuleId id, ConfigEntry<bool> entry) in _modules)
+        {
+            set = set.With(id, entry.Value);
+        }
+
+        return set;
+    }
+}

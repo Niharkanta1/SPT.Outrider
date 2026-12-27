@@ -1,6 +1,6 @@
 # Muster: bot placement
 
-**State:** spec only (1.1). Requirements: FR-029.
+**State:** first part built, placement and hostility proven in raids; refill by count built in 0.11.0, not tested. See "Already built". Requirements: FR-029.
 
 ## Purpose
 
@@ -16,6 +16,8 @@ What a bot wears and carries is a separate module, [quartermaster.md](quartermas
 
 ## Design
 
+**Changed while building (0.10.0): no server part.** The game itself already fills the map at the start, and its table of enemies can be changed on the client. **Measured** in 13 normal raids of 10 to 22 minutes: PMCs fall from 6-11 after one minute to 1-5 after 15 to 21 minutes, scavs from 7-22 to 3-7. So Muster leaves the start, the bosses and the game's own waves alone and only adds groups later. Outrider stays one mod, and a raid without bots cannot happen. The parts below that split the start of the raid or need a server are kept as ideas, not as plan.
+
 Two parts, one switch:
 
 | Part | Runs on | Job |
@@ -25,7 +27,25 @@ Two parts, one switch:
 
 If one of the two is missing, Muster stays off and the game spawns as usual. A raid without any bots must be impossible.
 
-## The plan of a raid
+## Refill by count (0.11.0)
+
+**Decided by the user (2026-12-27):** refills follow the number of living bots, not the clock. The time plan and the limits further down are replaced by this section.
+
+| | Factory | Ground Zero | Reserve | Customs, Interchange, Shoreline, Woods, Lighthouse | Streets |
+|---|---:|---:|---:|---:|---:|
+| Share of a large map | 0.4 | 0.5 | 0.9 | 1 | 1.1 |
+| Fewest PMCs alive | 2 | 3 | 5 | 5 | 6 |
+| Fewest scavs alive | 8 | 10 | 18 | 20 | 22 |
+| Nobody is added above | 14 | 18 | 32 | 35 | 39 |
+
+- Below a number, new groups come until it is reached again: PMCs in groups of 1 to 4 with 45 to 90 s between them, scavs in groups of 1 to 3 with 15 to 30 s. The first pause begins with the loss, so a kill is not replaced in the same moment.
+- From 60 s after the start until 5 minutes before the end. An empty large map is full after about 5 minutes.
+- Both numbers are settings (0 to 12 and 0 to 30). There is no limit per raid any more.
+- All rules for places still count: far from players, out of sight, away from minefields. On small maps the distances between groups shrink with the map.
+- **Measured:** a frame takes about 0.25 ms longer per additional living bot (7.3 ms with 24 bots, 9.2 ms with 32 on Interchange).
+- If many bosses and starting PMCs are alive, the total limit can hold scavs below their number until some die. The report shows for how much of the raid the numbers held.
+
+## The plan of a raid (replaced for refills)
 
 Drawn while the raid loads.
 
@@ -171,5 +191,17 @@ Rules for player scavs (karma, warnings) stay with the game. Before building, ch
 - [ ] With Muster off, or its server part missing, raids are exactly as before.
 
 ## Already built
+
+**0.10.0, placement tested in the game on 2026-12-26 (script on Woods, 21 minutes on Interchange). Hostility failed: 2% of pairs were enemies instead of 60%. 0.10.3 uses its own dice, proven on Customs and Woods on 2026-12-27: 65 to 68% of PMCs hostile to a scav, 38 to 39% the other way. The planner described here was replaced in 0.11.0:**
+
+- `MusterPlanner` (Core): later PMC groups of 1 to 4, together 60% of the map's PMC places, between 15 and 60% of the raid; scav waves of 1 to 3 every 3 to 6 minutes, after 1 to 2 minutes when fewer than 40% of the scav places are filled; at most 1.5 times the scav places per raid; nobody in the last 5 minutes. Limits per map as in the table above. No new group while frames took over 25 ms for 30 s.
+- `Muster` (Plugin): the place is chosen when the bots are ready. Checks 1, 2 (sight at any distance), 3, 4 and 5; scavs also keep 100 m from PMCs. Without a good place it tries again after 20 s, five times.
+- `Hostility`: decides once per pair of groups with its own dice and puts the enemies into the game's list of single enemies (`EnemiesByPairLogic`), because the game's own chance per type never made an enemy (measured on Woods, 2026-12-26). PMCs and scavs are taken out of the table in the raid's map data, which is undone after the raid. With "As SPT" nothing is changed, so PMCs then rarely attack scavs first. The report shows how many pairs really were enemies.
+- Off on the Lab, the Labyrinth and other maps with special rules.
+- Not built: player scavs, boss chances, profiles ordered ahead, 200 m rule for the view, detecting other spawn mods, settings per map.
+
+**Found:** bots of the same side in the same zone join one native group, so a group from Muster shares what it knows. Whether it also has a leader is shown by the scripted test.
+
+**Earlier:**
 
 `BotWaves` (0.9.2) brings a group of any type into a running raid at chosen spawn points: the server makes the profiles, `SpawnChoice` picks one area near the wanted place, and the game creates the bots in the same way as boss groups, past the limits for ordinary waves. Only the scripted test uses it so far (`../TEST_SESSION.md`). Proven on Interchange on 2026-12-26 with 0.9.2: ten bots of two types ordered at once all came within 4 s and stood on the ground, in every later wave as well, and the longest frames were 20 to 69 ms. Removing 25 bots in one frame took 68 ms, so bots are now removed one per tick (0.9.3). One frame of 872 ms came while ten bots appeared on Woods (0.9.4 run); Outrider used 0.03 ms of it. Its cause is unknown, so Muster should bring bots in smaller groups.

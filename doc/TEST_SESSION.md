@@ -1,30 +1,34 @@
 # Tests in a raid
 
-For builds from 0.9.4 on. There are two kinds: the scripted test checks every feature one after another, a normal raid shows how it feels.
+For builds from 0.10.0 on. There are two kinds: the scripted test checks every feature one after another, a normal raid shows how it feels.
 
 ## Scripted test
 
 1. Start any raid alone, or as Fika host. Not through the headless: it has no player to act around. Customs, Woods or Interchange, at daytime. Factory is too small for the quiet scenes.
 2. Press **Ctrl+F8** wherever you are. You take no damage until the test ends. The ordinary bots disappear; bosses stay.
-3. The script looks up to a minute for a place that suits all scenes, away from bosses, and moves you there. If you walk away, it brings you back before the next wave.
+3. The script looks up to a minute for a place that suits all scenes, away from bosses and minefields, and moves you there. If you walk away, it brings you back before the next wave.
 4. Do nothing but watch. The game names every wave on screen. Do not shoot: a killed bot counts as a failure.
 5. After the message "Scripted test over", leave the raid and close the game. The raid is empty then.
 
-Ctrl+F8 again stops the test early. It takes about 5 to 15 minutes.
+Ctrl+F8 again stops the test early. It takes about 8 to 18 minutes.
 
 | Wave | What the script does | Good when |
 |---|---|---|
 | Spawn ten bots at once | 4 PMCs and 6 scavs | all come, all stand on the ground |
+| Placed far away and out of sight | Muster brings 3 PMCs as in a normal raid | none appears too close or in your sight |
+| Scavs shoot in time | 3 scavs meet you in the open | first shot within 2 s of a clear line of fire |
+| PMCs shoot in time | The same with 3 PMCs | within 1.4 s |
 | Retreat and heal, twice | 3 PMCs in a fight with you lose 60% of their health | a treatment helps |
 | Calm bot treats its wounds | 2 PMCs and a scav are hurt far from you; only the PMCs count | their health goes up |
 | Hit while healing | 3 PMCs are hit just after they began | ready to fight within 6 s |
 | Peek | 3 PMCs lose sight of you, in cover | they peek |
 | Search for a lost target | 2 PMCs lose sight of you | they look at a place or find you |
+| Remember an enemy the game forgot | 3 careful PMCs lose sight of you for about a minute | they watch or search the place where you were |
 | Loot its own kill | 2 PMCs each kill a scav, far from you | they search the body |
 | Scav goes back to its post | 2 scavs are put 75 to 105 m from their post | they come back within the limit |
 | PMC goes to a task place | 1 PMC gets a place 45 to 80 m away | it arrives |
 
-The raid report has a table "Scripted test" with the place, the result, the longest frame and the reason for every bot. "Not tested" means that the scene could not be set up, for example because the place has no fitting cover. That says nothing about the feature.
+The raid report has a table "Scripted test" with the place, the result, the longest frame and the reason for every bot. "Not tested" means that the scene could not be set up, for example because the place has no fitting cover. That says nothing about the feature. During and after a scripted test Muster brings nobody by itself, so its refills need a normal raid of 15 minutes or more: see "Bot placement" in the report.
 
 # Normal raids
 
@@ -48,11 +52,20 @@ Hunger and thirst can still run out in a long raid. Take food and water.
 
 | Raid | Why |
 |---|---|
-| Interchange | Done on 2026-12-26 with 0.9.0 |
-| Customs | Next, with 0.9.1: healing during a retreat, looting own kills. Compares with all earlier recordings |
+| Interchange | Done on 2026-12-27 with 0.11.0 |
+| Customs | Done on 2026-12-27 with 0.10.3. Next, with 0.12.0, 20 minutes or more: goals, noises, looting time |
 | Factory | Not needed for now |
 
 If you can, have an open task with a place on one of these maps. PMC groups should come there.
+
+## What to watch with 0.12.0
+
+- Do PMCs still stand somewhere without a reason? If so, press Ctrl+F7 next to them.
+- Does looting look right, 5 to 20 s?
+- Do scavs guard, and only sometimes walk to another place?
+- After the raid: "Trips" and the lines below it in "Feature checks", "Noises let go", and the looting times.
+
+To see bots at your task places, choose a map where one of your open tasks has a place.
 
 ## Afterwards
 

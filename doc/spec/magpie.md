@@ -1,6 +1,6 @@
 # Magpie: looting
 
-**State:** first part built in 0.9.0; in its first raid (Interchange, 2026-12-26) 2 of 3 searches finished. Bots loot their own kills, and the raid report shows what bots take. Requirements: FR-023.
+**State:** looting time and bodies of others built in 0.12.0, not tested in a raid. First part built in 0.9.0; in its first raid (Interchange, 2026-12-26) 2 of 3 searches finished. Bots loot their own kills, and the raid report shows what bots take. Requirements: FR-023.
 
 ## Purpose
 
@@ -24,6 +24,11 @@ So Magpie is **not** a second looting system. It decides *whether*, *where*, *wh
 - **Interrupted:** the game's own cancel ends a running item move. The body stays free for others.
 - **Measured from now on:** every visit to a body or loot point, by the game or by us: items and value before and after, new weapon, time.
 - **Left out until the numbers show a need:** our own choice of containers, reservations, prices and gear rules below.
+
+## Built in 0.12.0
+
+- **Looting takes time:** 5 to 20 s, by the number of cells. Before, the game took the first thing 3 to 10 s after it reached any container. A bot now searches 2 to 10 s longer, depending on the container. At a body it kneels 8 to 20 s, depending on backpack, rig and pockets. "Looting time, percent" changes that; 0 gives the game's own speed.
+- **Bodies of others:** a calm bot that sees a body within 30 m decides once. Reckless bots (aggression 75 or more) always go, at once. Other PMCs go in half of the cases and scavs in 30%, after they were calm for 5 to 25 s.
 
 ## First step: measure
 

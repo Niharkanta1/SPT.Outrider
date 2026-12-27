@@ -1,0 +1,144 @@
+using Outrider.Core;
+using Xunit;
+
+namespace Outrider.Tests;
+
+public class GoalTests
+{
+    private static readonly GoalShares Goals = new();
+
+    private static Personality Who(float aggression) => new(PersonalityProfile.Tactical, aggression, 50, 50, 50);
+
+    private static ErrandPlace Place(int id, float x, PlaceKind kind, float weight = 1, bool hot = false) =>
+        new(id, $"p{id}", new Vec3(x, 0, 0)) { Kind = kind, Weight = weight, Hot = hot };
+
+    private static double Share(Goal goal, bool group, bool sniper = false)
+    {
+        int hits = 0;
+        for (int i = 0; i < 1000; i++)
+        {
+            hits += GoalRules.Draw(Goals, group, sniper, (((i * 7) % 1000) / 1000f, i / 1000f)) == goal ? 1 : 0;
+        }
+
+        return hits / 1000.0;
+    }
+
+    [Fact]
+    public void SinglePmcsLootQuestAndRarelyHunt()
+    {
+        Assert.Equal(0.6, Share(Goal.Loot, false), 2);
+        Assert.Equal(0.3, Share(Goal.Quest, false), 2);
+        Assert.Equal(0.1, Share(Goal.Hunt, false), 2);
+        Assert.Equal(0, Share(Goal.Overlook, false));
+    }
+
+    [Fact]
+    public void GroupsHuntOftenAndSnipersWatch()
+    {
+        Assert.Equal(0.31, Share(Goal.Hunt, true), 2);
+        Assert.InRange(Share(Goal.Overlook, false, sniper: true), 0.35, 0.45);
+    }
+
+    [Fact]
+    public void SharesOfZeroStillGiveAGoal() => Assert.Equal(Goal.Loot, GoalRules.Draw(new GoalShares(0, 0, 0), true, false, (0.5f, 0.5f)));
+
+    [Fact]
+    public void ScavsMostlyGuard()
+    {
+        var shares = new DutyShares();
+        Duty[] drawn = Enumerable.Range(0, 100).Select(i => GoalRules.Draw(shares, i / 100f)).ToArray();
+        Assert.Equal(70, drawn.Count(duty => duty == Duty.Guard));
+        Assert.Equal(20, drawn.Count(duty => duty == Duty.Roam));
+        Assert.Equal(10, drawn.Count(duty => duty == Duty.Move));
+    }
+
+    [Fact]
+    public void EveryGoalGetsAFittingPlaceOrAnotherGoal()
+    {
+        ErrandPlace loot = Place(0, 100, PlaceKind.Loot), task = Place(1, 100, PlaceKind.Task), boss = Place(2, 300, PlaceKind.Boss);
+        var planner = new ErrandPlanner([loot, task, boss], new ErrandSettings(), () => 0.5f);
+        Assert.Equal((boss, Goal.Hunt), planner.Choose(1, default, 0, Goal.Hunt));
+        Assert.Equal((task, Goal.Quest), planner.Choose(2, default, 0, Goal.Quest));
+        Assert.Equal((loot, Goal.Loot), planner.Choose(3, default, 0, Goal.Overlook)); // No high place on this map.
+        loot.Gone = task.Gone = boss.Gone = true;
+        Assert.Null(planner.Choose(4, default, 0, Goal.Loot));
+        var drop = Place(3, 400, PlaceKind.Airdrop);
+        planner.Add(drop);
+        Assert.Equal((drop, Goal.Hunt), planner.Choose(4, default, 0, Goal.Loot));
+    }
+
+    [Fact]
+    public void AMapWithOnlyAreasStillKeepsBotsMoving()
+    {
+        ErrandPlace zone = Place(0, 100, PlaceKind.Zone);
+        var planner = new ErrandPlanner([zone], new ErrandSettings(), () => 0.5f);
+        Assert.Same(zone, planner.Choose(1, default, 0, Goal.Hunt)?.Place);
+    }
+
+    [Fact]
+    public void DistantNoisesDoNotStopABot()
+    {
+        Assert.False(NoiseRules.Matters(Who(90), 60, false));
+        Assert.True(NoiseRules.Matters(Who(10), 60, false));
+        Assert.True(NoiseRules.Matters(Who(90), 200, true)); // Shots at the bot itself.
+        Assert.InRange(NoiseRules.Patience(Who(100), false, false, false), 10, 10.1);
+        Assert.InRange(NoiseRules.Patience(Who(0), true, true, true), 34.9, 35.1);
+        Assert.Equal(2, NoiseRules.Patience(Who(0), true, true, false));
+    }
+
+    [Fact]
+    public void LootingTakesLongerForBiggerThings()
+    {
+        var time = new LootTime();
+        Assert.InRange(time.BeforePoint(0) + 3, 5, 5.1); // With the shortest pause of the game itself.
+        Assert.InRange(time.BeforePoint(100) + 10, 20, 20.1);
+        Assert.Equal(8, time.AtBody(0));
+        Assert.Equal(14, time.AtBody(30), 3);
+        Assert.Equal(20, time.AtBody(80));
+        Assert.False(new LootTime(0).IsOn);
+    }
+
+    [Fact]
+    public void ABotWaitsOncePerLootPoint()
+    {
+        var wait = new LootWait();
+        Assert.False(wait.Ask(1, 0, () => 1));
+        Assert.True(wait.Began);
+        Assert.False(wait.Ask(1, 0.5f, () => 1));
+        Assert.False(wait.Began);
+        Assert.True(wait.Ask(1, 1.1f, () => 1));
+        Assert.False(wait.Ask(2, 1.2f, () => 1)); // Another container.
+        Assert.False(wait.Ask(2, 9, () => 1)); // It was away, so it begins again.
+    }
+
+    [Fact]
+    public void RecklessBotsGoToBodiesAtOnce()
+    {
+        Assert.InRange(LootRules.Wait(Who(80), 1), 1, 3);
+        Assert.True(LootRules.Wait(Who(20), 0) > 15);
+        Assert.True(LootRules.WantsToCheck(Who(80), false, 0.99f));
+        Assert.False(LootRules.WantsToCheck(Who(50), false, 0.6f));
+        Assert.False(LootRules.WantsToCheck(Who(50), true, 0.4f));
+    }
+
+    [Fact]
+    public void VisitorsComeFromTimeToTime()
+    {
+        var clock = new VisitClock(() => 0.5f);
+        Assert.False(clock.IsDue(60));
+        Assert.True(clock.IsDue(120));
+        clock.Tried(120, false);
+        Assert.True(clock.IsDue(150));
+        clock.Tried(150, true);
+        Assert.False(clock.IsDue(400));
+        Assert.True(clock.IsDue(480));
+    }
+
+    [Theory]
+    [InlineData("Simple Target Extended", true)]
+    [InlineData("AdvAssaultTarget", true)]
+    [InlineData("LootPatrol", false)]
+    [InlineData("MarksmanTarget", false)]
+    [InlineData(null, false)]
+    public void KnowsTheLayersForNoises(string? layer, bool expected) => Assert.Equal(expected, NativeLayers.IsNoise(layer));
+}

@@ -120,6 +120,9 @@ src/
 └── Outrider.Tests/     Unit and replay tests
 ```
 
+Inside Core, Plugin and Tests every module has its own folder (`Core`, `Trailhead`,
+`Overwatch`, `Magpie`, `Errand`, `Muster`, `Blackbox`, `Developer`). Namespaces stay flat.
+
 The exact number of projects may be reduced if the mod is small, but the
 dependency direction must remain clear.
 

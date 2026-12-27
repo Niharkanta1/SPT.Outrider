@@ -1,6 +1,6 @@
 # Errand: objectives and extraction
 
-**State:** first part built in 0.8.0, not tested: PMC trips to task places and zones, your own task places, scavs at their post. Loot runs, hunts and extraction are spec only (M5). Requirements: FR-024.
+**State:** trips and scav posts run in raids since 0.8.0. Goals, scav duties, noises and visits were built in 0.12.0 and are not tested in a raid. Extraction and looting airdrops are spec only. Requirements: FR-024.
 
 ## Purpose
 
@@ -10,6 +10,38 @@ Bots that have a reason to be somewhere: they cross the map for a task, visit go
 
 - **Measured:** bots without an enemy hold their position 50% of the time and walk to a point 19% of the time.
 - **Found:** quest zones exist in the map as named triggers (`TriggerWithId`: quest, place item and visit zones). The game can walk a bot to an exit and has a "wants to leave" time (`BotExfiltrationData`). **To check:** whether bots leave that way today. Our recordings do not tell it apart from other removals.
+
+## Built in 0.12.0
+
+Decided by the user (2026-12-27): a PMC always has a goal, and scavs mostly guard.
+
+### Goals of PMCs
+
+| Goal | Single PMC | Group | Where to | There |
+|---|---:|---:|---|---|
+| Loot | 60% | 46% | One of the 60 richest groups of loot on the map, near and rich ones first | The game's own looting works there for 60 to 140 s |
+| Quest | 30% | 23% | A place that belongs to a task | Looks around for 20 to 60 s |
+| Hunt | 10% | 31% | An airdrop that lies on the ground, the home of a boss, the six richest places, areas where bosses can appear | Moves around for 30 to 90 s |
+| Overlook | 40% with a sniper or marksman rifle, before the others are drawn | the same | The highest place near an area that can be reached and has a wide view | Crouches and watches for 90 to 210 s, then loots nearby |
+
+- No place for the goal: another goal. A new one follows 3 s after the last.
+- Bots know where a boss **lives**, not where he is. Everybody may know of an airdrop for 15 minutes.
+- Followers of a group go with their leader.
+- Bots cannot take anything out of an airdrop yet.
+
+### Duties of scavs
+
+Every 90 to 240 s a calm scav draws anew: guard 70%, roam and loot within its leash 20%, move to a place up to 200 m away 10%. That place is its new post.
+
+### Noises
+
+**Measured** (Interchange, 0.11.0): after a noise the game keeps a place to check. Bots without an enemy stood still because of it for 63% of all scav time and 19% of PMC time, one of them for 8 minutes. Every new shot began that anew, and Errand had to wait.
+
+Now a PMC listens for 10 to 25 s and a scav for 20 to 35 s, careful ones longest. Then the bot treats the noise as looked into, by the game's own function. A bot on its way stops only for noises within 40 to 80 m. Shots at the bot itself always count, and nothing is dropped within 20 s of a hit or while healing.
+
+### Visits to your task places
+
+Every 4 to 7 minutes one or two free bots within 450 m, mostly PMCs, go to a place of your open tasks. Items that you have to find count as places too. If none of your tasks has a place on the map, nobody is sent.
 
 ## Objectives
 
