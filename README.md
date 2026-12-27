@@ -2,7 +2,7 @@
 
 A bot AI mod for SPT 5.0. One download covers combat, navigation, looting, objectives, bot placement and loadouts, and every part can be switched off.
 
-> **Status: 0.14.0, in development, no release yet.** Builds up to 0.12.2 were tested in 49 raids. What 0.13.0 and 0.14.0 added has only passed offline tests; it is marked **new** below. Expect rough edges.
+> **Status: 0.17.0, in development, no release yet.** 52 raids so far. What came with 0.13.0 and later has run in one normal raid at most; it is marked **new** below. Expect rough edges.
 
 - [How the game's bots behave](#how-the-games-bots-behave)
 - [The approach](#the-approach)
@@ -32,6 +32,7 @@ These are the gaps:
 | They hear a noise | They stand and listen, for minutes. In one raid this took 63% of all scav time |
 | They have no enemy | PMCs have no goal. Now and then they stand somewhere without a reason |
 | They kill somebody | They leave the body |
+| They come back to a body they searched | The search never ends. One bot stood there for six minutes |
 | The raid goes on | PMCs die and nobody replaces them, so late raids are empty |
 | A PMC meets a scav | Mostly nothing: 2% of the pairs were enemies |
 | They carry a scope or a headset | It makes no difference |
@@ -56,9 +57,11 @@ These are the gaps:
 | **Overwatch**, squads (**new**) | Groups have a style: Raiders, Operators, Ghosts, Rookies or Regulars. One member keeps you busy while another comes from the side. A group that loses half its people loses courage |
 | **Magpie**, looting | Bots search their kills and sometimes bodies they find. Looting takes 5 to 20 s, depending on size |
 | **Errand**, objectives | PMCs loot (60%), do tasks (30%) or hunt (10%; groups more often). Snipers watch from high places. Scavs mostly guard. Bots come to places of your open tasks. Noises are let go after a while |
+| **Overwatch**, push (**new**) | Bots run from cover to cover at an enemy that reloads, heals, is badly hurt or stands alone against three |
 | **Errand**, exits (**new**) | PMCs and player scavs leave through exits, search airdrops, and visit hot zones that you mark yourself |
 | **Muster**, placement | Brings new PMC and scav groups during the raid, far from you and out of sight. Decides how often PMCs and scavs are enemies. **New:** some scavs behave like player scavs |
-| **Quartermaster**, loadouts (**new**) | A server part. The level and gear of PMCs follow your level; scavs carry cheap gear |
+| **Muster**, limit (**new**) | At most 25 bots at once, bosses included. Distant scavs leave the raid or are switched off until somebody comes near |
+| **Quartermaster**, loadouts (**new**) | A server part. The level and gear of PMCs follow your level; scavs carry cheap gear. Bots carry at least three spare magazines per gun and loose rounds |
 | **Blackbox**, recorder | Records what every bot did and why, as a report and a web page. Changes no behaviour |
 
 **Skill levels.** With the default setting every bot draws its own:
@@ -86,15 +89,15 @@ From six normal raids with builds 0.9.0 to 0.12.2:
 | Feature | Result |
 |---|---|
 | Freezes of 0.5 s from path searches | Six in one raid without Trailhead, none in the two raids with it. Not seen again since |
-| Search for a lost enemy | Found it again in 136 of 178 searches |
+| Search for a lost enemy | Ended with the enemy found in 136 of 178 searches. **This is too high:** in 19 of the 67 cases we could check, the bot only sensed the enemy. Counted correctly since 0.14.1: 35 of 51 |
 | Run to cover | Reached it in 20 of 22 |
 | Shoot at once | Fired in 30 of 45 |
 | Trips to a goal | Arrived in 189 of 427; many of the others ended in a fight |
 | Loot a body | Finished in 21 of 38 |
 | Refill | Held 4.9 PMCs and 19.8 scavs on average, for a target of 5 and 20 |
-| **Retreat and heal** | **Only 4 of 21.** In the scripted test it works more often. This is the weakest part |
+| **Retreat and heal** | **Only 4 of 21.** One cause was found after the first raid with 0.14.0: bots broke off because they sensed an enemy that they could not see. Fixed in 0.14.1, but the next raid still had only 1 of 5 |
 
-**Not tested in a raid yet:** everything marked new, bots at places of your open tasks (no raid had such a place), and how the difficulty presets compare. Joining Fika clients leave the AI to the host; a full raid with a client is still open.
+**Not proven yet:** exits (nobody left in the first raid; fixed in 0.14.2), airdrops, hot zones, and how the difficulty presets compare. Joining Fika clients leave the AI to the host; a full raid with a client is still open.
 
 All results, with the failures: [doc/tests/RESULTS.md](doc/tests/RESULTS.md).
 
@@ -107,10 +110,11 @@ Averages of normal raids, hosted on one computer, milliseconds per frame:
 | Interchange, 0.11.0 | 26 | 7.5 | 0.10 | **0.031** |
 | Customs, 0.12.1 (without objectives) | 28 | 8.8 | 0.16 | **0.037** |
 | Shoreline, 0.12.2 | 29 | 8.4 | 0.11 | **0.038** |
+| Customs, 0.14.1 | 26 | 8.4 | 0.14 | **0.054** |
 
-- **Outrider's own code takes less than 0.5% of a frame.** In 95% of the frames it needs 0.1 ms or less.
+- **Outrider's own code takes less than 1% of a frame.** In 95% of the frames it needs 0.1 ms or less.
 - **More living bots cost much more:** roughly 0.25 ms per frame for each. Muster keeps raids populated, so late raids run slower than empty ones. Lower "Fewest scavs alive" if you need the frames.
-- **Single frames are longer.** Outrider's longest one took 147 ms. In the scripted test, which spawns many bots, two frames took almost a second. Raids also have 2 to 5 frames over 50 ms per minute. Their causes are not fully known, and early builds that hardly touched the bots had them too.
+- **Single frames are longer.** Outrider's longest one took 147 ms, in the game's slow path search. 0.14.1 no longer uses it: its longest frame there was 26 ms, and none of the 107 long frames of that raid were Outrider's. In the scripted test, which spawns many bots, two frames took almost a second. Raids also have 2 to 5 frames over 50 ms per minute. Their causes are not fully known, and early builds that hardly touched the bots had them too.
 - **Making a bot** takes the server 1 to 2 ms, the same with and without Quartermaster.
 
 We have not measured the same raid with and without Outrider. So we claim that the freezes from path searches are gone and that our code is cheap, **not that your frame rate goes up**.
@@ -170,9 +174,11 @@ Everything about raids is in the F12 menu under Outrider. Most changes apply fro
 | Squad style | Mixed | One style for all groups, or off |
 | PMCs leave through exits | On | |
 
-Loadouts: `config.json` in the server part, with the presets `Fair`, `Hardcore`, `Relaxed` and `Server` (change nothing). If another mod sets the level of PMCs, set `pmcLevels` to `false`.
+Loadouts: `config.json` in the server part, with the presets `Fair`, `Hardcore`, `Relaxed` and `Server` (change nothing). If another mod sets the level of PMCs, set `pmcLevels` to `false`. `leastMagazines` and `looseAmmo` set the spare ammunition of all bots.
 
-Hot zones: `BepInEx\config\Outrider.hotzones.json`. Mark places with the key, then edit names and weights.
+Hot zones: seven on Interchange are built in. Add your own with the key; they go to `BepInEx\config\Outrider.hotzones.json`, where you can edit names, priorities (1 attracts most) and weights (0 turns one off). In F12, "Hot zones" chooses built-in, yours, both or none, and "Hot zone pull" how much they attract.
+
+To see what bots notice, switch on "Show senses" with Ctrl+F10: it draws their field of view and hearing range around you. For testing only.
 
 | Key | Action |
 |---|---|
@@ -180,6 +186,7 @@ Hot zones: `BepInEx\config\Outrider.hotzones.json`. Mark places with the key, th
 | Ctrl+F7 | Mark this moment in the recording |
 | Ctrl+F8 | Start or stop the scripted test |
 | Ctrl+F9 | Mark a hot zone where you stand |
+| Ctrl+F10 | Show or hide what bots near you see and hear |
 
 **Found a bot that behaves oddly?** Press Ctrl+F7 next to it. After the raid, the report is in `BepInEx\Outrider\reports`.
 

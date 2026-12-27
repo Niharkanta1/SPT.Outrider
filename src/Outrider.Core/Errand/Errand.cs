@@ -44,6 +44,9 @@ public sealed class ErrandPlace(int id, string name, Vec3 position)
     /// <summary>How much it attracts, times.</summary>
     public float Weight { get; init; } = 1;
 
+    /// <summary>Weight of the strongest hot zone close by; 0 without one.</summary>
+    public float HotZoneNear { get; internal set; }
+
     /// <summary>Known for fights.</summary>
     public bool Hot { get; init; }
 
@@ -64,12 +67,16 @@ public sealed class ErrandPlace(int id, string name, Vec3 position)
 
 /// <param name="Nearest">Closer places are no journey.</param>
 /// <param name="FreshAfter">After a visit a place is not interesting for this long.</param>
+/// <param name="HotFreshAfter">The shortest such time for a hot zone. The more it attracts, the sooner somebody may come again.</param>
+/// <param name="HotZoneReach">Loot within this distance of a hot zone attracts more.</param>
 /// <param name="PlayerTaskPull">How much more an unvisited place of the player's tasks attracts, times.</param>
 public sealed record ErrandSettings(
     float Nearest = 30,
     float HalfDistance = 200,
     int GroupsPerPlace = 2,
     float FreshAfter = 600,
+    float HotFreshAfter = 200,
+    float HotZoneReach = 50,
     float PlayerTaskPull = 6,
     int MostFailures = 3);
 
@@ -81,7 +88,18 @@ public sealed class ErrandPlanner(List<ErrandPlace> places, ErrandSettings setti
     public IReadOnlyList<ErrandPlace> Places { get; } = places;
 
     /// <summary>For places that show up during the raid.</summary>
-    public void Add(ErrandPlace place) => places.Add(place);
+    public void Add(ErrandPlace place)
+    {
+        places.Add(place);
+        foreach (ErrandPlace other in places)
+        {
+            (ErrandPlace zone, ErrandPlace loot) = place.Kind == PlaceKind.Favourite ? (place, other) : (other, place);
+            if (zone.Kind == PlaceKind.Favourite && loot.Kind == PlaceKind.Loot && zone.Position.DistanceTo(loot.Position) <= settings.HotZoneReach)
+            {
+                loot.HotZoneNear = Math.Max(loot.HotZoneNear, zone.Weight);
+            }
+        }
+    }
 
     /// <summary>A place for this goal, or for any other one when there is none. No bot should stand around without a goal.</summary>
     public (ErrandPlace Place, Goal Goal)? Choose(int bot, Vec3 from, float now, Goal goal)
@@ -129,8 +147,12 @@ public sealed class ErrandPlanner(List<ErrandPlace> places, ErrandSettings setti
     public void Done(ErrandPlace place, float now, bool visited)
     {
         place.Heading = Math.Max(0, place.Heading - 1);
-        place.FreshAt = visited ? now + settings.FreshAfter : place.FreshAt;
+        place.FreshAt = visited ? now + Rest(place) : place.FreshAt;
     }
+
+    private float Rest(ErrandPlace place) => place.Kind == PlaceKind.Favourite
+        ? Math.Clamp(settings.FreshAfter / Math.Max(place.Weight, 0.1f), settings.HotFreshAfter, settings.FreshAfter)
+        : settings.FreshAfter;
 
     /// <summary>The bot found no way there and will not try again.</summary>
     public void Unreachable(ErrandPlace place, int bot)

@@ -95,7 +95,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     /// <summary>How the last search of a container ended, per bot.</summary>
     public Dictionary<int, string> LastCrate { get; } = [];
 
-    /// <summary>Hot zones of the user on this map.</summary>
+    /// <summary>Hot zones on this map, built-in ones and those of the user.</summary>
     public int HotSpotsUsed { get; private set; }
 
     public int VisitsSent { get; private set; }
@@ -110,7 +110,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         int unusable = hotSpots.Count(spot => !AddHotSpot(spot));
         if (hotSpots.Count > 0)
         {
-            note($"Errand: {hotSpots.Count} hot zones of yours, {unusable} of them where bots cannot walk");
+            note($"Errand: {hotSpots.Count} hot zones, {unusable} of them where bots cannot walk");
         }
 
         note($"Errand found {Count(PlaceKind.Task)} task places, {Count(PlaceKind.Zone)} bot zones and {Count(PlaceKind.Overlook)} high places.");
@@ -201,7 +201,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         }
 
         WatchNoise(bot, state, snapshot);
-        if (!NativeLayers.IsPatrol(snapshot.NativeLayer))
+        if (!NativeLayers.IsPatrol(snapshot.NativeLayer) || snapshot.Time < bot.CareUntil)
         {
             return null;
         }
@@ -382,7 +382,16 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             CutShort++;
         }
 
-        if (_planner is null || snapshot.Time < state.NextTry || bot.HasLeader() || snapshot.NativeDecision is "goToLootPointNode" or "deadBody")
+        // Who wants to go home no longer waits for a break or for the game's own looting.
+        bool exitChosen = state.Place is { Kind: PlaceKind.Exit };
+        bool leaving = exitChosen || (state.ClosedExits.Count < ExitRules.MostTries && departures.IsTime(bot, state.Arrived, snapshot.Time));
+        bot.GoesHome = leaving;
+        if (_planner is null || (snapshot.Time < state.NextTry && (exitChosen || !leaving)) || bot.HasLeader())
+        {
+            return null;
+        }
+
+        if (!leaving && snapshot.NativeDecision is ("goToLootPointNode" or "deadBody"))
         {
             return null;
         }
@@ -397,8 +406,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             LeavePlace(state, snapshot.Time);
         }
 
-        if (state.Place is not { Kind: PlaceKind.Exit } && state.ClosedExits.Count < ExitRules.MostTries && departures.IsTime(bot, state.Arrived, snapshot.Time)
-            && departures.Choose(snapshot.Position, state.ClosedExits) is { } exit)
+        if (leaving && !exitChosen && departures.Choose(snapshot.Position, state.ClosedExits) is { } exit)
         {
             LeavePlace(state, snapshot.Time);
             state.Place = exit;

@@ -1,8 +1,8 @@
 # Test results
 
-Everything measured so far, up to 2026-12-27. **Raid tests cover builds up to 0.12.2. Builds 0.13.0 and 0.14.0 are not tested in a raid yet**; for those there are only the offline checks below.
+Everything measured so far, up to 2026-12-27. **Raids cover builds up to 0.14.2. 0.15.0 to 0.17.0 are not tested yet.**
 
-- 49 raids, about nine hours, on Factory, Customs, Woods, Interchange and Shoreline. All on one computer, two of them on a Fika headless.
+- 52 raids, about ten hours, on Factory, Customs, Woods, Interchange and Shoreline. All on one computer, two of them on a Fika headless.
 - One raid had an Outrider error: with 0.12.1 the objectives module failed and switched itself off, as it should. Fixed in 0.12.2.
 - Most raids since 0.8.0 ran in practice mode: the player takes no damage. They say nothing about how hard fights are.
 - No raid was a clean repeat of another. Differences between two raids are hints; only large ones prove something.
@@ -43,21 +43,33 @@ Measured in recordings while the game's own AI was in control, or read in the ga
 
 Waves of bots, each for one feature. "3 of 3" means 3 bots did it. "-" means that the scene could not be set up, which says nothing about the feature.
 
-| Wave | 0.9.3 | 0.9.4 | 0.10.0 | 0.10.2 | 0.10.3 | 0.11.0 |
-|---|---:|---:|---:|---:|---:|---:|
-| Spawn ten bots at once | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 |
-| Placed far away and out of sight | | | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
-| Scavs shoot in time | | | | | | 1 of 1 |
-| PMCs shoot in time | | | | | | - |
-| Retreat and heal, twice | 0 of 6 | 6 of 6 | 6 of 6 | 6 of 6 | 1 of 6 | 4 of 5 |
-| Calm bot treats its wounds | | 2 of 2 | 1 of 2 | 1 of 2 | 2 of 2 | 2 of 2 |
-| Hit while healing | 0 of 1 | 0 of 3 | 3 of 3 | 0 of 1 | 3 of 3 | 1 of 3 |
-| Peek | - | 2 of 3 | 0 of 2 | 1 of 3 | 1 of 3 | - |
-| Search for a lost target | 0 of 2 | 2 of 2 | 0 of 2 | 2 of 2 | 1 of 1 | 2 of 2 |
-| Remember an enemy the game forgot | | | | | | - |
-| Loot its own kill | 2 of 2 | 2 of 2 | 2 of 2 | 0 of 2 | 2 of 2 | 2 of 2 |
-| Scav goes back to its post | 1 of 2 | 2 of 2 | 1 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |
-| PMC goes to a task place | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 |
+| Wave | 0.9.3 | 0.9.4 | 0.10.0 | 0.10.2 | 0.10.3 | 0.11.0 | 0.14.0 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Spawn ten bots at once | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 |
+| Placed far away and out of sight | | | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 | 3 of 3 |
+| Scavs shoot in time | | | | | | 1 of 1 | 2 of 2 |
+| PMCs shoot in time | | | | | | - | 2 of 2 |
+| Retreat and heal, twice | 0 of 6 | 6 of 6 | 6 of 6 | 6 of 6 | 1 of 6 | 4 of 5 | 2 of 5 |
+| Calm bot treats its wounds | | 2 of 2 | 1 of 2 | 1 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |
+| Hit while healing | 0 of 1 | 0 of 3 | 3 of 3 | 0 of 1 | 3 of 3 | 1 of 3 | 2 of 3 |
+| Peek | - | 2 of 3 | 0 of 2 | 1 of 3 | 1 of 3 | - | 0 of 3 |
+| Search for a lost target | 0 of 2 | 2 of 2 | 0 of 2 | 2 of 2 | 1 of 1 | 2 of 2 | 2 of 2 |
+| Remember an enemy the game forgot | | | | | | - | - |
+| Loot its own kill | 2 of 2 | 2 of 2 | 2 of 2 | 0 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |
+| Scav goes back to its post | 1 of 2 | 2 of 2 | 1 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |
+| PMC goes to a task place | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 |
+| One goes round the side | | | | | | | 0 of 1 |
+| Search a container the game's bots ignore | | | | | | | - |
+| Leave through an exit | | | | | | | - |
+
+### What the 0.14.0 run showed (Woods, 2026-12-27, 745 s, 0 Outrider errors)
+
+- **Bots "saw" enemies that they only sensed.** The game's mark for a visible enemy is also set when a bot merely senses it, even if it never saw it: 41% of those samples in this raid. Outrider believed it, so retreats and flanking moves ended too early. 0.14.1 counts only real sight.
+- **Older numbers for searches are too good for the same reason.** Of the 67 searches in normal raids that can be checked, 19 ended with an enemy that was only sensed.
+- **Outrider's own long frames were hidden.** The recorder compared the length of one frame with Outrider's work in the next. The five-second averages show the truth: one to four long frames per raid were Outrider's, up to 199 ms, out of 46 to 179. In normal raids those that could be traced came from a slow path search inside the game, which 0.14.1 no longer uses.
+- **Going round the side** worked in 11 of 13 tries during the other waves, though some of the 9 that ended with "saw the target" may only have sensed it. In its own wave the bot had walked off to 112 m before it could begin.
+- **Exits and containers** were not tested, because the script found no fitting ground or loot. 0.14.1 looks harder.
+- **Peek:** the bots saw you most of the time, so there was little to peek at.
 
 All on Woods. A first run with 0.9.2 on Interchange only tested spawning (10 of 10).
 
@@ -79,6 +91,61 @@ How often each feature came up and how often it went well.
 A trip that did not arrive was not always a failure: a fight ends it too. Only 0 to 3 per raid found no way. A peek that sees nobody is a peek all the same.
 
 Placement: on Interchange (0.11.0) refills held 4.9 PMCs and 19.8 scavs on average, for a target of 5 and 20. Hostility since 0.10.3: 65 to 68% of pairs instead of 60, and 38 to 39% instead of 40 the other way.
+
+### The first normal raid with 0.14.1 (Customs, 2026-12-27, 1,978 s, 0 errors)
+
+Not part of the table above, because "saw the target" now means real sight.
+
+| Feature | Result |
+|---|---|
+| Search | 35 of 51 found the target again |
+| Run to cover | 6 of 7 |
+| Shoot at once | 21 of 28 |
+| Go round the side | 3 of 5 |
+| Retreat | 1 of 5; two bots died within a second of setting off |
+| Peek | 1 of 27 saw the target |
+| Trips | 42 of 129 arrived |
+| Hostility | 60% and 38% of pairs, for a target of 60 and 40 |
+| Refill | 4.3 PMCs and 19.5 scavs on average; at least 5 PMCs only 45% of the time |
+| Exits | **Nobody left** |
+| Long frames | 107, **none because of Outrider**; its longest frame took 26 ms |
+
+**Why nobody left, and why bots stand around:** the game's own search of a body does not end when a bot comes back to the same body. One bot stood there for 355 s and took nothing. Bots spent 8% of all their time that way (1 to 5% in earlier raids), and Outrider waited for them. 0.14.2 ends such a search after 75 s per body and lets bots go home in any case.
+
+### Normal raid with 0.14.2 (Interchange, 2026-12-27, 2,222 s, 0 errors)
+
+- **Frame rate:** the player saw drops from 130 to 70 or 80 frames per second. In 5-second averages the frame took 7.4 to 14.4 ms. Outrider's own code took 0.05 ms. Over 5,236 windows of 5 s from all recorded raids each living bot costs 0.16 to 0.24 ms per frame, near or far. This raid had 26 on average and 30 at most. The slowest minutes came with almost all bots far away, so part of the drops has another cause.
+- **Exits:** nobody left again. None of the 6 exits passed the check of the ground around it.
+- **Body search:** 6 endless searches ended by 0.14.2; the longest visit took 65 s (355 s before).
+- **Search:** 44 of 58. **Run to cover:** 3 of 4. **Shoot at once:** 10 of 19. **Round the side:** 2 of 2. **Remembered enemy:** 41 of 41.
+- **Retreat:** 1 of 5. **Peek:** 7 of 61.
+- **Hot zones:** 7 used, 3 reached. **Your task places:** both reached.
+- **PMC numbers:** 4.6 on average, at least 5 for 60% of the time; 12 of 14 refills came in the same area.
+- **Start:** two PMC groups of different sides stood 24 m apart.
+
+### Healing during a fight (the two normal raids with 0.14.1 and 0.14.2)
+
+55 treatments; 105 bots fought and 97 bots died.
+
+| When | Treatments | Hit during it | Dead within 8 s | Helped |
+|---|---:|---:|---:|---:|
+| Began while the enemy was in sight or the bot under fire | 10 | 5 | 1 | 5 |
+| Calm at first, then the fight began | 8 | 1 | 3 | 4 |
+| Enemy known but out of sight | 17 | 0 | - | 16 |
+| No enemy | 20 | - | - | - |
+
+So 18 of 55 (33%) overlapped a fight. 17 of these were started by the game itself, 1 by Outrider. About 1 in 10 fighting bots did it. Several began at 80 to 92% health, for light wounds. 0.16.1 stops that.
+
+### Calm PMCs that stay hurt (the same two raids)
+
+Health from the Satellite recordings, matched with Outrider's own; about one sample per second, only while the PMC had no enemy.
+
+| Raid | 95% and more | 75 to 95% | 50 to 75% | Below 50% |
+|---|---:|---:|---:|---:|
+| Customs, 0.14.1 | 3,602 | 738 | 881 | 129 |
+| Interchange, 0.14.2 | 8,277 | 297 | 5 | 0 |
+
+So calm PMCs were hurt for 33% of the time on Customs and 4% on Interchange. Causes: the game treats only parts between 5% and 65%; surgery kept choosing the head; Outrider treated calm bots only below 75% health, and not while the game searched bodies or checked noises. One PMC walked for about 5 minutes with an arm at 2 of 60. 0.17.0 changes all of these; not tested in a raid.
 
 ## Cost, raid by raid
 
@@ -125,11 +192,14 @@ All times in milliseconds per frame, on the main thread. "Bot brains" is the gam
 | 2026-12-27 | 0.11.0 | Interchange | Refill, skill levels, memory | 1657 | 26.1 / 32 | 7.5 | 0.031 | 0.081 | 16 | 0.10 | 348 | 146 |
 | 2026-12-27 | 0.12.1 | Customs | Goals; objectives module failed after 10 s | 1347 | 27.9 / 34 | 8.8 | 0.037 | 0.080 | 147 | 0.16 | 317 | 81 |
 | 2026-12-27 | 0.12.2 | Shoreline | Goals, duties, noises | 1272 | 29.0 / 35 | 8.4 | 0.038 | 0.101 | 147 | 0.11 | 407 | 53 |
+| 2026-12-27 | 0.14.0 | Woods | Scripted | 745 | 7.2 / 31 | 5.8 | 0.017 | 0.036 | 199 | 0.04 | 186 | 179 |
+| 2026-12-27 | 0.14.1 | Customs | Normal raid with everything | 1978 | 25.7 / 34 | 8.4 | 0.054 | 0.095 | 26 | 0.14 | 439 | 107 |
+| 2026-12-27 | 0.14.2 | Interchange | Normal raid with everything | 2222 | 25.9 / 30 | 9.1 | 0.051 | 0.116 | 19 | 0.12 | 476 | 96 |
 
 The ten raids of builds 0.1.x are not in this table: that recording did not exist yet.
 
-- **The cost has grown with the features,** from 0.005 ms (0.2.1) to 0.038 ms (0.12.2). The budget is 0.5 ms on average and 2 ms for p95.
-- **Single frames are the weak point.** Outrider's longest one took 147 ms in both 0.12 raids. In the scripted test whole frames of 872 ms (0.9.4, while ten bots spawned) and 969 ms (0.10.3) occurred, cause unknown.
+- **The cost has grown with the features,** from 0.005 ms (0.2.1) to 0.054 ms (0.14.1). The budget is 0.5 ms on average and 2 ms for p95.
+- **Single frames are the weak point.** Before 0.14.1 the raid reports understated Outrider's part in them, see above. Outrider's longest one took 147 ms in both 0.12 raids. In the scripted test whole frames of 872 ms (0.9.4, while ten bots spawned) and 969 ms (0.10.3) occurred, cause unknown.
 - **Long frames** came 1 to 5 times a minute with the early builds, which hardly touched bots, and 2.5 to 5.3 times a minute in the normal raids of 0.11.0 to 0.12.2; the worst was one 0.7.0 raid with 6.3. Their causes are not fully known.
 - **A living bot costs about 0.25 ms per frame,** estimated across raids. Muster keeps more bots alive, so it costs far more than Outrider's own code.
 - **Not measured:** the same raid with and without Outrider, and any comparison with another mod.
@@ -151,6 +221,17 @@ The ten raids of builds 0.1.x are not in this table: that recording did not exis
 
 Scavs use ammunition with a penetration of 5 to 7 instead of 11 to 15.
 
+**Spare ammunition (0.17.0),** 1,680 bots each before and after, 0 failures, same time per bot. PMCs usually have two guns, so 6 means 3 for each.
+
+| Bots | Spare magazines before | After | Loose rounds before | After |
+|---|---|---|---:|---:|
+| PMCs | 1 to 7, mostly 3 or 4 | 6 (95%), 3 (5%) | 1 | 204 |
+| Scavs with magazine guns | 1 or 2 | 3 (91%), 2 (9%, no backpack) | - | - |
+| All scavs | | | 11 | 49 |
+| Rogues | 2 to 6 | 6 (98%), 3 (2%) | 1 | 129 |
+
+The other scavs have shotguns that are loaded shell by shell; they carry loose shells.
+
 ## Offline checks of 0.14.0
 
 - 283 unit tests passed.
@@ -160,7 +241,7 @@ Scavs use ammunition with a penetration of 5 to 7 instead of 11 to 15.
 ## Open
 
 - Retreats end without healing in most normal raids, and the game sometimes refuses surgery.
-- 0.13.0 and 0.14.0 in a raid: hearing, sight with scopes, squads, flanking, exits, airdrops, hot zones, player scavs, loadouts.
+- In a normal raid: exits, airdrops, hot zones, and whether loadouts feel right.
 - Comparison of the difficulty presets.
 - A Fika client during a full raid with everything on.
 - One rare error inside the game's own `LootPatrolLayer.GetDecision`, seen twice.

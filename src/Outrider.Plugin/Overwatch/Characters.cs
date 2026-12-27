@@ -29,6 +29,9 @@ internal sealed class Characters(PluginSettings settings, Action<BlackboxRecord>
     /// <summary>Bots left alone because their values are shared with another bot. Should be zero.</summary>
     public int Shared { get; private set; }
 
+    /// <summary>Scavs with the skills of PMCs.</summary>
+    public int PlayerScavs { get; private set; }
+
     /// <summary>Times the game replaced a bot's values, so that they had to be set again.</summary>
     public int SetAgain { get; private set; }
 
@@ -49,16 +52,17 @@ internal sealed class Characters(PluginSettings settings, Action<BlackboxRecord>
     public void Create(BotHandle bot, float now)
     {
         _now = now;
-        Personality personality = Personality.Draw(_personality, bot.BotType, die => Dice.Roll(_seed, bot.Id, die));
+        Personality personality = Personality.Draw(_personality, bot.MindType, die => Dice.Roll(_seed, bot.Id, die));
         bot.Personality = personality;
+        PlayerScavs += bot.MindType != bot.BotType ? 1 : 0;
         Profiles[personality.Profile] = Profiles.GetValueOrDefault(personality.Profile) + 1;
-        SkillLevel? level = DifficultyRules.LevelFor(_preset, _shares, bot.BotType, _deadlyBosses, Dice.Roll(_seed, bot.Id, 10));
+        SkillLevel? level = DifficultyRules.LevelFor(_preset, _shares, bot.MindType, _deadlyBosses, Dice.Roll(_seed, bot.Id, 10));
         if (level is { } drawn)
         {
             Levels[(bot.Group, drawn)] = Levels.GetValueOrDefault((bot.Group, drawn)) + 1;
         }
 
-        Skill? skill = DifficultyRules.For(_preset, level, _custom, bot.BotType, Dice.Roll(_seed, bot.Id, 9));
+        Skill? skill = DifficultyRules.For(_preset, level, _custom, bot.MindType, Dice.Roll(_seed, bot.Id, 9));
         bot.ReactionTime = (skill ?? Skill.Vanilla).ReactionTime;
         var state = new State { Factors = skill is { } own ? DifficultyRules.Factors(own) : null, NeverPanics = level == SkillLevel.Deadly, OwnHearing = bot.ReadSkill()?.HearingRange ?? 0 };
         _states.Add(bot.Id, state);
@@ -67,7 +71,7 @@ internal sealed class Characters(PluginSettings settings, Action<BlackboxRecord>
         SkillValues? after = state.Settings != IntPtr.Zero ? bot.ReadSkill() : null;
         if (after is { } values)
         {
-            string kind = BotTypes.IsElite(bot.BotType) ? "Boss, guard or other elite" : bot.Group.ToString();
+            string kind = BotTypes.IsElite(bot.BotType) ? "Boss, guard or other elite" : bot.MindType != bot.BotType ? "Player scav" : bot.Group.ToString();
             if (!Senses.TryGetValue(kind, out var list))
             {
                 Senses.Add(kind, list = []);
@@ -178,7 +182,8 @@ internal sealed class Characters(PluginSettings settings, Action<BlackboxRecord>
     private void SetSenses(State state, BotHandle bot)
     {
         bool elite = BotTypes.IsElite(bot.BotType);
-        bot.SetSenses(SenseRules.Sight(bot.Group, elite, state.Gear.Zoom, _senses), SenseRules.Hearing(bot.Group, elite, state.Gear.Headset, state.OwnHearing, _senses));
+        BotGroup group = BotTypes.GroupOf(bot.MindType);
+        bot.SetSenses(SenseRules.Sight(group, elite, state.Gear.Zoom, _senses), SenseRules.Hearing(group, elite, state.Gear.Headset, state.OwnHearing, _senses));
     }
 
     private sealed class State

@@ -10,12 +10,22 @@ namespace Outrider.Plugin;
 internal sealed class PeekBehaviour : ICombatBehaviour
 {
     private const float CheckInterval = 0.5f;
+    private const float LookAgain = 2;
+    private const float Eyes = 1.55f;
+    private const float LowEyes = 0.95f;
+    private const float LeanReach = 0.45f;
+
+    /// <summary>The enemy may have moved a little, so a view that ends this close to the place still helps.</summary>
+    private const float CloseEnough = 4;
     private readonly Dictionary<int, State> _states = [];
 
     public Dictionary<PeekKind, int> Started { get; } = [];
 
     /// <summary>Peeks during which the bot saw its enemy.</summary>
     public int Saw { get; private set; }
+
+    /// <summary>Times no look out of the cover would have shown the enemy's place, or the bot saw it already.</summary>
+    public int Useless { get; private set; }
 
     /// <summary>Peeks that brought the bot under fire.</summary>
     public int DrewFire { get; private set; }
@@ -38,9 +48,17 @@ internal sealed class PeekBehaviour : ICombatBehaviour
             || bot.ReadKnowledge(snapshot.Time) is not { } known
             || known.SinceGroup is < PeekRules.SoonestAfterLoss or > PeekRules.LatestAfterLoss
             || snapshot.Position.DistanceTo(known.Believed) is < PeekRules.Nearest or > PeekRules.Farthest
-            || bot.ReadCoverEdges() is not { } edges
-            || PeekRules.Choose(bot.Personality, edges.Side != 0, edges.Low, UnityEngine.Random.value) is not { } kind)
+            || bot.ReadCoverEdges() is not { } edges)
         {
+            return null;
+        }
+
+        Vector3 place = BotHandle.ToUnity(known.Believed);
+        (bool side, bool low) = PeekRules.Useful((edges.Side != 0, edges.Low), Sees(bot, place, 0, edges.Low ? LowEyes : Eyes), Sees(bot, place, edges.Side, Eyes), Sees(bot, place, 0, Eyes));
+        if (PeekRules.Choose(bot.Personality, side, low, UnityEngine.Random.value) is not { } kind)
+        {
+            Useless++;
+            state.NextTry = snapshot.Time + LookAgain;
             return null;
         }
 
@@ -109,6 +127,16 @@ internal sealed class PeekBehaviour : ICombatBehaviour
     }
 
     public void Forget(BotHandle bot, string reason, float now) => _states.Remove(bot.Id);
+
+    /// <param name="side">-1 left, 1 right, 0 upright.</param>
+    private static bool Sees(BotHandle bot, Vector3 place, int side, float height)
+    {
+        Vector3 from = bot.Position();
+        Vector3 line = place - from;
+        from += (new Vector3(line.z, 0, -line.x).normalized * (side * LeanReach)) + (Vector3.up * height);
+        Vector3 to = place + (Vector3.up * 1.2f);
+        return !Physics.Linecast(from, to, out RaycastHit hit, LayersMaskController.HighPolyWithTerrainMask.value) || Vector3.Distance(hit.point, to) <= CloseEnough;
+    }
 
     private sealed class State
     {

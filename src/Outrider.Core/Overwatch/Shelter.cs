@@ -36,18 +36,18 @@ public readonly record struct Danger(
 /// <param name="SlowDistance">A bot that got less far than this after <paramref name="SlowAfter"/> seconds is only a target, so it fights instead.</param>
 /// <param name="HideTime">A bot that just arrived still has to duck, and the game keeps an enemy "visible" for a moment.</param>
 /// <param name="FoundPause">Wait before a bot whose shelter was found tries another one.</param>
-/// <param name="RetreatGain">A retreat must end at least this much further from the threat.</param>
+/// <param name="RetreatGain">A retreat must end at least this much further from the threat. The way counts most: bots that ran 20 to 40 m were shot or seen on the way.</param>
 public sealed record ShelterSettings(
     float Reaction = 0.3f,
     float ReactionSpread = 0.5f,
     float TooClose = 10,
     float Bold = 0.7f,
-    float LowHealth = 0.15f,
-    float LowHealthSpread = 0.5f,
+    float LowHealth = 0.3f,
+    float LowHealthSpread = 0.35f,
     float CoverRange = 20,
-    float RetreatRange = 40,
-    float RetreatShortest = 12,
-    float RetreatGain = 8,
+    float RetreatRange = 28,
+    float RetreatShortest = 3,
+    float RetreatGain = 0,
     float LongestRun = 12,
     float LongestRecovery = 90,
     float SlowAfter = 3.5f,
@@ -90,21 +90,24 @@ public static class TendRules
     public const float CheckEvery = 3;
 
     /// <summary>First aid takes 6 s per wound with 5 s between two, surgery 33 s.</summary>
-    public const float Longest = 120;
+    public const float Longest = 240;
+
+    /// <summary>Looting and trips wait this long for a treatment that is due.</summary>
+    public const float OthersWait = CheckEvery + 2;
     private const float PauseAfterSuccess = 20;
     private const float PauseAfterFailure = 90;
     private const float LongestPause = 600;
-    private const float Hurt = 0.75f;
-    private const float QuietFor = 8;
+    private const float QuietFor = 5;
 
     /// <summary>Somebody else interrupted, so the treatment itself did not fail. A bot that then waits long bleeds to death.</summary>
     /// <param name="useless">Times in a row, this one included, that nothing helped.</param>
     public static float PauseAfter(string ended, bool helped, int useless = 1) =>
-        ended is "met an enemy" or "hit" or "no longer requested" ? CheckEvery
+        ended is "met an enemy" or "hit" or "no longer requested" || ended.StartsWith("native ", StringComparison.Ordinal) ? CheckEvery
         : helped ? PauseAfterSuccess
         : Math.Min(PauseAfterFailure * MathF.Pow(2, Math.Clamp(useless - 1, 0, 4)), LongestPause);
 
-    public static bool ShouldStart(float health, bool bleeding, float sinceHit) => sinceHit >= QuietFor && (bleeding || health < Hurt);
+    /// <summary>The fight is over: before anything else, the bot treats its wounds.</summary>
+    public static bool IsQuiet(float sinceHit, float sinceEnemy) => sinceHit >= QuietFor && sinceEnemy >= QuietFor;
 }
 
 /// <summary>Finds bots whose treatment does not end by itself.</summary>
@@ -190,7 +193,7 @@ public static class ShelterRules
             return way < settings.CoverNearest || way > settings.CoverRange || gain < -way * 0.5f ? null : way - (gain * 0.3f);
         }
 
-        return way < settings.RetreatShortest || way > settings.RetreatRange || gain < settings.RetreatGain ? null : way - gain;
+        return way < settings.RetreatShortest || way > settings.RetreatRange || gain < settings.RetreatGain ? null : way - (gain * 0.4f);
     }
 
     private static bool IsAny(string? decision, string[] words) =>

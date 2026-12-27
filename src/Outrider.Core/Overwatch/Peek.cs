@@ -18,7 +18,7 @@ public enum PeekKind
 public static class PeekRules
 {
     public const float SoonestAfterLoss = 2;
-    public const float LatestAfterLoss = 25;
+    public const float LatestAfterLoss = 15;
     public const float Nearest = 5;
     public const float Farthest = 90;
     public const float HealthNeeded = 0.3f;
@@ -38,6 +38,14 @@ public static class PeekRules
         float quick = 0.15f + (who.Aggression / 400);
         return dice < slow ? PeekKind.Slow : dice < slow + quick ? PeekKind.Quick : PeekKind.Jiggle;
     }
+
+    /// <summary>A look helps only when it opens a view that the bot does not have already.</summary>
+    /// <param name="now">It sees the place where it believes the enemy to be without leaving its cover.</param>
+    /// <param name="aside">It would see it when it leans out.</param>
+    /// <param name="over">It would see it when it stands up.</param>
+    /// <returns>The kinds of cover edges worth using.</returns>
+    public static (bool Side, bool Low) Useful((bool Side, bool Low) edges, bool now, bool aside, bool over) =>
+        now ? (false, false) : (edges.Side && aside, edges.Low && over);
 
     public static float Pause(Personality who, float dice) => 6 + ((100 - who.Aggression) / 10) + (dice * 6);
 }

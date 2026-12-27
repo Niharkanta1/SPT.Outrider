@@ -24,6 +24,8 @@ public sealed class SelfTest(BotGenerator generator, TemplateTable templates, Sa
 {
     private static readonly int[] Levels = [1, 5, 14, 25, 36, 48, 65];
 
+    private static readonly EquipmentSlots[] Reachable = [EquipmentSlots.TacticalVest, EquipmentSlots.Pockets, EquipmentSlots.Backpack];
+
     /// <summary>A profile that exists in memory only, because the server wants to know who asks for bots.</summary>
     private readonly MongoId _asker = new();
 
@@ -34,10 +36,10 @@ public sealed class SelfTest(BotGenerator generator, TemplateTable templates, Sa
             return;
         }
 
-        var text = new StringBuilder("role,playerLevel,level,ms,penetration,armour,helmet,backpack,weapon,ammo,medicine,items\n");
+        var text = new StringBuilder("role,playerLevel,level,ms,penetration,armour,helmet,backpack,weapon,ammo,medicine,items,magazines,looseRounds,medkit,bleeding,surgery,secureMedkit,secureBleeding,secureSurgery\n");
         int failed = 0;
         profiles.CreateProfile(new Info { ProfileId = _asker, Username = "self-test", Edition = "Standard", IsWiped = true });
-        foreach ((string role, string side, bool pmc) in new[] { ("pmcBEAR", "Bear", true), ("assault", "Savage", false) })
+        foreach ((string role, string side, bool pmc) in new[] { ("pmcBEAR", "Bear", true), ("assault", "Savage", false), ("bossKilla", "Savage", false), ("exUsec", "Savage", false) })
         {
             foreach (int level in Levels)
             {
@@ -80,7 +82,24 @@ public sealed class SelfTest(BotGenerator generator, TemplateTable templates, Sa
             .Where(item => weapon is not null && IsIn(item, weapon)).Select(Of).FirstOrDefault(values => values is not null);
         bool medicine = items.Any(item => Of(item) is { MedUseTime: > 0 });
         return string.Create(CultureInfo.InvariantCulture,
-            $"{role},{level},{bot.Info?.Level},{milliseconds:F1},{round?.PenetrationPower ?? 0},{ClassOf(EquipmentSlots.ArmorVest, EquipmentSlots.TacticalVest)},{ClassOf(EquipmentSlots.Headwear)},{Cells(InSlot(EquipmentSlots.Backpack))},{Name(weapon)},{(round is null ? "none" : "ok")},{medicine},{items.Count}");
+            $"{role},{level},{bot.Info?.Level},{milliseconds:F1},{round?.PenetrationPower ?? 0},{ClassOf(EquipmentSlots.ArmorVest, EquipmentSlots.TacticalVest)},{ClassOf(EquipmentSlots.Headwear)},{Cells(InSlot(EquipmentSlots.Backpack))},{Name(weapon)},{(round is null ? "none" : "ok")},{medicine},{items.Count},{Spare().Count(IsMagazine)},{Spare().Where(IsRound).Sum(item => item.Upd?.StackObjectsCount ?? 1)},{Medicine(false)},{Medicine(true)}");
+
+        // What lies in the rig, the pockets and the backpack.
+        IEnumerable<Item> Spare() => items.Where(item => item.SlotId != "cartridges" && item.SlotId?.StartsWith("mod_", StringComparison.Ordinal) != true
+            && Reachable.Any(slot => InSlot(slot) is { } root && IsIn(item, root)));
+
+        bool IsMagazine(Item item) => Of(item) is { ReloadMagType: not null, Cartridges: not null, WeapClass: null };
+
+        bool IsRound(Item item) => Of(item) is { PenetrationPower: not null, Caliber: not null };
+
+        string Medicine(bool secure)
+        {
+            TemplateItemProperties[] all = items.Where(item => (InSlot(EquipmentSlots.SecuredContainer) is { } safe && IsIn(item, safe)) == secure)
+                .Select(Of).OfType<TemplateItemProperties>().Where(values => values.MedUseTime > 0).ToArray();
+            return $"{all.Any(values => values.MaxHpResource > 50)},{all.Any(values => Heals(values, "HeavyBleeding"))},{all.Any(values => Heals(values, "DestroyedPart"))}";
+        }
+
+        static bool Heals(TemplateItemProperties values, string effect) => values.EffectsDamage?.Keys.Any(key => key.ToString() == effect) ?? false;
 
         Item? InSlot(EquipmentSlots slot) => items.Find(item => item.SlotId == slot.ToString());
 

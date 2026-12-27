@@ -28,7 +28,7 @@ public sealed class MusterTests
                 pmcs += order.Kind == BotGroup.Pmc ? order.Size : 0;
                 scavs += order.Kind == BotGroup.Scav ? order.Size : 0;
                 Assert.True(pmcs + scavs + bosses <= Customs.MostBots);
-                Assert.InRange(time, 60, Length - 300);
+                Assert.InRange(time, 60, order.Kind == BotGroup.Pmc ? Length - 900 : Length - 300);
             }
 
             // Somebody dies about every 40 s.
@@ -37,10 +37,10 @@ public sealed class MusterTests
                 (pmcs, scavs) = random.Next(4) == 0 ? (Math.Max(0, pmcs - 1), scavs) : (pmcs, Math.Max(0, scavs - 1));
             }
 
-            if (time is > 400 and < Length - 300)
+            if (time is > 400 and < Length - 900)
             {
                 looks++;
-                enough += pmcs >= Customs.LeastPmcs - 1 && scavs >= Customs.LeastScavs - 3 ? 1 : 0;
+                enough += pmcs >= Customs.LeastPmcs - 1 && pmcs + scavs + bosses >= Customs.MostBots - 5 ? 1 : 0;
             }
         }
 
@@ -87,6 +87,50 @@ public sealed class MusterTests
     }
 
     [Fact]
+    public void ScavsKeepTheRoomOfMissingPmcsFree()
+    {
+        var planner = new MusterPlanner(Customs, Length, () => 0);
+        for (float time = 60; time < 1400; time += 5)
+        {
+            // 3 PMCs, 5 others and 15 scavs: the two free places belong to PMCs.
+            Assert.NotEqual(BotGroup.Scav, planner.Next(new MusterView(time, 3, 15, 23, false))?.Kind);
+        }
+    }
+
+    [Fact]
+    public void ScavsLeaveAboveTheLimitAndForAMissingPmc()
+    {
+        var planner = new MusterPlanner(Customs, Length, () => 0);
+        Assert.Equal(6, planner.Surplus(new MusterView(20, 9, 18, 31, false)));
+        Assert.Equal(0, planner.Surplus(new MusterView(20, 0, 20, 25, false)));
+        Assert.Equal(0, planner.Surplus(new MusterView(500, 5, 16, 25, false)));
+        Assert.Equal(1, planner.Surplus(new MusterView(500, 3, 18, 25, false)));
+        Assert.Equal(0, planner.Surplus(new MusterView(1600, 3, 18, 25, false)));
+    }
+
+    [Fact]
+    public void GroupsOfTheStartKeepApart()
+    {
+        Starter[] bots = [new(1, 1, default), new(2, 1, new(1, 0, 0)), new(3, 2, new(24, 0, 0)), new(4, 1, new(60, 0, 0)), new(5, 2, new(400, 0, 0)), new(6, 2, new(700, 0, 0))];
+        Assert.Equal([3, 4, 6], SpreadRules.TooClose(bots, [new(720, 0, 0)], 80).SelectMany(unit => unit).Select(bot => bot.Bot).Order());
+        Assert.Equal(5, SpreadRules.Units(bots).Count);
+    }
+
+    [Fact]
+    public void AreasTakeTurns() =>
+        Assert.True(MusterPlaces.Score(new(250, 0, 0), 80, [default], [], [], () => 0.5f) > MusterPlaces.Score(new(250, 0, 0), 80, [default], [], [], () => 0.5f, uses: 1));
+
+    [Theory]
+    [InlineData(false, 400, 500, true)]
+    [InlineData(false, 330, 500, false)]
+    [InlineData(true, 330, 500, true)]
+    [InlineData(true, 290, 500, false)]
+    [InlineData(false, 400, 150, false)]
+    [InlineData(true, 400, 120, false)]
+    public void OnlyScavsThatNobodyCanMeetSleep(bool asleep, float player, float traveller, bool expected) =>
+        Assert.Equal(expected, SleepRules.ShouldSleep(asleep, player, traveller));
+
+    [Fact]
     public void ZeroMeansNobody()
     {
         var planner = new MusterPlanner(MapPlan.For("bigmap", new MusterSettings(0, 0))!, Length, new Random(4).NextSingle);
@@ -106,7 +150,7 @@ public sealed class MusterTests
     {
         MapPlan plan = MapPlan.For(map, new MusterSettings())!;
         Assert.Equal((pmcs, scavs), (plan.LeastPmcs, plan.LeastScavs));
-        Assert.True(plan.MostBots > pmcs + scavs);
+        Assert.InRange(plan.MostBots, 10, 25);
     }
 
     [Fact]
@@ -178,7 +222,8 @@ public sealed class MusterTests
             }
         }
 
-        Assert.All(orders, entry => Assert.Equal(entry.Time >= Length / 4, entry.Order.PlayerScavs));
+        // In the last 15 minutes they would turn round at once.
+        Assert.All(orders, entry => Assert.Equal(entry.Time >= Length / 4 && entry.Time < Length - 900, entry.Order.PlayerScavs));
         Assert.All(orders.Where(entry => entry.Order.PlayerScavs), entry => Assert.InRange(entry.Order.Size, 1, 2));
         Assert.Contains(orders, entry => entry.Order.PlayerScavs);
     }

@@ -34,6 +34,9 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
     /// <summary>Times a bot with hurt legs or no breath kept fighting instead.</summary>
     public int CannotRun { get; private set; }
 
+    /// <summary>Times a badly hurt bot had neither medicine nor a reason to reload, so it fought on.</summary>
+    public int NothingToDo { get; private set; }
+
     public double SlowestChoiceMs { get; private set; }
 
     public int KnownPlaces => covers.Count;
@@ -82,6 +85,14 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
 
         if (kind == ShelterKind.None || (kind == ShelterKind.Retreat && snapshot.Time < state.NextRetreat))
         {
+            return null;
+        }
+
+        if (kind == ShelterKind.Retreat && !bot.IsLowOnAmmo() && bot.NextTreatment(PartRules.WorthHiding).Step == HealStep.Done)
+        {
+            // Hiding would change nothing, and turning its back costs the bot its last chance.
+            NothingToDo++;
+            state.NextRetreat = snapshot.Time + Settings.CoverPause;
             return null;
         }
 
@@ -148,7 +159,7 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
             case ShelterOrder.Recover:
                 if (state.Recovery is null)
                 {
-                    state.Recovery = new Recovery(now);
+                    state.Recovery = new Recovery(now, PartRules.WorthHiding, 10);
                     bot.StopRunning();
                     bot.DuckBehind(state.Place!.CoverLevel);
                 }

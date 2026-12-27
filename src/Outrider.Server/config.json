@@ -8,8 +8,15 @@
   // false: the server chooses the level of PMCs, for example when another mod sets it. Their gear still follows it.
   "pmcLevels": true,
 
-  // How likely bosses are, in percent of the server's own chance. 100 changes nothing.
-  "bossChancePercent": 100,
+  // Spare magazines every bot gets at least, as far as its rig, pockets and backpack have room. 0: the server's own choice, 1 to 3.
+  "leastMagazines": 3,
+
+  // Bots also carry loose rounds for their weapons: PMCs two or three stacks, others one.
+  "looseAmmo": true,
+
+  // How likely bosses and cultists are, in percent of the server's own chance. The server has 75% for Killa, Reshala, Shturman
+  // and Sanitar, so 40 makes that 30%. 100 changes nothing.
+  "bossChancePercent": 40,
 
   // Fika: whose level counts on a headless. Average or Highest of the players in the raid.
   "headlessLevel": "Average"

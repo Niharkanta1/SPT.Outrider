@@ -8,6 +8,9 @@ public static class NativeLayers
     /// <summary>The game's behaviours for a bot that heard something but has no enemy. "Simple Target" is what scavs use.</summary>
     public static bool IsNoise(string? layer) => 
         layer is "AdvAssaultTarget" or "AdvAssaultTargetExtended" or "Simple Target" or "Simple Target Extended";
+
+    /// <summary>Things a hurt bot can do later: patrolling, looting bodies ("Utility peace") and listening to a noise.</summary>
+    public static bool CanWait(string? layer) => IsPatrol(layer) || IsNoise(layer) || layer is "Utility peace" or "Utility peace Extended";
 }
 
 public enum BotGroup

@@ -14,6 +14,11 @@ namespace Outrider.Plugin;
 internal sealed class Departures(float raidLength, DangerMap dangers, bool on, Action<BotHandle, string> release, Action<string> note)
 {
     private const float SampleRadius = 6;
+
+    /// <summary>The middle of an exit can lie in the air, inside a wall or next to a minefield, so the ground around it counts too.</summary>
+    private static readonly float[] Rings = [0, 6, 12, 20, 30];
+    private static readonly float[] Heights = [0, -6, 6];
+    private const int Directions = 8;
     private static readonly ExitSettings Settings = new();
     private readonly List<(ErrandPlace Place, ExfiltrationPoint Exit)> _exits = [];
     private readonly Dictionary<IntPtr, float?> _times = [];
@@ -30,6 +35,9 @@ internal sealed class Departures(float raidLength, DangerMap dangers, bool on, A
 
     public int Failed { get; private set; }
 
+    /// <summary>Exits that bots do not use, and why.</summary>
+    public List<string> Refused { get; } = [];
+
     /// <summary>One time per group, so that it goes together.</summary>
     /// <param name="arrived">When this bot came into the raid.</param>
     public bool IsTime(BotHandle bot, float arrived, float now)
@@ -45,7 +53,8 @@ internal sealed class Departures(float raidLength, DangerMap dangers, bool on, A
             _times.Add(group, time = ExitRules.LeaveAt(raidLength, arrived, UnityEngine.Random.value, Settings));
         }
 
-        return now >= time;
+        // The game may add a new bot to an old group.
+        return now >= time && now >= arrived + Settings.LeastStay;
     }
 
     /// <param name="closed">Exits that this bot could not reach.</param>
@@ -65,6 +74,8 @@ internal sealed class Departures(float raidLength, DangerMap dangers, bool on, A
     /// <summary>Outside of all loops over bots, because the game removes the bot at once. One per call: it costs milliseconds.</summary>
     public void Update()
     {
+        // At the start already, so that every report shows whether bots can leave this map.
+        ReadExits();
         if (!_leaving.TryDequeue(out var next) || !next.Bot.IsAlive() || Left.ContainsKey(next.Bot.Id))
         {
             return;
@@ -101,17 +112,49 @@ internal sealed class Departures(float raidLength, DangerMap dangers, bool on, A
         for (int i = 0; i < (all?.Length ?? 0); i++)
         {
             ExfiltrationPoint exit = all![i];
-            if (exit == null || exit.HasRequirements || exit.Settings is not { ExfiltrationType: EExfiltrationType.Individual } settings
-                || !NavMesh.SamplePosition(exit.transform.position, out NavMeshHit ground, SampleRadius, NavMesh.AllAreas)
-                || dangers.IsNear(BotHandle.ToCore(ground.position), DangerMap.WalkMargin))
+            if (exit == null || exit.Settings is not { } settings)
             {
                 continue;
             }
 
-            // Numbers below zero never clash with those of the planner.
-            _exits.Add((new ErrandPlace(-100 - i, settings.Name ?? "exit", BotHandle.ToCore(ground.position)) { Kind = PlaceKind.Exit }, exit));
+            string name = settings.Name ?? "exit";
+            if (exit.HasRequirements || settings.ExfiltrationType != EExfiltrationType.Individual)
+            {
+                Refused.Add($"{name}: only for players");
+            }
+            else if (FindGround(exit.transform.position) is not { } ground)
+            {
+                Refused.Add($"{name}: no safe ground around it");
+            }
+            else
+            {
+                // Numbers below zero never clash with those of the planner.
+                _exits.Add((new ErrandPlace(-100 - i, name, BotHandle.ToCore(ground)) { Kind = PlaceKind.Exit }, exit));
+            }
         }
 
-        note($"Errand: {_exits.Count} of {all?.Length ?? 0} exits suit bots: {string.Join(", ", _exits.Select(entry => $"{entry.Place.Name} ({entry.Exit.Status})"))}");
+        note($"Errand: {_exits.Count} of {all?.Length ?? 0} exits suit bots: {string.Join(", ", _exits.Select(entry => $"{entry.Place.Name} ({entry.Exit.Status})"))}; not: {string.Join(", ", Refused)}");
+    }
+
+    private Vector3? FindGround(Vector3 middle)
+    {
+        foreach (float ring in Rings)
+        {
+            for (int i = 0; i < (ring == 0 ? 1 : Directions); i++)
+            {
+                float angle = i * Mathf.PI * 2 / Directions;
+                foreach (float height in Heights)
+                {
+                    Vector3 point = middle + new Vector3(Mathf.Cos(angle) * ring, height, Mathf.Sin(angle) * ring);
+                    if (NavMesh.SamplePosition(point, out NavMeshHit ground, SampleRadius, NavMesh.AllAreas)
+                        && !dangers.IsNear(BotHandle.ToCore(ground.position), DangerMap.WalkMargin))
+                    {
+                        return ground.position;
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 }

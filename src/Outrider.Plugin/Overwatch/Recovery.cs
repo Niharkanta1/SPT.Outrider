@@ -3,7 +3,9 @@ using Outrider.Core;
 namespace Outrider.Plugin;
 
 /// <summary>One pause of a bot to reload and to treat its wounds, with the game's own medicine. The bot must stand still.</summary>
-internal sealed class Recovery(float now)
+/// <param name="below">Body parts with less health than this are treated.</param>
+/// <param name="mostHeals">Treatments before it is enough.</param>
+internal sealed class Recovery(float now, float below, int mostHeals)
 {
     private const float ReloadBelow = 0.7f;
     private const float HealRetry = 0.5f;
@@ -11,11 +13,12 @@ internal sealed class Recovery(float now)
     /// <summary>Medicine taken out during a sprint can hang, so the bot first comes to rest.</summary>
     private const float RestBeforeHealing = 0.8f;
     private const float LongestStop = 2;
-    private const int MostHeals = 10;
     private const int MostRefusals = 10;
     private readonly float _restedAt = now + RestBeforeHealing;
     private bool _reloaded;
     private bool _healing;
+    private readonly HashSet<EBodyPart> _given = [];
+    private EBodyPart _part;
     private int _refusals;
     private float _nextHeal;
     private BotHandle.Treatment? _before;
@@ -54,7 +57,15 @@ internal sealed class Recovery(float now)
         {
             _healing = false;
             Heals++;
-            Helped += _before!.HelpedBy(bot.ReadTreatment(_before)) ? 1 : 0;
+            if (_before!.HelpedBy(bot.ReadTreatment(_before)))
+            {
+                Helped++;
+            }
+            else
+            {
+                // Somewhere else the medicine may still help.
+                _given.Add(_part);
+            }
         }
 
         if (time < _nextHeal)
@@ -64,8 +75,9 @@ internal sealed class Recovery(float now)
 
         // The game refuses for a moment after a sprint, so one failure means nothing.
         _nextHeal = time + HealRetry;
-        HealStep step = bot.NextTreatment();
-        if (Heals == MostHeals || step == HealStep.Done || _refusals == MostRefusals)
+        bot.ShortenPause();
+        (HealStep step, _part) = bot.NextTreatment(below, _given);
+        if (Heals >= mostHeals || step == HealStep.Done || _refusals == MostRefusals)
         {
             return true;
         }
@@ -75,7 +87,7 @@ internal sealed class Recovery(float now)
             return false;
         }
 
-        _healing = bot.TryTreat(step);
+        _healing = bot.TryTreat(step, _part);
         if (_healing)
         {
             _refusals = 0;

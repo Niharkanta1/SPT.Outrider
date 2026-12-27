@@ -78,6 +78,7 @@ public sealed class DecisionEngine(EngineSettings settings)
 
         // The hook pauses the native brain, so anything more urgent than what the bot was doing must get it back.
         return held is not null && bot.NativeWish is not null && bot.NativeWishPriority > held.PriorityBefore
+            && !(wanted.Patient && NativeLayers.CanWait(bot.NativeWish))
             ? $"native {bot.NativeWish}"
             : null;
     }

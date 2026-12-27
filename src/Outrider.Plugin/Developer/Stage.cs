@@ -117,7 +117,7 @@ internal sealed class Stage(CoverMap covers, DangerMap dangers)
 
     /// <summary>A place on foot reach of <paramref name="centre"/>, in or out of sight of <paramref name="eyes"/>.</summary>
     /// <param name="awayFrom">The place is at least <paramref name="awayBy"/> from here.</param>
-    public Vector3? Find(Vector3 centre, float near, float far, Vector3 eyes, bool seen, Vector3 awayFrom = default, float awayBy = 0)
+    public Vector3? Find(Vector3 centre, float near, float far, Vector3 eyes, bool seen, Vector3 awayFrom = default, float awayBy = 0, float margin = DangerMargin)
     {
         if (!NavMesh.SamplePosition(centre, out NavMeshHit from, SampleRadius, NavMesh.AllAreas))
         {
@@ -135,7 +135,7 @@ internal sealed class Stage(CoverMap covers, DangerMap dangers)
             if (NavMesh.SamplePosition(point, out NavMeshHit ground, SampleRadius, NavMesh.AllAreas)
                 && !_used.Exists(other => Vector3.Distance(other, ground.position) < Spacing)
                 && (awayBy <= 0 || Vector3.Distance(ground.position, awayFrom) >= awayBy)
-                && !dangers.IsNear(BotHandle.ToCore(ground.position), DangerMargin)
+                && !dangers.IsNear(BotHandle.ToCore(ground.position), margin)
                 && CanSee(eyes, ground.position) == seen
                 && ++paths > 0 && NavMesh.CalculatePath(from.position, ground.position, NavMesh.AllAreas, _path) && _path.status == NavMeshPathStatus.PathComplete
                 && !dangers.Blocks(_path.corners.Select(BotHandle.ToCore).ToArray()))

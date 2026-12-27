@@ -20,6 +20,7 @@ internal sealed class Magpie(Navigator navigator, LootPace pace) : IBotModule
     private static readonly LootSettings Settings = new();
     private readonly Dictionary<int, State> _states = [];
     private readonly HashSet<IntPtr> _known = [];
+    private readonly BodyWatch _bodyWatch = new();
     private float _nextScan;
 
     public ModuleId Id => ModuleId.Magpie;
@@ -28,6 +29,9 @@ internal sealed class Magpie(Navigator navigator, LootPace pace) : IBotModule
     public int Kills { get; private set; }
 
     public LootPace Pace => pace;
+
+    /// <summary>Times a bot was freed from a body whose search did not end.</summary>
+    public int Freed { get; private set; }
 
     /// <summary>Bodies of others that bots saw and decided about, and those they went to.</summary>
     public (int Seen, int Wanted) Found { get; private set; }
@@ -53,6 +57,12 @@ internal sealed class Magpie(Navigator navigator, LootPace pace) : IBotModule
             _states.Add(bot.Id, state = new State { PlayerId = bot.PlayerId() });
         }
 
+        if (snapshot.NativeDecision == "deadBody" && bot.BodyAtWork() is var body and not 0 && _bodyWatch.IsEnough(bot.Id, body, snapshot.Time))
+        {
+            bot.LeaveBody();
+            Freed++;
+        }
+
         if (snapshot.HasEnemy || snapshot.UnderFire)
         {
             state.CalmSince = null;
@@ -65,6 +75,11 @@ internal sealed class Magpie(Navigator navigator, LootPace pace) : IBotModule
         if (state.Active)
         {
             return state.Ended is null ? Request(state) : null;
+        }
+
+        if (bot.GoesHome || snapshot.Time < bot.CareUntil)
+        {
+            return null;
         }
 
         LookForBody(bot, state, snapshot);

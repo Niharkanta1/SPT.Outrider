@@ -1,6 +1,6 @@
 # Muster: bot placement
 
-**State:** first part built, placement and hostility proven in raids; refill by count since 0.11.0 (held 4.9 PMCs and 19.8 scavs for a target of 5 and 20). Player scavs built in 0.14.0, not tested in a raid. See "Already built". Requirements: FR-029.
+**State:** first part built, placement and hostility proven in raids; refill by count since 0.11.0 (held 4.9 PMCs and 19.8 scavs for a target of 5 and 20). With 0.14.1 on Customs only 4.3 PMCs on average, and at least 5 for 45% of the time. Player scavs built in 0.14.0; they came three times in that raid. See "Already built". Requirements: FR-029.
 
 ## Purpose
 
@@ -27,6 +27,19 @@ Two parts, one switch:
 
 If one of the two is missing, Muster stays off and the game spawns as usual. A raid without any bots must be impossible.
 
+## Limit, start and sleep (0.15.0, not tested in a raid)
+
+**Decided by the user (2026-12-27):** 23 to 25 bots at most, bosses included, because frames dropped from 130 to 70 or 80 per second.
+
+- **Measured** in 5,236 windows of 5 s from the recorded raids: each living bot costs 0.16 to 0.24 ms per frame, wherever it is. Outrider itself takes 0.05 ms for all.
+- **Limit:** 25 on a large map ("Most bots alive"). Scavs fill what PMCs and bosses leave free. Above the limit the farthest calm scav leaves, at least 150 m away and out of sight. The game's own limit for ordinary bots is lowered too.
+- **Sleep:** scavs farther than 360 m from every player and 180 m from every PMC are switched off, and wake at 300 and 130 m. PMCs, player scavs, bosses and snipers never sleep.
+- **Start:** the game puts PMC groups as close as 24 m to each other. Groups within 130 m of another one, or too close to a player, get another place in the first moments.
+- **Areas take turns:** in one raid 12 of 14 PMC refills came in the same area. An area that was used counts less.
+- **PMC refills** come after 30 to 60 s, and end 15 minutes before the raid does, because PMCs then go home.
+- **Player scavs** have the skill levels, character and senses of PMCs, with scav gear.
+- **Bosses:** 40% of the server's chance (`bossChancePercent`). SPT's data says 75% for Killa and 50% for Tagilla.
+
 ## Refill by count (0.11.0)
 
 **Decided by the user (2026-12-27):** refills follow the number of living bots, not the clock. The time plan and the limits further down are replaced by this section.
@@ -38,7 +51,7 @@ If one of the two is missing, Muster stays off and the game spawns as usual. A r
 | Fewest scavs alive | 8 | 10 | 18 | 20 | 22 |
 | Nobody is added above | 14 | 18 | 32 | 35 | 39 |
 
-- Below a number, new groups come until it is reached again: PMCs in groups of 1 to 4 with 45 to 90 s between them, scavs in groups of 1 to 3 with 15 to 30 s. The first pause begins with the loss, so a kill is not replaced in the same moment.
+- Below a number, new groups come until it is reached again: PMCs in groups of 1 to 4 with 30 to 60 s between them (45 to 90 s before 0.15.0), scavs in groups of 1 to 3 with 15 to 30 s. The first pause begins with the loss, so a kill is not replaced in the same moment. Since 0.14.2 the pause is half as long while fewer than half of the wanted number are alive.
 - From 60 s after the start until 5 minutes before the end. An empty large map is full after about 5 minutes.
 - Both numbers are settings (0 to 12 and 0 to 30). There is no limit per raid any more.
 - All rules for places still count: far from players, out of sight, away from minefields. On small maps the distances between groups shrink with the map.

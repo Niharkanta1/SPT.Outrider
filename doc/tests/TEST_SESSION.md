@@ -61,6 +61,50 @@ Hunger and thirst can still run out in a long raid. Take food and water.
 
 If you can, have an open task with a place on one of these maps. PMC groups should come there.
 
+## What to watch with 0.17.0
+
+It contains everything below, so one normal raid answers all of it.
+
+- **Healing after a fight:** in Satellite, do PMCs get back to nearly full health before they loot or walk on? The report has the row "Calm PMCs are healthy, s".
+- **Too long:** does a PMC crouch and heal for minutes, or start again and again? Press Ctrl+F7 next to it.
+- **Magazines:** search dead bots. Each should have about three spare magazines, less what it used, and loose rounds.
+
+## What to watch with 0.16.0 and 0.16.1
+
+It contains everything of 0.15.0 below, so one raid answers both. Interchange fits best, because its hot zones are built in.
+
+- **Hot zones:** do PMC groups come to the places with priority 1 to 3 more often than to 6 and 7?
+- **Healing (0.16.1):** do bots with light wounds keep fighting while they see you? The report counts it under "Fight on with a light wound". A bot that heals in your sight should be badly hurt.
+- **View of senses:** play the raid **without** it, because it costs frame time. For a short look press Ctrl+F10:
+
+| Shape | Meaning |
+|---|---|
+| Outline around a bot | What it could see at the height of its eyes, cut by walls. Bushes are not counted |
+| Its colour | Green: does not know you. Yellow: remembers you. Orange: senses you. Red: sees you |
+| Blue circle | Inside it the bot hears your last step. Appears after your first step |
+| Violet circle | The same for your last shot. Above 150 m only the text says it |
+| Line to you | Drawn while the bot sees or senses you |
+
+The range is 100 m; F12, Developer, changes it from 20 to 200 m. The game has no radius for "senses": it is a state, for example because the group of the bot sees you. The view works in solo and as Fika host, not through the headless.
+
+## What to watch with 0.15.0
+
+One normal raid on a large map until about 5 minutes before its end:
+
+- **Frame rate:** is it steadier? If not, play the next raid with "Performance, Stop distant scavs" off, to compare.
+- **Start:** are the PMC groups apart?
+- **Exits:** do PMCs walk to exits from 15 minutes before the end?
+- **Push:** reload or heal when a bot knows where you are. Does it come?
+- **Distant scavs:** does one stand frozen, sink into the ground or appear out of nothing? Press Ctrl+F7 next to it.
+
+## What to watch with 0.14.2
+
+One normal raid on a large map, played nearly to its end, answers all of this:
+
+- **Exits:** do PMCs leave late in the raid? With 0.14.1 nobody did.
+- **Bodies:** does a bot still stand or kneel at one body for more than about a minute? Press Ctrl+F7 next to it.
+- **PMC numbers:** do new PMCs come soon enough after you killed several?
+
 ## What to watch with 0.14.0
 
 - **Exits:** do PMCs go to exits late in the raid, wait and vanish? Nothing should lie there afterwards.

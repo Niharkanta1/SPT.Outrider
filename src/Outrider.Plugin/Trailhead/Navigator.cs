@@ -40,9 +40,6 @@ internal sealed class Navigator(DangerMap dangers)
 
     public int KnownDangers => dangers.Count;
 
-    /// <summary>Times the game's own slow search was needed.</summary>
-    public int Thorough { get; private set; }
-
     /// <summary>Replaces any earlier goal of this bot.</summary>
     public void Go(BotHandle bot, Vector3 goal, float now, bool run = false) =>
         _trips[bot.Id] = new Trip(bot, goal, new Journey(BotHandle.ToCore(bot.Position()), BotHandle.ToCore(goal), now, run ? RunSettings : Settings), run);
@@ -118,7 +115,8 @@ internal sealed class Navigator(DangerMap dangers)
 
     /// <summary>
     /// One search covers only about 100 to 200 m. On longer ways the bot walks the part that was found and
-    /// searches again from its end. The game's own slow search is the last resort, once per goal.
+    /// searches again from its end. Without such a part it gives up: the game's own slow search took up to 145 ms,
+    /// and whoever sent the bot can choose another goal.
     /// </summary>
     private void Search(Trip trip, float now)
     {
@@ -148,11 +146,7 @@ internal sealed class Navigator(DangerMap dangers)
             return;
         }
 
-        // Nobody can check the way of the slow search beforehand.
-        bool thorough = !trip.TriedThorough && !danger;
-        trip.TriedThorough = true;
-        Thorough += thorough ? 1 : 0;
-        trip.Journey.Searched(now, thorough && trip.Bot.MoveTo(trip.Goal, true, trip.Run));
+        trip.Journey.Searched(now, false);
     }
 
     /// <returns>The goal, the end of a useful first part, or null.</returns>
@@ -192,7 +186,5 @@ internal sealed class Navigator(DangerMap dangers)
     private sealed record Trip(BotHandle Bot, Vector3 Goal, Journey Journey, bool Run)
     {
         public Vector3? Next { get; set; }
-
-        public bool TriedThorough { get; set; }
     }
 }

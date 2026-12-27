@@ -10,7 +10,8 @@ public enum Activity
 }
 
 /// <summary>One module asking to control one bot. It must be repeated at every evaluation to keep the bot.</summary>
-public readonly record struct ActivityRequest(ModuleId Owner, Activity Activity, string Reason);
+/// <param name="Patient">Distant noises and the game's looting do not call the bot away.</param>
+public readonly record struct ActivityRequest(ModuleId Owner, Activity Activity, string Reason, bool Patient = false);
 
 /// <summary>Permission for one module to control one bot. While there is no lease, the native brain runs.</summary>
 /// <param name="LayerBefore">Native behaviour that was active when the lease began.</param>

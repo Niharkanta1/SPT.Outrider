@@ -73,7 +73,7 @@ public sealed record KnowledgeRecord(
 public sealed record PerfRecord(
     float Time, int Bots, int High, int Medium, int Low, int Dormant, double FrameMs, double OutriderMs,
     double BrainsMs, int Backlog, long Dropped, int Paths = 0, int FailedPaths = 0, int SkippedPaths = 0,
-    double PathsMs = 0) : BlackboxRecord(Time);
+    double PathsMs = 0, int Asleep = 0) : BlackboxRecord(Time);
 
 /// <summary>One frame that took long enough to notice, and where its time went.</summary>
 /// <param name="BrainsMs">All native bot brains, including the path searches they start.</param>

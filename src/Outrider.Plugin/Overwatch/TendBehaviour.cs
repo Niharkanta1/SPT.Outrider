@@ -3,11 +3,12 @@ using Outrider.Core;
 namespace Outrider.Plugin;
 
 /// <summary>
-/// A hurt bot on patrol stops, crouches and treats itself. The game does that only in and shortly after a fight,
-/// so its patrolling bots walk on with open wounds, sometimes until they die.
+/// After a fight a hurt bot first treats all its wounds, before it loots, checks noises or goes on. The game does that only in and
+/// shortly after a fight and only for some wounds, so its bots walk on hurt, sometimes until they die.
 /// </summary>
 internal sealed class TendBehaviour : ICombatBehaviour
 {
+    private const int MostHeals = 20;
     private readonly Dictionary<int, State> _states = [];
 
     public int Started { get; private set; }
@@ -34,21 +35,28 @@ internal sealed class TendBehaviour : ICombatBehaviour
             state.NextTry = 0;
         }
 
-        if (snapshot.Time < state.NextTry || !NativeLayers.IsPatrol(snapshot.NativeLayer))
+        if (snapshot.Time < state.NextTry || !NativeLayers.CanWait(snapshot.NativeLayer))
         {
             return null;
         }
 
         state.NextTry = snapshot.Time + TendRules.CheckEvery;
-        return TendRules.ShouldStart(bot.Health(), bot.IsBleeding(), bot.SinceHit()) && !bot.IsHealing() && bot.NextTreatment() != HealStep.Done
-            ? "treat its wounds"
-            : null;
+        PartHealth[] parts = bot.ReadParts();
+        float health = bot.Health();
+        bool hurt = bot.IsBleeding() || (bot.GoesHome ? PartRules.IsBadlyHurt(parts, health) : PartRules.IsHurt(parts, health));
+        if (!hurt || bot.IsHealing() || bot.NextTreatment(PartRules.Healed).Step == HealStep.Done)
+        {
+            return null;
+        }
+
+        bot.CareUntil = snapshot.Time + TendRules.OthersWait;
+        return TendRules.IsQuiet(bot.SinceHit(), snapshot.Time - bot.LastEnemyAt) ? "treat its wounds" : null;
     }
 
     public void Start(BotHandle bot, float now)
     {
         State state = _states[bot.Id];
-        state.Recovery = new Recovery(now);
+        state.Recovery = new Recovery(now, PartRules.Healed, MostHeals);
         state.Since = now;
         Started++;
         bot.Halt();

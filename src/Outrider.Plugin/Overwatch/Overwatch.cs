@@ -14,17 +14,18 @@ internal sealed class Overwatch : IBotModule
     private readonly Func<int, bool> _isAlive;
     private readonly Dictionary<int, State> _states = [];
 
-    public Overwatch(Navigator navigator, Characters characters, Squads squads, CoverMap covers, IReadOnlyDictionary<int, BotHandle> bots, bool peeks, bool flanks, Func<int, bool> isAlive)
+    public Overwatch(Navigator navigator, Characters characters, Squads squads, CoverMap covers, IReadOnlyDictionary<int, BotHandle> bots, bool peeks, bool flanks, bool pushes, Func<int, bool> isAlive)
     {
         _isAlive = isAlive;
         Characters = characters;
         Squads = squads;
         Flank = new FlankBehaviour(navigator, bots);
+        Push = new PushBehaviour(navigator, covers, bots);
         Search = new SearchBehaviour(navigator);
         Shelter = new ShelterBehaviour(navigator, covers);
 
         // Most urgent first.
-        _behaviours = [Shelter, Snap, .. flanks ? [Flank] : Array.Empty<ICombatBehaviour>(), Search, .. peeks ? [Peek] : Array.Empty<ICombatBehaviour>()];
+        _behaviours = [Shelter, Snap, .. pushes ? [Push] : Array.Empty<ICombatBehaviour>(), .. flanks ? [Flank] : Array.Empty<ICombatBehaviour>(), Search, .. peeks ? [Peek] : Array.Empty<ICombatBehaviour>()];
         _calm = [Tend, Search, Watch];
     }
 
@@ -35,6 +36,8 @@ internal sealed class Overwatch : IBotModule
     public Squads Squads { get; }
 
     public FlankBehaviour Flank { get; }
+
+    public PushBehaviour Push { get; }
 
     public SearchBehaviour Search { get; }
 
@@ -64,7 +67,7 @@ internal sealed class Overwatch : IBotModule
         {
             // Without a request the engine ends the lease, and Stop gets this reason.
             state.Ended ??= active.Interruption(bot, snapshot);
-            return state.Ended is null ? Request(state.Reason) : null;
+            return state.Ended is null ? Request(state.Reason, active == Tend) : null;
         }
 
         state.Wanted = null;
@@ -85,6 +88,11 @@ internal sealed class Overwatch : IBotModule
     /// <summary>Notes what the bot knows about its enemy, and drops an enemy that died.</summary>
     private void Remember(BotHandle bot, State state, in BotSnapshot snapshot)
     {
+        if (snapshot.HasEnemy || snapshot.UnderFire)
+        {
+            bot.LastEnemyAt = snapshot.Time;
+        }
+
         if (snapshot.HasEnemy)
         {
             if (bot.ReadKnowledge(snapshot.Time) is { } known)
@@ -102,7 +110,7 @@ internal sealed class Overwatch : IBotModule
         }
     }
 
-    private static ActivityRequest? Ask(ICombatBehaviour[] behaviours, BotHandle bot, State state, in BotSnapshot snapshot)
+    private ActivityRequest? Ask(ICombatBehaviour[] behaviours, BotHandle bot, State state, in BotSnapshot snapshot)
     {
         foreach (ICombatBehaviour behaviour in behaviours)
         {
@@ -110,7 +118,7 @@ internal sealed class Overwatch : IBotModule
             {
                 state.Wanted = behaviour;
                 state.Reason = reason;
-                return Request(reason);
+                return Request(reason, behaviour == Tend);
             }
         }
 
@@ -162,7 +170,7 @@ internal sealed class Overwatch : IBotModule
         Shelter.EndAll(now);
     }
 
-    private static ActivityRequest Request(string reason) => new(ModuleId.Overwatch, Activity.Combat, reason);
+    private static ActivityRequest Request(string reason, bool patient) => new(ModuleId.Overwatch, Activity.Combat, reason, patient);
 
     private sealed class State
     {

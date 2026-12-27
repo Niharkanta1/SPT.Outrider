@@ -14,6 +14,7 @@ namespace Outrider.Server;
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 1)]
 public sealed class ServerMod(Quartermaster quartermaster, SelfTest test, LocationTable locations, IReadOnlyList<SptMod> mods, ISptLogger<ServerMod> logger) : IOnLoad
 {
+    private static readonly string[] Bosses = ["boss", "sectantPriest"];
     private static readonly string[] Rivals = ["progressivebotsystem", "apbs"];
 
     /// <summary>Null until the patches may act.</summary>
@@ -44,6 +45,7 @@ public sealed class ServerMod(Quartermaster quartermaster, SelfTest test, Locati
             new GeneratePatch().Enable();
             new LevelPatch().Enable();
             new EquipPatch().Enable();
+            new MagazinePatch().Enable();
             Quartermaster = quartermaster;
         }
 
@@ -64,7 +66,7 @@ public sealed class ServerMod(Quartermaster quartermaster, SelfTest test, Locati
         {
             foreach (BossLocationSpawn boss in location?.Base?.BossLocationSpawn ?? [])
             {
-                if (boss.BossName?.StartsWith("boss", StringComparison.OrdinalIgnoreCase) ?? false)
+                if (boss.BossName is { } name && Bosses.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
                 {
                     boss.BossChance = Math.Min(100, (boss.BossChance ?? 0) * percent / 100);
                     changed++;

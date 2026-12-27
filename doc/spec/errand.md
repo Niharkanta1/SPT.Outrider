@@ -1,6 +1,6 @@
 # Errand: objectives and extraction
 
-**State:** trips and scav posts run in raids since 0.8.0. Goals, scav duties and noises run since 0.12.2 (Shoreline: 34 of 70 trips arrived). Visits to your task places never came up yet. Exits, airdrops and hot zones were built in 0.14.0 and are not tested in a raid. Requirements: FR-024.
+**State:** trips and scav posts run in raids since 0.8.0. Goals, scav duties and noises run since 0.12.2 (Shoreline: 34 of 70 trips arrived). Visits to your task places never came up yet. Exits, airdrops and hot zones were built in 0.14.0. In the first normal raid (0.14.1, Customs) nobody left, because looting and noises went before leaving; since 0.14.2 leaving goes first. The next raid (Interchange) showed the real cause there: none of the 6 exits passed the check of the ground. 0.15.0 also looks up to 30 m around an exit and reports why it refuses one; not tested yet. No airdrop came and no hot zone was marked. Requirements: FR-024.
 
 ## Purpose
 
@@ -47,8 +47,9 @@ Every 4 to 7 minutes one or two free bots within 450 m, mostly PMCs, go to a pla
 
 Not tested in a raid.
 
-- **Exits:** PMC groups and player scavs draw a time between 30% of the raid and 8 minutes before its end, late rather than early, and stay at least 12 minutes. They go to an open exit, near ones first, wait there as long as a player (5 to 30 s) and are gone without a body. Exits with a price, a switch or a car are for players. After three exits without a way they stay.
+- **Exits:** PMC groups and player scavs set off between 15 and 10 minutes before the end of the raid (since 0.15.0, decided by the user; before, from 30% of the raid on). They then stop only for enemies. On raids of 20 minutes it begins in the middle. They go to an open exit, near ones first, wait there as long as a player (5 to 30 s) and are gone without a body. Exits with a price, a switch or a car are for players. After three exits without a way they stay.
 - **Hot zones:** Ctrl+F9 adds the place where you stand to `BepInEx/config/Outrider.hotzones.json`. A weight from 0 (off) to 10 says how much it attracts. PMCs, most of all groups, go there.
+- **Hot zone priorities (0.16.0, not tested in a raid):** priority 1 attracts 2 times, each step less 0.2, at least 0.5; no priority counts as 1 time. New marks get the next number. Loot within 50 m of a hot zone attracts more, by half the pull of the zone. After a visit a strong hot zone is free again sooner: 300 s for priority 1, 600 s without. The seven places on Interchange that the user marked on 2026-12-27 are built in (`HotZones`), so the headless has them too. An own entry within 15 m replaces a built-in one. F12: "Hot zones" (BuiltInAndMine, BuiltIn, Mine, Off) and "Hot zone pull" (Low half, Normal, High twice).
 
 ## Objectives
 

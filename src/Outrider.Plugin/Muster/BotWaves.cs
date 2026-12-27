@@ -20,6 +20,18 @@ internal sealed class BotWaves(Func<BotsController?> controller, Action<string> 
     /// <summary>Where the game lets ordinary bots appear. All of these places can be walked to.</summary>
     public IEnumerable<Vec3> SpawnPoints => controller()?.BotSpawner is { } spawner ? Areas(spawner).Points.SelectMany(points => points) : [];
 
+    /// <summary>Keeps the game itself from bringing more ordinary bots than this. Its bosses and PMCs come anyway.</summary>
+    public void Limit(int most)
+    {
+        if (controller()?.BotSpawner is { } spawner && spawner.MaxBots > most)
+        {
+            spawner.SetMaxBots(most);
+        }
+    }
+
+    /// <summary>Places where bots may appear, by area.</summary>
+    public IReadOnlyList<IReadOnlyList<Vec3>> AreaPoints => controller()?.BotSpawner is { } spawner ? Areas(spawner).Points : [];
+
     /// <summary>Asks for bots. They appear some seconds later, because the server has to equip them.</summary>
     /// <param name="closest">No bot appears closer to the place than this, if possible.</param>
     public Group Order(WildSpawnType type, int count, Vector3 near, float? closest = null) =>

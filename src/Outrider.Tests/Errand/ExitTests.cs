@@ -8,19 +8,18 @@ public class ExitTests
     private static readonly ExitSettings Settings = new();
 
     [Theory]
-    [InlineData(0, 720)]
-    [InlineData(1, 1920)]
-    public void Groups_of_the_start_leave_between_a_third_and_eight_minutes_before_the_end(float dice, float expected) =>
-        Assert.Equal(expected, ExitRules.LeaveAt(2400, 0, dice, Settings)!.Value, 0.1f);
+    [InlineData(2400, 0, 1500)]
+    [InlineData(2400, 1, 1800)]
+    [InlineData(1200, 0, 600)]
+    [InlineData(1200, 1, 750)]
+    public void Everybody_sets_off_ten_to_fifteen_minutes_before_the_end(float length, float dice, float expected) =>
+        Assert.Equal(expected, ExitRules.LeaveAt(length, 0, dice, Settings)!.Value, 0.1f);
 
     [Fact]
-    public void More_leave_late_than_early() => Assert.True(ExitRules.LeaveAt(2400, 0, 0.5f, Settings) > (720 + 1920) / 2);
+    public void Late_ones_stay_a_moment() => Assert.Equal(1960, ExitRules.LeaveAt(2400, 1900, 0, Settings));
 
     [Fact]
-    public void Late_ones_stay_a_while() => Assert.Equal(1620, ExitRules.LeaveAt(2400, 900, 0, Settings));
-
-    [Fact]
-    public void Who_came_too_late_does_not_leave() => Assert.Null(ExitRules.LeaveAt(2400, 1500, 0, Settings));
+    public void Who_came_too_late_does_not_leave() => Assert.Null(ExitRules.LeaveAt(2400, 2350, 0, Settings));
 
     [Theory]
     [InlineData(1, 5)]

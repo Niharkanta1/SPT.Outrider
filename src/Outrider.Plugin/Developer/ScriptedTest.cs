@@ -457,6 +457,8 @@ internal sealed class ScriptedTest
         }
     }
 
+    private const float ExitMargin = 5;
+
     private void Put(BotHandle bot, Vector3 place)
     {
         _raid.Release(bot, "moved by the script");
@@ -677,7 +679,7 @@ internal sealed class ScriptedTest
         {
             if (_now - start > 75)
             {
-                yield return new SceneOutcome(false, FormattableString.Invariant($"health {before:P0}, then {bot.Health():P0}; bleeding: {bot.IsBleeding()}; next: {bot.NextTreatment()}; asleep: {bot.IsAsleep()}; doing: {bot.Mind.Lease?.Reason ?? bot.Decision()}"));
+                yield return new SceneOutcome(false, FormattableString.Invariant($"health {before:P0}, then {bot.Health():P0}; bleeding: {bot.IsBleeding()}; next: {bot.NextTreatment(PartRules.Healed)}; asleep: {bot.IsAsleep()}; doing: {bot.Mind.Lease?.Reason ?? bot.Decision()}"));
                 yield break;
             }
 
@@ -983,6 +985,8 @@ internal sealed class ScriptedTest
             yield return null;
         }
 
+        // It walked off while it waited.
+        Put(bot, place);
         bot.Notice(You!);
         start = _now;
         while (!flank.LastEnd.ContainsKey(bot.Id))
@@ -1012,7 +1016,8 @@ internal sealed class ScriptedTest
 
         LootableContainer? crate = null;
         Vector3 place = default;
-        foreach (LootableContainer other in PlaceFinder.All<LootableContainer>().Where(other => other.ItemOwner?.RootItem is not null).OrderBy(other => Vector3.Distance(other.transform.position, quiet)).Take(40))
+        foreach (LootableContainer other in PlaceFinder.All<LootableContainer>().Where(other => other.ItemOwner?.RootItem is not null).OrderBy(other => Vector3.Distance(other.transform.position, quiet)).Take(40)
+            .Select(other => (Crate: other, Items: BotHandle.CountItems(other.ItemOwner.RootItem))).Where(entry => entry.Items > 0).OrderByDescending(entry => entry.Items).Select(entry => entry.Crate))
         {
             if (NavMesh.SamplePosition(other.transform.position, out NavMeshHit ground, 2, NavMesh.AllAreas) && _crates.Add(other.Pointer))
             {
@@ -1028,6 +1033,7 @@ internal sealed class ScriptedTest
             yield break;
         }
 
+        int items = BotHandle.CountItems(crate.ItemOwner.RootItem);
         Errand errand = _raid.Errand!;
         var goal = new ErrandPlace(-2, "script container", BotHandle.ToCore(place)) { Kind = PlaceKind.PlayerTask };
         Put(bot, place);
@@ -1051,30 +1057,37 @@ internal sealed class ScriptedTest
         }
 
         string end = errand.LastCrate[bot.Id];
-        yield return new SceneOutcome(end == "took something" ? true : end == "took nothing" ? null : false, FormattableString.Invariant($"{end}, {_now - start:F0} s"));
+        yield return new SceneOutcome(end == "took something" ? true : end == "took nothing" ? null : false, FormattableString.Invariant($"{end}, {_now - start:F0} s; items inside before: {items}, after: {BotHandle.CountItems(crate.ItemOwner.RootItem)}"));
     }
 
     private IEnumerable<SceneOutcome?> LeaveRaid(BotHandle bot)
     {
         Errand errand = _raid.Errand!;
-        if (errand.Departures.Choose(BotHandle.ToCore(_spot), []) is not { } exit)
+        var tried = new HashSet<int>();
+        ErrandPlace? exit = null;
+        Vector3? from = null;
+        while (from is null)
         {
-            yield return new SceneOutcome(null, $"no exit is open; usable ones: {errand.Departures.Count}");
-            yield break;
+            exit = errand.Departures.Choose(BotHandle.ToCore(_spot), tried);
+            if (exit is null)
+            {
+                yield return new SceneOutcome(null, $"no open exit with free ground around it; tried {tried.Count} of {errand.Departures.Count}");
+                yield break;
+            }
+
+            tried.Add(exit.Id);
+
+            // Exits lie at the edge of the map, where snipers and mines are near.
+            Vector3 there = BotHandle.ToUnity(exit.Position);
+            from = _stage.Find(there, 10, 45, there, seen: true, margin: ExitMargin) ?? _stage.Find(there, 10, 45, there, seen: false, margin: ExitMargin);
+            yield return null;
         }
 
-        Vector3 there = BotHandle.ToUnity(exit.Position);
-        if (_stage.Find(there, 15, 45, there, seen: true) is not { } from)
-        {
-            yield return NoPlace("ground close to the exit");
-            yield break;
-        }
-
-        Put(bot, from);
-        errand.SendNow(bot, exit, _now);
+        Put(bot, from.Value);
+        errand.SendNow(bot, exit!, _now);
 
         // Success is seen from outside, because the bot is gone then.
-        while (exit.Failures == 0)
+        while (exit!.Failures == 0)
         {
             yield return null;
         }

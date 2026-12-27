@@ -11,13 +11,10 @@ public enum HostilityChoice
 /// <summary>How many bots a map should have.</summary>
 /// <param name="LeastPmcs">Living PMCs below which a new group comes.</param>
 /// <param name="LeastScavs">The same for scavs.</param>
-/// <param name="MostBots">Living bots of all kinds above which Muster adds nobody.</param>
+/// <param name="MostBots">Living bots of all kinds, bosses included. Above it distant scavs leave.</param>
 /// <param name="Distance">Metres that a new bot keeps from every player.</param>
 public sealed record MapPlan(int LeastPmcs, int LeastScavs, int MostBots, float Distance)
 {
-    /// <summary>Kept free on a large map for bosses, events and the PMCs of the start.</summary>
-    private const float Reserve = 10;
-
     /// <returns>Null for maps with their own rules, such as the Lab. Muster leaves those alone.</returns>
     public static MapPlan? For(string map, MusterSettings settings)
     {
@@ -38,14 +35,14 @@ public sealed record MapPlan(int LeastPmcs, int LeastScavs, int MostBots, float 
 
         int pmcs = Share(settings.LeastPmcs);
         int scavs = Share(settings.LeastScavs);
-        return new MapPlan(pmcs, scavs, pmcs + scavs + Share(Reserve), distance);
+        return new MapPlan(pmcs, scavs, Math.Min(Share(settings.MostBots), settings.MostBots), distance);
 
         int Share(float count) => (int)MathF.Round(count * size, MidpointRounding.AwayFromZero);
     }
 }
 
-/// <summary>Living bots that a large map should never fall below. Smaller maps get their share. 0 adds none.</summary>
-public sealed record MusterSettings(int LeastPmcs = 5, int LeastScavs = 20);
+/// <summary>Living bots for a large map. Smaller maps get their share. Scavs fill up what PMCs and bosses leave of the limit.</summary>
+public sealed record MusterSettings(int LeastPmcs = 5, int LeastScavs = 20, int MostBots = 25);
 
 /// <summary>Who is in the raid now. Bots on their way count as living.</summary>
 /// <param name="Slow">The game has been too slow for a while.</param>
@@ -70,7 +67,10 @@ public sealed class MusterPlanner(MapPlan map, float raidLength, Func<float> dic
     private const int MostPlayerScavs = 2;
     private static readonly float[] PmcSizes = [0.40f, 0.30f, 0.18f, 0.12f];
     private static readonly float[] ScavSizes = [0.35f, 0.35f, 0.30f];
-    private readonly Refill _pmcs = new(BotGroup.Pmc, map.LeastPmcs, PmcSizes, 45, 90, "too few PMCs");
+
+    /// <summary>From here on PMCs go to the exits, so new ones would turn round at once.</summary>
+    private readonly float _goingHome = ExitRules.Begin(raidLength, new ExitSettings());
+    private readonly Refill _pmcs = new(BotGroup.Pmc, map.LeastPmcs, PmcSizes, 30, 60, "too few PMCs");
     private readonly Refill _scavs = new(BotGroup.Scav, map.LeastScavs, ScavSizes, 15, 30, "too few scavs");
 
     /// <returns>One group to bring now, or null.</returns>
@@ -82,10 +82,16 @@ public sealed class MusterPlanner(MapPlan map, float raidLength, Func<float> dic
         }
 
         int free = map.MostBots - view.All;
-        return _pmcs.Next(view.Time, view.Pmcs, free, dice) ?? (_scavs.Next(view.Time, view.Scavs, free, dice) is { } scavs ? AsPlayers(scavs, view.Time) : null);
+        return (view.Time < _goingHome ? _pmcs.Next(view.Time, view.Pmcs, free, dice) : null)
+            ?? (_scavs.Next(view.Time, view.Scavs, free - MissingPmcs(view), dice) is { } scavs ? AsPlayers(scavs, view.Time) : null);
     }
 
-    private MusterOrder AsPlayers(MusterOrder scavs, float now) => playerScavs > 0 && now >= raidLength * PlayerScavsFrom && dice() * 100 < playerScavs
+    /// <summary>Scavs that should leave: those above the limit, and those that take the place of a PMC.</summary>
+    public int Surplus(in MusterView view) => Math.Max(0, view.All + (view.Time < Start ? 0 : Math.Min(1, MissingPmcs(view))) - map.MostBots);
+
+    private int MissingPmcs(in MusterView view) => view.Time < _goingHome ? Math.Max(0, map.LeastPmcs - view.Pmcs) : 0;
+
+    private MusterOrder AsPlayers(MusterOrder scavs, float now) => playerScavs > 0 && now >= raidLength * PlayerScavsFrom && now < _goingHome && dice() * 100 < playerScavs
         ? scavs with { Size = Math.Min(scavs.Size, MostPlayerScavs), Reason = "player scavs", PlayerScavs = true } : scavs;
 
     private sealed class Refill(BotGroup kind, int least, float[] sizes, float shortest, float longest, string reason)
@@ -114,7 +120,8 @@ public sealed class MusterPlanner(MapPlan map, float raidLength, Func<float> dic
                 return null;
             }
 
-            _next = now + Pause(dice);
+            // Fewer than half are left: do not wait as long for the next group.
+            _next = now + (Pause(dice) * (living * 2 < least ? 0.5f : 1));
             return new MusterOrder(kind, Math.Min(Math.Min(missing, free), Draw(sizes, dice())), reason);
         }
 
@@ -136,7 +143,6 @@ public sealed class MusterPlanner(MapPlan map, float raidLength, Func<float> dic
     }
 }
 
-/// <summary>Judges a spawn point by distances alone. Whether a player sees it is the caller's check.</summary>
 /// <summary>Decides once per pair of groups whether the first attacks the second on sight.</summary>
 public sealed class HostilityDice(HostilityPlan plan, Func<float> dice)
 {
@@ -169,6 +175,7 @@ public sealed class HostilityDice(HostilityPlan plan, Func<float> dice)
     }
 }
 
+/// <summary>Judges a spawn point by distances alone. Whether a player sees it is the caller's check.</summary>
 public static class MusterPlaces
 {
     private const float FromAnyBot = 30;
@@ -177,7 +184,8 @@ public static class MusterPlaces
     private const float Empty = 200;
 
     /// <returns>Higher is better; null means not allowed.</returns>
-    public static float? Score(Vec3 point, float distance, IReadOnlyList<Vec3> players, IReadOnlyList<Vec3> pmcs, IReadOnlyList<Vec3> others, Func<float> dice)
+    /// <param name="uses">Groups that this area already got in this raid.</param>
+    public static float? Score(Vec3 point, float distance, IReadOnlyList<Vec3> players, IReadOnlyList<Vec3> pmcs, IReadOnlyList<Vec3> others, Func<float> dice, int uses = 0)
     {
         // Small maps have no room for the full distances.
         float scale = Math.Min(1, distance / NormalDistance);
@@ -189,7 +197,7 @@ public static class MusterPlaces
         }
 
         // Empty parts of the map come first, but not always the same ones.
-        return Math.Min(Math.Min(toPmc, toOther), Empty) * (0.3f + dice());
+        return Math.Min(Math.Min(toPmc, toOther), Empty) * (0.3f + dice()) / (1 + uses);
     }
 
     public static float Nearest(Vec3 point, IReadOnlyList<Vec3> others)

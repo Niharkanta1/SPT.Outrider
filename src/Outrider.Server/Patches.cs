@@ -2,6 +2,8 @@ using System.Reflection;
 using HarmonyLib;
 using SPTarkov.Reflection.Patching;
 using SPTarkov.Server.Core.Generators.Bot;
+using SPTarkov.Server.Core.Generators.Weapons;
+using SPTarkov.Server.Core.Generators.Weapons.Implementations;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Spt.Bots;
@@ -45,4 +47,17 @@ internal sealed class EquipPatch : AbstractPatch
 
     [PatchPostfix]
     private static void Postfix(BotType baseBotNode, BotGenerationDetails botGenerationDetails) => ServerMod.Quartermaster?.Equip(baseBotNode, botGenerationDetails);
+}
+
+/// <summary>After the server gave a bot its spare magazines. It adds loose rounds only for guns without them.</summary>
+[IgnoreAutoPatch]
+internal sealed class MagazinePatch : AbstractPatch
+{
+    protected override MethodBase GetTargetMethod() => AccessTools.Method(typeof(ExternalInventoryMagGen), nameof(ExternalInventoryMagGen.Process));
+
+    [PatchPrefix]
+    private static void Prefix(InventoryMagGen inventoryMagGen, out int __state) => __state = ServerMod.Quartermaster?.CountMagazines(inventoryMagGen) ?? 0;
+
+    [PatchPostfix]
+    private static void Postfix(InventoryMagGen inventoryMagGen, int __state) => ServerMod.Quartermaster?.AddSupplies(inventoryMagGen, __state);
 }

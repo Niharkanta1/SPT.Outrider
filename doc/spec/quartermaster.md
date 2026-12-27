@@ -24,6 +24,15 @@ So the server can build valid bots. Quartermaster changes **which choices are li
 - Test: with `OUTRIDER_SELFTEST=<count>` set, a **copy** of the server makes that many bots per level, writes a table and ends.
 - Not built: ratings for scopes, bags and medicine, rules for night raids and single maps, equal gear within a group.
 
+## Supplies, built in 0.17.0
+
+**Found:** the server draws 1, 2 or 3 spare magazines for a PMC, about equally often, and 1 or 2 for a scav. Loose rounds go only to guns with a built-in magazine. PMCs carry a medkit, something against heavy bleeding and a surgery kit in the secure container (all of 420 test bots); scavs have no surgery kit there.
+
+- **Magazines:** at least 3 spare ones for every gun with magazines (`leastMagazines`, 0 to 6). What does not fit into the rig and the pockets goes into the backpack. A scav without a backpack may still have 2. Not known: whether bots reload from the backpack.
+- **Loose rounds** (`looseAmmo`): 2 or 3 stacks for the main gun of a PMC, otherwise 1; half to full stacks.
+- Bosses, raiders and rogues get them too. Your own scav is unchanged. With the preset `Server` all of this is off.
+- Medicine is unchanged.
+
 ## Design
 
 A server mod (`Outrider.Server`) in the same download. It acts at one point: when the server has copied the list of a bot type for one bot and before it picks items. Only that copy changes, never the database, so other mods keep working.

@@ -12,7 +12,7 @@ internal sealed record SummaryData(
     RaidStats Stats, FrameMeter Meter, PathMonitor? Paths, int MaxBacklog, long Dropped,
     IReadOnlyDictionary<string, long> Hits, TakeoverTest? Test, Overwatch? Overwatch, Navigator Navigator, DoorMap? Doors, DoorWatch? DoorWatch, FightWatch? Fights, HealRescue? Rescue,
     FallGuard? Falls, Errand? Errand, bool Practice, Magpie? Magpie, LootWatch? Loot, ScriptedTest? Script, Muster? Muster,
-    IReadOnlyList<string> TurnedOff, bool Truncated);
+    IReadOnlyList<string> TurnedOff, bool Truncated, Sleepers? Sleepers, (long Frames, double MsPerFrame) Senses, WoundWatch? Wounds);
 
 /// <summary>Writes a short Markdown summary per raid and adds one line to the benchmark table.</summary>
 internal static class RaidSummary
@@ -66,7 +66,9 @@ internal static class RaidSummary
         line($"");
         line($"## Bot placement");
         line($"");
-        line($"- Wanted alive: at least {muster.Map.LeastPmcs} PMCs and {muster.Map.LeastScavs} scavs; nobody is added above {muster.Map.MostBots} bots; at least {muster.Map.Distance:F0} m from players");
+        line($"- Wanted alive: at least {muster.Map.LeastPmcs} PMCs and {muster.Map.LeastScavs} scavs; at most {muster.Map.MostBots} bots of all kinds, bosses included; at least {muster.Map.Distance:F0} m from players");
+        line($"- Most bots at once after the first minute: {muster.Peak}; distant scavs that left to keep the limit: {muster.SentAway}");
+        line($"- PMC groups at the start: {muster.Spread.Groups}; too close to another one or to a player: {muster.Spread.TooClose}; moved apart: {muster.Spread.Moved}");
         var kept = muster.Kept;
         if (kept.Scavs.Count > 0)
         {
@@ -113,6 +115,7 @@ internal static class RaidSummary
         line($"## Feature checks");
         line($"");
         line($"- Practice mode (you take no damage, endless stamina): {(raid.Practice ? "ON for at least a part of this raid" : "off")}");
+        line($"- View of senses: {(raid.Senses.Frames > 0 ? $"ON for {raid.Senses.Frames} frames, {raid.Senses.MsPerFrame:F2} ms each; frame times of this raid do not count" : "off")}");
         line($"");
         line($"| Feature | Came up | Good | Notes |");
         line($"|---|---:|---:|---|");
@@ -123,15 +126,25 @@ internal static class RaidSummary
             var cover = fights.Shelter.Runs.Where(run => run.Kind == ShelterKind.Cover).ToArray();
             Row("Run to cover", cover.Length, cover.Count(run => run.Ended == "reached cover"), "good: reached cover");
             var retreats = fights.Shelter.Runs.Where(run => run.Kind == ShelterKind.Retreat).ToArray();
-            Row("Retreat", retreats.Length, retreats.Count(run => run.Helped > 0 || run.Reloaded), "good: healed or reloaded");
+            Row("Retreat", retreats.Length, retreats.Count(run => run.Helped > 0 || run.Reloaded), $"good: healed or reloaded; fought on because there was nothing to treat or reload: {fights.Shelter.NothingToDo}");
             Row("Shoot at once", fights.Snap.Started, fights.Snap.Fired, $"good: fired; instead of {List(fights.Snap.Before)}; ended: {List(fights.Snap.Ends)}");
+            PushBehaviour push = fights.Push;
+            Row("Push a weak enemy", push.Started, push.Good, $"good: saw the target or got close; used: {List(push.Chances)}; left alone {push.Declined}; ended: {List(push.Ends)}");
+            Row("Player scavs with the skills of PMCs", fights.Characters.PlayerScavs, fights.Characters.PlayerScavs, "");
             FlankBehaviour flank = fights.Flank;
             Row("Go round the side", flank.Started, flank.Good, $"good: got there or saw the target; ended: {List(flank.Ends)}");
             Row("Groups with a character", fights.Squads.Styles.Values.Sum(style => style.Groups), fights.Squads.Styles.Values.Sum(style => style.Groups), $"{string.Join(", ", fights.Squads.Styles.Select(pair => $"{pair.Key} {pair.Value.Groups} ({pair.Value.Members} bots)"))}; lost half their people: {fights.Squads.Broken}");
             Row("Watch for a remembered enemy", fights.Watch.Started, fights.Watch.Started - fights.Watch.Ends.GetValueOrDefault("died"), List(fights.Watch.Ends));
             PeekBehaviour peek = fights.Peek;
-            Row("Peek", peek.Started.Values.Sum(), peek.Saw, $"good: saw the target; drew fire {peek.DrewFire}; {string.Join(", ", peek.Started.Select(pair => $"{pair.Key} {pair.Value}"))}");
+            Row("Peek", peek.Started.Values.Sum(), peek.Saw, $"good: saw the target; drew fire {peek.DrewFire}; left out because it would show nothing {peek.Useless}; {string.Join(", ", peek.Started.Select(pair => $"{pair.Key} {pair.Value}"))}");
+            var calm = raid.Stats.CalmPmc;
+            Row("Calm PMCs are healthy, s", (int)calm.All, (int)calm.Healthy, $"good: at least 95 % health; below 75 %: {calm.Hurt} s");
             Row("Calm bot treats its wounds", fights.Tend.Started, fights.Tend.Helped, string.Join(", ", fights.Tend.Ends.Select(pair => $"{pair.Key} {pair.Value}")) + (fights.Tend.Refusals.Count == 0 ? "" : $"; refused, state of surgery: {string.Join(" / ", fights.Tend.Refusals)}"));
+        }
+
+        if (raid.Wounds is { } wounds)
+        {
+            Row("Fight on with a light wound", wounds.Postponed + wounds.Stopped, wounds.Postponed + wounds.Stopped, $"not begun {wounds.Postponed}, stopped {wounds.Stopped}; what became of treatments in a fight is in the recording");
         }
 
         if (raid.Rescue is { } rescue)
@@ -148,9 +161,9 @@ internal static class RaidSummary
                 Row($"- {purpose}", begun, reached, "");
             }
 
-            Row("PMCs and player scavs go home", errand.Departures.Began, errand.Departures.Left.Count, $"good: left the raid, with companions; usable exits {errand.Departures.Count}; failed {errand.Departures.Failed}; {string.Join(", ", errand.Departures.Left.Values.GroupBy(exit => exit).Select(group => $"{group.Key} {group.Count()}"))}");
+            Row("PMCs and player scavs go home", errand.Departures.Began, errand.Departures.Left.Count, $"good: left the raid, with companions; usable exits {errand.Departures.Count}; not usable: {string.Join(", ", errand.Departures.Refused)}; failed {errand.Departures.Failed}; {string.Join(", ", errand.Departures.Left.Values.GroupBy(exit => exit).Select(group => $"{group.Key} {group.Count()}"))}");
             Row("Airdrops", errand.Airdrops, errand.CrateEnds.GetValueOrDefault("took something"), $"good: bots that took something; {List(errand.CrateEnds)}");
-            Row("Your hot zones", errand.HotSpotsUsed, errand.Places.Count(place => place is { Kind: PlaceKind.Favourite, Visits: > 0 }), "good: somebody got there");
+            Row("Hot zones", errand.HotSpotsUsed, errand.Places.Count(place => place is { Kind: PlaceKind.Favourite, Visits: > 0 }), "good: somebody got there");
             Row("Your task places", tasks.Length, tasks.Count(place => place.Visits > 0), $"good: somebody got there; bots sent {errand.VisitsSent}");
             Row("Noises let go", errand.Noises.Old + errand.Noises.Distant, errand.Noises.Old, $"good: the bot had listened long enough; the other {errand.Noises.Distant} were too far away to stop it");
             Row("Scavs went to guard", errand.ReturnsToPost, errand.ReturnsToPost, FormattableString.Invariant($"farthest calm scav {errand.FarthestCalmScav:F0} m from its post"));
@@ -161,7 +174,13 @@ internal static class RaidSummary
             Row("Bodies of others seen", magpie.Found.Seen, magpie.Found.Wanted, "good: the bot decided to search it");
             Row("Time added at containers and items, s", (int)magpie.Pace.Points.Count, (int)magpie.Pace.Points.Count, FormattableString.Invariant($"{magpie.Pace.Points.Average:F1} on average; the game itself adds 3 to 10"));
             Row("Time at bodies, s", (int)magpie.Pace.Bodies.Count, (int)magpie.Pace.Bodies.Count, FormattableString.Invariant($"{magpie.Pace.Bodies.Average:F1} on average, before anything is taken"));
+            Row("Freed from a body", magpie.Freed, magpie.Freed, "the game's own search did not end");
             Row("Loot its own kill or a body it saw", magpie.Started, magpie.Finished, $"good: searched to the end; kills by bots {magpie.Kills}; {string.Join(", ", magpie.Ends.Select(pair => $"{pair.Key} {pair.Value}"))}");
+        }
+
+        if (raid.Sleepers is { } sleepers)
+        {
+            Row("Distant scavs switched off", sleepers.Times, sleepers.Times, FormattableString.Invariant($"most at once {sleepers.Most}; {sleepers.Seconds / Math.Max(1, raid.Duration):F1} on average"));
         }
 
         if (raid.Falls is { } falls)
@@ -247,7 +266,7 @@ internal static class RaidSummary
             BurstStats bursts = raid.Paths.Bursts;
             Line($"- Times a bot had a failed search in a frame: {bursts.Total}; a later search in that frame succeeded: {bursts.Recovered} (lost up to {bursts.MostLostBeforeSuccess:F1} ms first); cut short by Trailhead: {bursts.CutShort}");
             Line($"- Long failed paths searched on from where they stopped: {raid.Paths.Followed.Values.Sum()}; goal reached: {raid.Paths.Followed.GetValueOrDefault(true)}");
-            Line($"- Frames over 50 ms after the first 20 s: {s.Stalls}. The web page shows their causes.");
+            Line($"- Frames over 50 ms after the first 20 s: {s.Stalls}, of these because of Outrider: {s.OwnStalls}. The web page shows their causes.");
         }
 
         if (raid.Modules.Has(ModuleId.Trailhead))
@@ -431,7 +450,7 @@ internal static class RaidSummary
             }
 
             Line($"- Bots freed while moving: {raid.Navigator.Recoveries}; longest queue for a path search: {raid.Navigator.LongestQueue}");
-            Line($"- Partial paths followed on long ways: {raid.Navigator.Stages}; slow searches by the game: {raid.Navigator.Thorough}");
+            Line($"- Partial paths followed on long ways: {raid.Navigator.Stages}");
             Line($"- Minefields and sniper zones on the map: {raid.Navigator.KnownDangers}; ways refused because of them: {raid.Navigator.Dangerous}");
         }
 

@@ -25,10 +25,10 @@ On Fika only the settings of the machine that runs the AI count: the host or the
 | Personality | Mixed or one profile; squad style |
 | Combat | One switch per behaviour |
 | Looting | Who loots, swap gear |
-| Objectives | Who has objectives, extraction |
+| Objectives | Who has objectives, extraction, hot zones and their pull |
 | Placement | Amounts, limits, distances, least number of scavs |
 | Performance | Evaluations per frame |
-| Recording, Developer | As today |
+| Recording, Developer | As today, and the view of senses (Ctrl+F10) |
 
 ## Which value wins
 

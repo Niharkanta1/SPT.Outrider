@@ -66,9 +66,10 @@ public class ShelterTests
         Vec3 threat = new(40, 0, 0);
         float? Score(float x, float z) => ShelterRules.Score(ShelterKind.Retreat, default, threat, new Vec3(x, 0, z), Settings);
         Assert.NotNull(Score(-20, 0));
-        Assert.Null(Score(0, 15));
-        Assert.Null(Score(-5, 0));
-        Assert.Null(Score(-60, 0));
+        Assert.Null(Score(5, 0));
+        Assert.Null(Score(-1, 0));
+        Assert.Null(Score(-40, 0));
+        Assert.True(Score(-6, 0) < Score(-20, 0)); // The nearest wall wins.
     }
 
     [Fact]
@@ -164,18 +165,18 @@ public class ShelterTests
     }
 
     [Theory]
-    [InlineData(0.5f, false, 20, true)]
-    [InlineData(1f, true, 20, true)]
-    [InlineData(1f, false, 20, false)]
-    [InlineData(0.5f, true, 2, false)]
-    public void CalmBotsTreatRealWoundsOnceItIsQuiet(float health, bool bleeding, float sinceHit, bool starts) =>
-        Assert.Equal(starts, TendRules.ShouldStart(health, bleeding, sinceHit));
+    [InlineData(20, 20, true)]
+    [InlineData(2, 20, false)]
+    [InlineData(20, 2, false)]
+    public void CalmBotsTreatWoundsOnceItIsQuiet(float sinceHit, float sinceEnemy, bool starts) =>
+        Assert.Equal(starts, TendRules.IsQuiet(sinceHit, sinceEnemy));
 
     [Fact]
     public void AnInterruptedTreatmentIsTriedAgainSoon()
     {
         Assert.True(TendRules.PauseAfter("met an enemy", false) < 10);
         Assert.True(TendRules.PauseAfter("no longer requested", false) < 10);
+        Assert.True(TendRules.PauseAfter("native AvoidDanger", false) < 10);
         Assert.True(TendRules.PauseAfter("took too long", false) > 60);
         Assert.InRange(TendRules.PauseAfter("done", true), 10, 60);
         Assert.True(TendRules.PauseAfter("done", false, 2) > TendRules.PauseAfter("done", false, 1));

@@ -63,7 +63,7 @@ public static class GoalRules
     /// <summary>How much this kind of place suits the goal; 0 not at all.</summary>
     public static float Fit(Goal goal, ErrandPlace place) => (goal, place.Kind) switch
     {
-        (Goal.Loot, PlaceKind.Loot) => place.Weight,
+        (Goal.Loot, PlaceKind.Loot) => place.Weight * (1 + (0.5f * place.HotZoneNear)),
         (Goal.Quest, PlaceKind.Task or PlaceKind.PlayerTask) => 1,
         (Goal.Quest, PlaceKind.Favourite) => place.Weight,
         (Goal.Hunt, PlaceKind.Favourite) => 4 * place.Weight,

@@ -39,13 +39,20 @@ internal sealed class PluginSettings
         Personality = config.Bind("Personality", "Profile", PersonalityChoice.Mixed,
             "What bots prefer to do. Mixed: every bot draws its own, depending on its type. Needs Overwatch. Takes effect in the next raid.");
         Peek = config.Bind("Combat", "Peek", true, "Bots in cover lean out or look over it when they lost sight of their enemy.");
+        LeaveLightWounds = config.Bind("Combat", "Fight on with light wounds", true,
+            "Bots do not treat a light wound while they see an enemy or are shot at, and stop when one shows up. Heavy bleeding, less than half health, or a badly hurt head or chest are treated as in the unmodded game. Part of Overwatch. Takes effect in the next raid.");
         SquadStyle = config.Bind("Squads", "Squad style", SquadChoice.Mixed,
             "The character of a group of two or more. Mixed: every group draws its own. Raiders push hard, Operators are calm and go round your side, Ghosts avoid fights, Rookies are loud and disorderly, Regulars are balanced. Off: every bot is itself. Needs Overwatch. Takes effect in the next raid.");
+        Push = config.Bind("Modules", "Push weak enemies", true, "Bots run from cover to cover towards an enemy that reloads, heals, is badly hurt or stands alone against three. Bold ones do it more often. Part of Overwatch. Takes effect in the next raid.");
         Flank = config.Bind("Squads", "Go round the side", true, "While one member of a group keeps you busy, another one comes from the side. Needs a squad style. Takes effect in the next raid.");
         Leave = config.Bind("Objectives", "PMCs leave through exits", true,
             "PMCs and player scavs go to an open exit in the later part of the raid, wait there and are gone, like players. New groups then come as set under Placement. Takes effect in the next raid.");
         MarkHotSpot = config.Bind("Objectives", "Mark a hot zone here",
-            new KeyboardShortcut(KeyCode.F9, KeyCode.LeftControl), "Adds the place where you stand to BepInEx/config/Outrider.hotzones.json. PMCs, most of all groups, then like to go there. You can edit names and weights in the file, or delete places. Solo or host only.");
+            new KeyboardShortcut(KeyCode.F9, KeyCode.LeftControl), "Adds the place where you stand to BepInEx/config/Outrider.hotzones.json. PMCs, most of all groups, then like to go there. The first place you mark on a map gets priority 1, the highest, the next one 2, and so on. You can edit names, priorities and weights in the file, or delete places. Solo or host only.");
+        HotZoneSource = config.Bind("Objectives", "Hot zones", HotZoneChoice.BuiltInAndMine,
+            "Which hot zones PMCs visit. BuiltIn: those that come with Outrider, so far seven on Interchange. Mine: those in Outrider.hotzones.json. One of yours replaces a built-in one at the same place; with weight 0 it turns it off. Takes effect in the next raid.");
+        HotZonePull = config.Bind("Objectives", "Hot zone pull", Outrider.Core.HotZonePull.Normal,
+            "How much hot zones attract compared with other places. Low: half. High: twice, so that more fights happen there. Takes effect in the next raid.");
         ScavLeash = config.Bind("Objectives", "Scavs stay within, metres", 60,
             new ConfigDescription("How far a calm scav may go from the place where it appeared. 0: it roams as the game likes. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 300)));
         PlayerTasks = config.Bind("Objectives", "PMCs visit your task places", true,
@@ -60,7 +67,11 @@ internal sealed class PluginSettings
         LeastPmcs = config.Bind("Placement", "Fewest PMCs alive", 5,
             new ConfigDescription("When fewer PMCs are alive, new groups come, far from you and out of sight. The number is for a large map; Factory gets 40 percent of it, Ground Zero 50, Reserve 90, Streets 110. Stops 5 minutes before the end. 0: none. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 12)));
         LeastScavs = config.Bind("Placement", "Fewest scavs alive", 20,
-            new ConfigDescription("The same for scavs. More bots cost frame time.", new AcceptableValueRange<int>(0, 30)));
+            new ConfigDescription("The same for scavs, as far as the limit of all bots leaves room.", new AcceptableValueRange<int>(0, 30)));
+        MostBots = config.Bind("Placement", "Most bots alive", 25,
+            new ConfigDescription("All bots together, bosses included, for a large map; smaller maps get their share. Above it, scavs far from you and out of sight leave the raid. Every bot costs about 0.2 ms per frame. Takes effect in the next raid.", new AcceptableValueRange<int>(10, 40)));
+        Sleep = config.Bind("Performance", "Stop distant scavs", true,
+            "Scavs farther than 360 m from every player and away from PMCs are switched off until somebody comes closer than 300 m. Saves frame time.");
         PlayerScavs = Percent("Placement", "Player scavs, percent", 25, "How many of the scav groups that come after a quarter of the raid behave like player scavs: alone or in pairs, they roam the whole map, loot and leave through an exit. Takes effect in the next raid.");
         Hostility = config.Bind("Placement", "PMCs against scavs", HostilityChoice.Balanced,
             "How often a PMC group and a scav group are enemies. AsSpt: untouched. Balanced: PMCs attack 60 percent of scav groups, scavs 40 percent of PMC groups, so that scavs do not die out. Wiki: always, as in the live game. Custom: the two sliders below. Bots that are not enemies still defend themselves. Never changes how bots see you.");
@@ -84,6 +95,12 @@ internal sealed class PluginSettings
             new ConfigDescription("How many bots may be under test together.", new AcceptableValueRange<int>(1, 10)));
         Practice = config.Bind("Developer", "Practice mode", false,
             "For testing: you take no damage and your stamina does not run out. Bots still see you and shoot. Works at once, in solo or as host only. The raid report says that it was on.");
+        ShowSenses = config.Bind("Developer", "Show senses", false,
+            "For testing: draws around bots near you what they can see, green to red as they notice you, and how far they hear your last step (blue) and shot (violet), with a text over each bot. Shows bots through walls and costs frame time. Works at once, in solo or as host only. The raid report says that it was on.");
+        SenseRange = config.Bind("Developer", "Show senses within, metres", 100,
+            new ConfigDescription("Bots farther from you are not shown.", new AcceptableValueRange<int>(20, 200)));
+        ToggleSenses = config.Bind("Developer", "Show senses on or off",
+            new KeyboardShortcut(KeyCode.F10, KeyCode.LeftControl), "Switches the setting above.");
         Mark = config.Bind("Developer", "Mark this moment",
             new KeyboardShortcut(KeyCode.F7, KeyCode.LeftControl), "Press when a bot does something odd. The recording then names the time, the place and the nearest bots. Solo or host only.");
         Script = config.Bind("Developer", "Start the scripted test",
@@ -138,13 +155,25 @@ internal sealed class PluginSettings
 
     public ConfigEntry<bool> Peek { get; }
 
+    public ConfigEntry<bool> LeaveLightWounds { get; }
+
     public ConfigEntry<SquadChoice> SquadStyle { get; }
 
     public ConfigEntry<bool> Flank { get; }
 
+    public ConfigEntry<bool> Push { get; }
+
+    public ConfigEntry<int> MostBots { get; }
+
+    public ConfigEntry<bool> Sleep { get; }
+
     public ConfigEntry<bool> Leave { get; }
 
     public ConfigEntry<KeyboardShortcut> MarkHotSpot { get; }
+
+    public ConfigEntry<HotZoneChoice> HotZoneSource { get; }
+
+    public ConfigEntry<HotZonePull> HotZonePull { get; }
 
     public ConfigEntry<int> PlayerScavs { get; }
 
@@ -176,6 +205,12 @@ internal sealed class PluginSettings
 
     public ConfigEntry<bool> Practice { get; }
 
+    public ConfigEntry<bool> ShowSenses { get; }
+
+    public ConfigEntry<int> SenseRange { get; }
+
+    public ConfigEntry<KeyboardShortcut> ToggleSenses { get; }
+
     public ConfigEntry<KeyboardShortcut> Mark { get; }
 
     public ConfigEntry<KeyboardShortcut> Script { get; }
@@ -194,7 +229,7 @@ internal sealed class PluginSettings
 
     public ConfigEntry<KeyboardShortcut> ReleaseAll { get; }
 
-    public MusterSettings ReadMuster() => new(LeastPmcs.Value, LeastScavs.Value);
+    public MusterSettings ReadMuster() => new(LeastPmcs.Value, LeastScavs.Value, MostBots.Value);
 
     public GoalShares ReadGoals() => new(GoalLoot.Value, GoalQuest.Value, GoalHunt.Value);
 

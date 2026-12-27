@@ -140,3 +140,25 @@ public static class GearRatings
     /// <param name="protectedParts">Places with protection.</param>
     public static double Armour(double armourClass, double protectedParts, double cells) => (armourClass * 100) + (protectedParts * 5) + (cells / 10);
 }
+
+/// <summary>What a bot needs to last a fight.</summary>
+public static class SupplyRules
+{
+    /// <summary>Raises every lower number to the least one. How often it gets more stays the same.</summary>
+    /// <param name="weights">Weight of each number of magazines.</param>
+    public static Dictionary<double, double> AtLeast(IReadOnlyDictionary<double, double> weights, int least)
+    {
+        var raised = new Dictionary<double, double>();
+        foreach ((double count, double weight) in weights)
+        {
+            double number = Math.Max(count, least);
+            raised[number] = raised.GetValueOrDefault(number) + weight;
+        }
+
+        return raised.Values.Sum() > 0 ? raised : new Dictionary<double, double> { [least] = 1 };
+    }
+
+    /// <summary>Loose stacks for the magazines: two or three for the main weapon of a PMC, otherwise one.</summary>
+    /// <param name="dice">0 to 1.</param>
+    public static int LooseStacks(bool pmc, bool pistol, double dice) => !pmc || pistol ? 1 : dice < 0.5 ? 2 : 3;
+}

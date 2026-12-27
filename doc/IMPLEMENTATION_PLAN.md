@@ -140,7 +140,7 @@ Moved up from M6 on 2026-12-26. Spec: `spec/difficulty.md`.
 - [ ] Four personality sliders and six profiles, fed into the existing search and shelter rules. Built in 0.7.0; raid pending.
 - [x] Investigate and ambush: measured in 10 raids, the game does both (`spec/overwatch.md`). Not built.
 - [ ] Peek around and over cover. Built in 0.8.0; raid pending.
-- [ ] Push (`spec/overwatch.md`).
+- [ ] Push (`spec/overwatch.md`). Built in 0.15.0; raid pending.
 
 **Gate:** first shot delay and hit rate rise from Easy to Hard in recordings; Vanilla changes nothing; no reaction under 0.2 s.
 
@@ -170,7 +170,7 @@ Spec: `spec/errand.md`.
 - [ ] Scavs stay near their post (0.8.0; raid pending).
 - [ ] Goals for PMCs, duties for scavs, letting go of old noises, visits to the player's task places (built in 0.12.0; raid pending).
 - [ ] Take loot out of airdrops. Built in 0.14.0 with the game's own looting code; raid pending.
-- [ ] Hot zones that the user marks (Ctrl+F9) or writes into a file. Built in 0.14.0; raid pending.
+- [ ] Hot zones that the user marks (Ctrl+F9) or writes into a file. Built in 0.14.0; 3 of 7 reached in one raid. Priorities, built-in places for Interchange and F12 presets built in 0.16.0; raid pending.
 - [ ] Scoring by distance, value, direction and crowding.
 - [ ] Steps: travel, hold, search area, loot area (asks Magpie), extract.
 - [ ] Followers stay with their leader.
@@ -202,7 +202,7 @@ Specs: `spec/muster.md` and `spec/quartermaster.md`. Both need a small server pa
 
 - [x] Server project with a proof: one hook in bot generation, called once per bot (0.14.0, 5,600 bots).
 - [ ] Whose level counts in a headless raid. 0.14.0 uses the average level of the players, not the headless's own; raid pending.
-- [ ] Quartermaster: item ratings, level policy, offline test. Built in 0.14.0 and tested offline; raid pending.
+- [ ] Quartermaster: item ratings, level policy, offline test. Built in 0.14.0 and tested offline; raid pending. At least three spare magazines and loose rounds built in 0.17.0.
 - [ ] Muster (built in 0.10.0 without a server part; placement and hostility work, refill by count works since 0.11.0): order one group at a chosen point; then the plan for a whole raid, limits and distance checks. Hostility between PMCs and scavs comes with a least number of living scavs, so that PMCs cannot empty the map.
 - [x] Turn each off automatically when another mod does the same job (0.14.0, `Rivals`; tested offline only).
 - [ ] Benchmark again, since more living bots cost more.

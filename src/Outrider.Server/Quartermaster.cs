@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using Outrider.Core;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Common.Models.Logging;
+using SPTarkov.Server.Core.Generators.Weapons;
+using SPTarkov.Server.Core.Helpers.Bot;
 using SPTarkov.Server.Core.Helpers.Profile;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
@@ -18,12 +20,13 @@ namespace Outrider.Server;
 /// and all later bots stay as they are. The server itself still puts the bot together.
 /// </summary>
 [Injectable(InjectionType.Singleton)]
-public sealed class Quartermaster(TemplateTable templates, ProfileHelper profiles, ProfileActivityService activity, ISptLogger<Quartermaster> logger)
+public sealed class Quartermaster(TemplateTable templates, ProfileHelper profiles, ProfileActivityService activity, BotWeaponGeneratorHelper weapons, BotGeneratorHelper bags, ISptLogger<Quartermaster> logger)
 {
     private const string HeadlessName = "headless_";
     private const string PlainScav = "assault";
     private const int ActiveWithin = 30;
     private const int MostErrors = 5;
+    private const int MostMagazines = 6;
     private const double ScavSpread = 14;
 
     /// <summary>Builds of one weapon or armour differ less, so the target counts less among them.</summary>
@@ -32,6 +35,10 @@ public sealed class Quartermaster(TemplateTable templates, ProfileHelper profile
     private static readonly EquipmentSlots[] Armour = [EquipmentSlots.ArmorVest, EquipmentSlots.TacticalVest, EquipmentSlots.Headwear, EquipmentSlots.Backpack];
     private readonly ConcurrentDictionary<MongoId, double> _ratings = [];
     private int _errors;
+
+    /// <summary>The bot in the making. The server makes each bot on one thread from start to end.</summary>
+    [ThreadStatic]
+    private static BotGenerationDetails? _current;
 
     public ServerSettings Settings { get; set; } = new();
 
@@ -83,6 +90,8 @@ public sealed class Quartermaster(TemplateTable templates, ProfileHelper profile
     {
         try
         {
+            _current = details;
+            GiveMagazines(bot, details);
             if (Loadouts is not { } loadouts || details.IsPlayerScav || bot.BotInventory is not { } gear)
             {
                 return;
@@ -102,6 +111,69 @@ public sealed class Quartermaster(TemplateTable templates, ProfileHelper profile
         {
             // The bot then has the server's own gear.
             Report($"Choosing gear for a {details.Role}", error);
+        }
+    }
+
+    /// <summary>Only the bot's own copy gets the new numbers.</summary>
+    private void GiveMagazines(BotType bot, BotGenerationDetails details)
+    {
+        if (Settings.LeastMagazines <= 0 || details.IsPlayerScav || bot.BotGeneration is not { Items: { Magazines: { Weights: { } weights } magazines } items } generation)
+        {
+            return;
+        }
+
+        bot.BotGeneration = generation with
+        {
+            Items = items with { Magazines = magazines with { Weights = SupplyRules.AtLeast(weights, Math.Min(Settings.LeastMagazines, MostMagazines)) } },
+        };
+    }
+
+    /// <summary>Spare magazines the bot has so far, for all its weapons.</summary>
+    public int CountMagazines(InventoryMagGen gun) => gun.GetPmcInventory().Items?.Count(item => item.SlotId?.StartsWith("mod_", StringComparison.Ordinal) != true
+        && templates.Items.TryGetValue(item.Template, out TemplateItem? template) && template.Properties is { ReloadMagType: not null, Cartridges: not null, WeapClass: null }) ?? 0;
+
+    /// <param name="before">Spare magazines before the server added those for this weapon.</param>
+    public void AddSupplies(InventoryMagGen gun, int before)
+    {
+        try
+        {
+            if (_current is not { IsPlayerScav: false } bot)
+            {
+                return;
+            }
+
+            if (gun.GetMagazineTemplate().Properties?.ReloadMagType == ReloadMode.ExternalMagazine)
+            {
+                PackMagazines(gun, Math.Min(Settings.LeastMagazines, MostMagazines) - (CountMagazines(gun) - before));
+            }
+
+            if (!Settings.LooseAmmo)
+            {
+                return;
+            }
+
+            bool pistol = gun.GetWeaponTemplate().Properties?.WeapClass == "pistol";
+            var stacks = new LooseAmmoGeneration(SupplyRules.LooseStacks(bot.IsPmc, pistol, Random.Shared.NextDouble()), new MinMax<double>(0.5, 1),
+                [EquipmentSlots.Backpack, EquipmentSlots.TacticalVest, EquipmentSlots.Pockets]);
+            weapons.AddLooseAmmoStacks(gun.GetBotId(), gun.GetAmmoTemplate(), stacks, gun.GetPmcInventory());
+        }
+        catch (Exception error)
+        {
+            Report("Giving magazines and loose rounds", error);
+        }
+    }
+
+    /// <summary>What found no room in the rig and the pockets goes into the backpack.</summary>
+    private void PackMagazines(InventoryMagGen gun, int missing)
+    {
+        TemplateItem magazine = gun.GetMagazineTemplate();
+        for (int i = 0; i < missing; i++)
+        {
+            List<Item> filled = weapons.CreateMagazineWithAmmo(magazine.Id, gun.GetAmmoTemplate().Id, magazine);
+            if (bags.AddItemWithChildrenToEquipmentSlot(gun.GetBotId(), [EquipmentSlots.Backpack], filled[0].Id, magazine.Id, filled, gun.GetPmcInventory()) != ItemAddedResult.SUCCESS)
+            {
+                return;
+            }
         }
     }
 
