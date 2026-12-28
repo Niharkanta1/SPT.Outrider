@@ -219,7 +219,7 @@ public sealed class ShelterPlan(ShelterKind kind, float time, ShelterSettings se
     private float _arrived = -1;
     private float _leftBefore = float.MaxValue;
     private float _movedBefore;
-    private float _stillSince = time;
+    private float? _stillSince;
     private bool _seen;
 
     public bool Arrived => _arrived >= 0;
@@ -293,7 +293,7 @@ public sealed class ShelterPlan(ShelterKind kind, float time, ShelterSettings se
             _stillSince = now;
         }
 
-        float still = now - _stillSince;
+        float still = now - (_stillSince ?? time);
         return (left <= NearEnough && still >= 1) || (!_seen && moved >= settings.SlowDistance && still >= 2.5f);
     }
 

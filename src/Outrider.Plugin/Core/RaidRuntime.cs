@@ -39,6 +39,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     private readonly List<IBotModule> _modules = [];
     private readonly List<BotHandle> _held = [];
     private readonly List<Vector3> _humans = [];
+    private readonly List<(Vec3 From, Vec3 Direction)> _aims = [];
     private readonly List<ActivityRequest> _requests = [];
     private readonly HashSet<string> _typesSeen = [];
     private readonly Queue<BotHandle> _layerQueue = new();
@@ -73,6 +74,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     private LootPace? _pace;
     private BotWaves? _waves;
     private ScriptedTest? _script;
+    private CostTest? _cost;
     private Muster? _muster;
     private Sleepers? _sleepers;
     private Hostility? _hostility;
@@ -154,6 +156,18 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             log.LogWarning($"[Raid] Warm-up stopped early: {error.Message}");
         }
 
+        try
+        {
+            if (_role.RunsAi() && settings.Sleep.Value)
+            {
+                Sleepers.WarmUp();
+            }
+        }
+        catch (Exception error)
+        {
+            log.LogWarning($"[Raid] Warm-up for sleeping scavs failed: {error.Message}");
+        }
+
         _pathsAtPerf = default;
         _pathGuard = _on.Has(ModuleId.Trailhead) ? new PathGuard() : null;
         if (_on.Has(ModuleId.Blackbox))
@@ -175,10 +189,11 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         PrepareErrand();
         _waves = new BotWaves(() => _controller, text => Record(new NoteRecord(Now(), text)));
         PrepareMuster(controller);
-        _sleepers = _role.RunsAi() && settings.Sleep.Value && _on.Has(ModuleId.Muster) ? new Sleepers(_byId, _humans, (bot, reason) => Release(bot, reason, Now())) : null;
-        _script = new ScriptedTest(
-            new ScriptAccess(_byId, _waves, _muster, _covers, _dangers, _practice, _modules.OfType<Overwatch>().FirstOrDefault(), _modules.OfType<Magpie>().FirstOrDefault(),
-                _modules.OfType<Errand>().FirstOrDefault(), (bot, reason) => Release(bot, reason, Now()), text => Record(new NoteRecord(Now(), text))), log);
+        _sleepers = _role.RunsAi() && settings.Sleep.Value && _on.Has(ModuleId.Muster) ? new Sleepers(_byId, _humans, ReadAims, (bot, reason) => Release(bot, reason, Now())) : null;
+        var access = new ScriptAccess(_byId, _waves, _muster, _covers, _dangers, _practice, _modules.OfType<Overwatch>().FirstOrDefault(), _modules.OfType<Magpie>().FirstOrDefault(),
+                _modules.OfType<Errand>().FirstOrDefault(), (bot, reason) => Release(bot, reason, Now()), text => Record(new NoteRecord(Now(), text)));
+        _script = new ScriptedTest(access, log);
+        _cost = new CostTest(access, log);
         _inRaid = true;
         log.LogInfo($"[Raid] Started #{_raidNumber} on {_map}. Role: {_role}. AI active: {_role.RunsAi()}. Modules: {_on}.");
     }
@@ -209,6 +224,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _senses?.Close();
         float now = Now();
         _script?.RaidEnded();
+        _cost?.RaidEnded();
         foreach (IBotModule module in _modules.ToArray())
         {
             Guard(module, "raid end", () => module.RaidEnded(now));
@@ -257,6 +273,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _covers = new CoverMap(null, DangerMap.None);
         _dangers = DangerMap.None;
         _script = null;
+        _cost = null;
         _pathGuard = null;
         _doors = null;
         _doorWatch = null;
@@ -497,6 +514,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         WatchFrame(Now(), Time.unscaledDeltaTime * 1000.0, _lastOwn + hooks);
         _lastOwn = own;
         _script?.Frame(Time.unscaledDeltaTime * 1000.0);
+        RunCostTest(test => test.Frame(Time.unscaledDeltaTime * 1000.0));
         _muster?.Frame(Time.unscaledDeltaTime * 1000.0);
         _meter.EndFrame(Now(), Time.unscaledDeltaTime * 1000.0, _bots.Count, GC.GetAllocatedBytesForCurrentThread() - bytes);
     }
@@ -581,6 +599,11 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             RunScript(script => script.Toggle(now));
         }
 
+        if (settings.BodyCost.Value.IsDown() && _role != RaidRole.Headless && _script is not { Running: true })
+        {
+            RunCostTest(test => test.Toggle(now));
+        }
+
         if (settings.ToggleSenses.Value.IsDown())
         {
             settings.ShowSenses.Value = !settings.ShowSenses.Value;
@@ -612,6 +635,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             {
                 script.Update(now);
             });
+            RunCostTest(test => test.Update(now));
             EndStep("scripted test");
             PlaceBots(now);
             EndStep("placing bots");
@@ -938,7 +962,11 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     {
         try
         {
-            if (_script is null or { WasUsed: false, Running: false })
+            if (_cost is { WasUsed: true })
+            {
+                // This test switches the bodies itself.
+            }
+            else if (_script is null or { WasUsed: false, Running: false })
             {
                 _sleepers?.Update(now);
             }
@@ -962,10 +990,11 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             }
         }
 
+        EndStep("distant scavs");
         try
         {
             _waves?.Update(now);
-            if (_script is null or { WasUsed: false, Running: false })
+            if (_script is null or { WasUsed: false, Running: false } && _cost is not { WasUsed: true })
             {
                 _muster?.Update(now);
             }
@@ -1074,6 +1103,28 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         {
             LogError("[Trailhead] Watching for falling bots failed; it is off for this raid.", error);
             _falls = null;
+        }
+    }
+
+    private void RunCostTest(Action<CostTest> action)
+    {
+        if (_cost is null)
+        {
+            return;
+        }
+
+        try
+        {
+            action(_cost);
+        }
+        catch (Exception error)
+        {
+            LogError("[Cost] The body cost test failed; it is off for this raid.", error);
+            _cost = null;
+            if (_practice is not null)
+            {
+                _practice.Forced = false;
+            }
         }
     }
 
@@ -1280,6 +1331,23 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
                 _humans.Add(player.Position);
             }
         }
+    }
+
+    /// <summary>Where human players look who are aiming now.</summary>
+    private List<(Vec3 From, Vec3 Direction)> ReadAims()
+    {
+        _aims.Clear();
+        var players = Singleton<GameWorld>.Instance.AllAlivePlayersList;
+        for (int i = 0; i < players.Count; i++)
+        {
+            Player player = players[i];
+            if (player != null && !player.IsAI && player.ProceduralWeaponAnimation is { IsAiming: true })
+            {
+                _aims.Add((BotHandle.ToCore(player.Position), BotHandle.ToCore(player.LookDirection)));
+            }
+        }
+
+        return _aims;
     }
 
     /// <returns>Active bots the game knows but Outrider does not. Should always be zero.</returns>

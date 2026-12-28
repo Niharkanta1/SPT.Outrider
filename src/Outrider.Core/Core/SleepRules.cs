@@ -1,15 +1,20 @@
 namespace Outrider.Core;
 
 /// <summary>
-/// Which scavs may stop completely, because nobody can meet them soon. Every living bot costs about 0.2 ms per frame,
-/// also one at the other end of the map.
+/// Which scavs may stop completely, because nobody can meet them soon. A calm distant scav costs about 0.09 ms per frame
+/// (measured with 20 of them on Customs); switching one on again takes 1.5 ms.
 /// </summary>
 public static class SleepRules
 {
-    public const float SleepBeyond = 360;
-    public const float WakeWithin = 300;
-    private const float TravellerBeyond = 180;
-    private const float TravellerWithin = 130;
+    public const float SleepBeyond = 250;
+    public const float WakeWithin = 200;
+    private const float TravellerBeyond = 140;
+    private const float TravellerWithin = 100;
+
+    /// <summary>Somebody who was aimed at stays awake this long, so that a second look finds the same bot.</summary>
+    public const float AwakeAfterAim = 30;
+    private const float FarthestAim = 700;
+    private const float AimCosine = 0.97f;
 
     /// <param name="toPlayer">Metres to the nearest human.</param>
     /// <param name="toTraveller">Metres to the nearest bot that crosses the map, such as a PMC.</param>
@@ -17,4 +22,16 @@ public static class SleepRules
     public static bool ShouldSleep(bool asleep, float toPlayer, float toTraveller) => asleep
         ? toPlayer > WakeWithin && toTraveller > TravellerWithin
         : toPlayer > SleepBeyond && toTraveller > TravellerBeyond;
+
+    /// <summary>A player who aims, perhaps through a scope, must not see an empty place where a scav should stand.</summary>
+    /// <param name="direction">Where the player looks; any length.</param>
+    /// <returns>Whether the bot lies within about 14 degrees of the aim. Walls do not count.</returns>
+    public static bool IsAimedAt(Vec3 player, Vec3 direction, Vec3 bot)
+    {
+        (float x, float y, float z) = (bot.X - player.X, bot.Y - player.Y, bot.Z - player.Z);
+        float distance = MathF.Sqrt((x * x) + (y * y) + (z * z));
+        float length = MathF.Sqrt((direction.X * direction.X) + (direction.Y * direction.Y) + (direction.Z * direction.Z));
+        return distance <= FarthestAim && length > 0
+            && ((x * direction.X) + (y * direction.Y) + (z * direction.Z)) >= AimCosine * distance * length;
+    }
 }

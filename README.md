@@ -2,7 +2,7 @@
 
 A bot AI mod for SPT 5.0. One download covers combat, navigation, looting, objectives, bot placement and loadouts, and every part can be switched off.
 
-> **Status: 0.17.1, in development, no release yet.** 56 raids so far. What came with 0.13.0 and later has run in one normal raid at most; it is marked **new** below. Expect rough edges.
+> **Status: 0.18.0, in development, no release yet.** 59 raids so far. What came with 0.13.0 and later has run in one normal raid at most; it is marked **new** below. Expect rough edges.
 
 - [How the game's bots behave](#how-the-games-bots-behave)
 - [The approach](#the-approach)
@@ -113,7 +113,7 @@ Averages of normal raids, hosted on one computer, milliseconds per frame:
 | Customs, 0.14.1 | 26 | 8.4 | 0.14 | **0.054** |
 
 - **Outrider's own code takes less than 1% of a frame.** In 95% of the frames it needs 0.1 ms or less.
-- **More living bots cost much more:** roughly 0.25 ms per frame for each. Muster keeps raids populated, so late raids run slower than empty ones. Lower "Fewest scavs alive" if you need the frames.
+- **More living bots cost much more:** roughly 0.25 ms per frame for each, 0.09 ms for a calm distant one. Distant scavs are therefore switched off until a player or PMC comes near or a player aims at them; in recorded raids that would save about 1 ms per frame. Muster keeps raids populated, so late raids run slower than empty ones. Lower "Fewest scavs alive" if you need the frames.
 - **Single frames are longer.** Outrider's longest one took 147 ms, in the game's slow path search. 0.14.1 no longer uses it: its longest frame there was 26 ms, and none of the 107 long frames of that raid were Outrider's. In the scripted test, which spawns many bots, two frames took almost a second. Raids also have 2 to 5 frames over 50 ms per minute. Their causes are not fully known, and early builds that hardly touched the bots had them too.
 - **Making a bot** takes the server 1 to 2 ms, the same with and without Quartermaster.
 

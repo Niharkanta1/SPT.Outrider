@@ -180,7 +180,7 @@ internal static class RaidSummary
 
         if (raid.Sleepers is { } sleepers)
         {
-            Row("Distant scavs switched off", sleepers.Times, sleepers.Times, FormattableString.Invariant($"most at once {sleepers.Most}; {sleepers.Seconds / Math.Max(1, raid.Duration):F1} on average"));
+            Row("Distant scavs switched off", sleepers.Times, sleepers.Times, FormattableString.Invariant($"most at once {sleepers.Most}; {sleepers.Seconds / Math.Max(1, raid.Duration):F1} on average; woken by a player's aim {sleepers.AimedAt}; slowest switch off {sleepers.Slowest.Off:F1} ms, on {sleepers.Slowest.On:F1} ms"));
         }
 
         if (raid.Falls is { } falls)

@@ -61,6 +61,13 @@ Hunger and thirst can still run out in a long raid. Take food and water.
 
 If you can, have an open task with a place on one of these maps. PMC groups should come there.
 
+## What to watch with 0.18.0
+
+It contains everything below, so one normal raid answers all of it. A large map with open views fits best: Customs, Woods or Shoreline.
+
+- **Scavs that pop up:** distant scavs are now switched off beyond 250 m instead of 360 m. Aim with a scope at places more than 250 m away: does a scav appear out of nothing? If so, press Ctrl+F7.
+- **Frame rate:** the report has the row "Distant scavs switched off" with the average number and the slowest switch.
+
 ## What to watch with 0.17.1
 
 It contains everything below, so one normal raid answers all of it. The scripted test has passed 15 of 17 waves; these points are left:

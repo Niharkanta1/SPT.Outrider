@@ -71,7 +71,7 @@ internal sealed class PluginSettings
         MostBots = config.Bind("Placement", "Most bots alive", 25,
             new ConfigDescription("All bots together, bosses included, for a large map; smaller maps get their share. Above it, scavs far from you and out of sight leave the raid. Every bot costs about 0.2 ms per frame. Takes effect in the next raid.", new AcceptableValueRange<int>(10, 40)));
         Sleep = config.Bind("Performance", "Stop distant scavs", true,
-            "Scavs farther than 360 m from every player and away from PMCs are switched off until somebody comes closer than 300 m. Saves frame time.");
+            "Scavs farther than 250 m from every player and away from PMCs are switched off until somebody comes closer than 200 m or aims at them. Saves frame time.");
         PlayerScavs = Percent("Placement", "Player scavs, percent", 25, "How many of the scav groups that come after a quarter of the raid behave like player scavs: alone or in pairs, they roam the whole map, loot and leave through an exit. Takes effect in the next raid.");
         Hostility = config.Bind("Placement", "PMCs against scavs", HostilityChoice.Balanced,
             "How often a PMC group and a scav group are enemies. AsSpt: untouched. Balanced: PMCs attack 60 percent of scav groups, scavs 40 percent of PMC groups, so that scavs do not die out. Wiki: always, as in the live game. Custom: the two sliders below. Bots that are not enemies still defend themselves. Never changes how bots see you.");
@@ -105,6 +105,8 @@ internal sealed class PluginSettings
             new KeyboardShortcut(KeyCode.F7, KeyCode.LeftControl), "Press when a bot does something odd. The recording then names the time, the place and the nearest bots. Solo or host only.");
         Script = config.Bind("Developer", "Start the scripted test",
             new KeyboardShortcut(KeyCode.F8, KeyCode.LeftControl), "Removes the ordinary bots of this raid and sends waves of test bots, each to check one feature. You take no damage meanwhile. Press again to stop. Solo or host only.");
+        BodyCost = config.Bind("Developer", "Start the body cost test",
+            new KeyboardShortcut(KeyCode.F3, KeyCode.LeftControl), "Removes the ordinary bots of this raid, brings 20 distant scavs and measures how much frame time their bodies cost. Stand still for about six minutes. Press again to stop. Solo or host only.");
         TakeNearest = config.Bind("Developer", "Send nearest bot to aim point",
             new KeyboardShortcut(KeyCode.F5, KeyCode.LeftControl), "Needs the takeover test to be on. Solo or host only.");
         ReleaseAll = config.Bind("Developer", "Release all bots",
@@ -214,6 +216,8 @@ internal sealed class PluginSettings
     public ConfigEntry<KeyboardShortcut> Mark { get; }
 
     public ConfigEntry<KeyboardShortcut> Script { get; }
+
+    public ConfigEntry<KeyboardShortcut> BodyCost { get; }
 
     public ConfigEntry<int> MaxEvaluations { get; }
 

@@ -121,14 +121,23 @@ public sealed class MusterTests
         Assert.True(MusterPlaces.Score(new(250, 0, 0), 80, [default], [], [], () => 0.5f) > MusterPlaces.Score(new(250, 0, 0), 80, [default], [], [], () => 0.5f, uses: 1));
 
     [Theory]
-    [InlineData(false, 400, 500, true)]
-    [InlineData(false, 330, 500, false)]
-    [InlineData(true, 330, 500, true)]
-    [InlineData(true, 290, 500, false)]
-    [InlineData(false, 400, 150, false)]
-    [InlineData(true, 400, 120, false)]
+    [InlineData(false, 260, 500, true)]
+    [InlineData(false, 230, 500, false)]
+    [InlineData(true, 230, 500, true)]
+    [InlineData(true, 190, 500, false)]
+    [InlineData(false, 400, 120, false)]
+    [InlineData(true, 400, 90, false)]
     public void OnlyScavsThatNobodyCanMeetSleep(bool asleep, float player, float traveller, bool expected) =>
         Assert.Equal(expected, SleepRules.ShouldSleep(asleep, player, traveller));
+
+    [Theory]
+    [InlineData(300, 0, true)]
+    [InlineData(300, 50, true)]
+    [InlineData(300, 120, false)]
+    [InlineData(-300, 0, false)]
+    [InlineData(800, 0, false)]
+    public void AScavInTheScopeIsAwake(float ahead, float aside, bool expected) =>
+        Assert.Equal(expected, SleepRules.IsAimedAt(new(10, 2, 10), new(0, 0, 0.5f), new(10 + aside, 2, 10 + ahead)));
 
     [Fact]
     public void ZeroMeansNobody()

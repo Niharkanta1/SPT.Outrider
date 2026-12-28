@@ -33,7 +33,8 @@ If one of the two is missing, Muster stays off and the game spawns as usual. A r
 
 - **Measured** in 5,236 windows of 5 s from the recorded raids: each living bot costs 0.16 to 0.24 ms per frame, wherever it is. Outrider itself takes 0.05 ms for all.
 - **Limit:** 25 on a large map ("Most bots alive"). Scavs fill what PMCs and bosses leave free. Above the limit the farthest calm scav leaves, at least 150 m away and out of sight. The game's own limit for ordinary bots is lowered too.
-- **Sleep:** scavs farther than 360 m from every player and 180 m from every PMC are switched off, and wake at 300 and 130 m. PMCs, player scavs, bosses and snipers never sleep.
+- **Sleep (closer since 0.18.0):** scavs farther than 250 m from every player and 140 m from every PMC are switched off, and wake at 200 and 100 m. They also wake when a player aims within 14 degrees of them, up to 700 m away, and then stay awake for 30 s. PMCs, player scavs, bosses and snipers never sleep.
+- **PMCs without a body ("ghosts"), decided against:** measured, they would save only another 0.13 to 0.37 ms per frame ([results](../tests/RESULTS.md)).
 - **Start:** the game puts PMC groups as close as 24 m to each other. Groups within 130 m of another one, or too close to a player, get another place in the first moments.
 - **Areas take turns:** in one raid 12 of 14 PMC refills came in the same area. An area that was used counts less.
 - **PMC refills** come after 30 to 60 s, and end 15 minutes before the raid does, because PMCs then go home.

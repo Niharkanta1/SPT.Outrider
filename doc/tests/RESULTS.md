@@ -1,8 +1,8 @@
 # Test results
 
-Everything measured so far, up to 2026-12-28. **Normal raids cover builds up to 0.14.2. 0.17.0 has run in one scripted test only, 0.17.1 in three.**
+Everything measured so far, up to 2026-12-28. **Normal raids cover builds up to 0.14.2. 0.17.0 has run in one scripted test only, 0.17.1 in three, 0.18.0 in a cost test and two short raids without a moving player.**
 
-- 56 raids, about ten hours, on Factory, Customs, Woods, Interchange and Shoreline. All on one computer, two of them on a Fika headless.
+- 59 raids, about ten hours, on Factory, Customs, Woods, Interchange and Shoreline. All on one computer, two of them on a Fika headless.
 - One raid had an Outrider error: with 0.12.1 the objectives module failed and switched itself off, as it should. Fixed in 0.12.2.
 - Most raids since 0.8.0 ran in practice mode: the player takes no damage. They say nothing about how hard fights are.
 - No raid was a clean repeat of another. Differences between two raids are hints; only large ones prove something.
@@ -187,6 +187,31 @@ Health from the Satellite recordings, matched with Outrider's own; about one sam
 
 So calm PMCs were hurt for 33% of the time on Customs and 4% on Interchange. Causes: the game treats only parts between 5% and 65%; surgery kept choosing the head; Outrider treated calm bots only below 75% health, and not while the game searched bodies or checked noises. One PMC walked for about 5 minutes with an arm at 2 of 60. 0.17.0 changes all of these; not tested in a raid.
 
+## What a distant bot costs (0.18.0, Customs, 2026-12-28)
+
+The body cost test (Ctrl+F3) brought 20 scavs, 105 to 215 m away and calm, while the player stood still. For 12 s at a time it switched one part of all of them off, three times each, with everything on before and after. Median frame with all awake: 5.4 to 7.4 ms. The graphics card was at half load, so the processor set the pace.
+
+| Switched off | Saved per frame, all 20 | Range | Per bot |
+|---|---:|---:|---:|
+| Everything, as for sleeping scavs | 1.85 ms | 1.71 to 2.07 | 0.092 ms |
+| Only the game's own pause of the AI, body stays | 1.48 ms | 1.20 to 1.97 | 0.074 ms |
+| Only animators | 1.34 ms | 1.07 to 1.70 | 0.067 ms |
+| Only drawing | 0.67 ms | 0.56 to 0.77 | 0.033 ms |
+
+The parts overlap, so they do not add up. Switching a body off took 0.6 ms on average, on again 1.5 ms (2.7 ms at most).
+
+**What it is worth in a raid.** Four sets of rules, replayed on five normal raids of 2026-12-27 (Shoreline, Customs twice, Interchange twice):
+
+| Who sleeps | Bots asleep on average | Saved per frame |
+|---|---:|---:|
+| Scavs beyond 360 m from players and 180 m from PMCs (0.15.0) | 5.4 to 12.9 | 0.50 to 1.19 ms |
+| Scavs beyond 250 m and 140 m (**0.18.0**) | 9.4 to 15.2 | 0.86 to 1.40 ms |
+| The same, and calm PMCs that go on without a body | 11.3 to 19.3 | 1.04 to 1.77 ms |
+
+PMCs without a body would add 0.13 to 0.37 ms, because only 1 to 4 calm PMCs are that far away at a time. That is little for a feature that has to walk bots through the map without a body, so it was not built. None of this shortens single long frames.
+
+**In two short raids** (4 and 3 minutes, player standing still) fewer slept than the replay suggests: 3.8 and 1.6 on average, 6 and 3 at most. Both ended before the map had settled, so a full raid must show the real number. Switching the first scav off took 79 ms of one frame in the first of them; the first use now happens while the raid loads, and the longest such frame in the second raid was 8.6 ms. Waking a scav by aiming at it is tested offline only.
+
 ## Cost, raid by raid
 
 All times in milliseconds per frame, on the main thread. "Bot brains" is the game's own AI, measured in the same raid. "Long frames" are frames over 50 ms after the first 20 s, whatever the cause.
@@ -239,13 +264,16 @@ All times in milliseconds per frame, on the main thread. "Bot brains" is the gam
 | 2026-12-28 | 0.17.1 a | Customs | Scripted | 614 | 5.1 / 21 | 4.6 | 0.015 | 0.033 | 143 | 0.03 | 623 | 16 |
 | 2026-12-28 | 0.17.1 b | Customs | Scripted | 652 | 2.1 / 19 | 4.4 | 0.014 | 0.030 | 160 | 0.02 | 247 | 17 |
 | 2026-12-28 | 0.17.1 c | Customs | Scripted | 684 | 2.2 / 21 | 4.3 | 0.014 | 0.032 | 144 | 0.02 | 257 | 15 |
+| 2026-12-28 | 0.18.0 | Customs | Body cost test, bodies off half of the time | 383 | 19.9 / 20 | 6.0 | 0.034 | 0.085 | 48 | 0.03 | 566 | 19 |
+| 2026-12-28 | 0.18.0 | Customs | Short raid, player stands still | 237 | 24.8 / 25 | 7.2 | 0.043 | 0.100 | 15 | 0.10 | 331 | 11 |
+| 2026-12-28 | 0.18.0 | Customs | The same, after the fix for the first sleeper | 185 | 24.8 / 25 | 5.9 | 0.038 | 0.088 | 10 | 0.14 | 357 | 7 |
 
 The ten raids of builds 0.1.x are not in this table: that recording did not exist yet.
 
 - **The cost has grown with the features,** from 0.005 ms (0.2.1) to 0.054 ms (0.14.1). The budget is 0.5 ms on average and 2 ms for p95.
 - **Single frames are the weak point.** Before 0.14.1 the raid reports understated Outrider's part in them, see above. Outrider's longest one took 147 ms in both 0.12 raids. In the scripted test whole frames of 872 ms (0.9.4, while ten bots spawned) and 969 ms (0.10.3) occurred, cause unknown.
 - **Long frames** came 1 to 5 times a minute with the early builds, which hardly touched bots, and 2.5 to 5.3 times a minute in the normal raids of 0.11.0 to 0.12.2; the worst was one 0.7.0 raid with 6.3. Their causes are not fully known.
-- **A living bot costs about 0.25 ms per frame,** estimated across raids. Muster keeps more bots alive, so it costs far more than Outrider's own code.
+- **A living bot costs about 0.25 ms per frame,** estimated across raids, fights included. A calm distant one costs 0.09 ms, see below. Muster keeps more bots alive, so it costs far more than Outrider's own code.
 - **Not measured:** the same raid with and without Outrider, and any comparison with another mod.
 
 ## Loadouts (Quartermaster, 0.14.0)

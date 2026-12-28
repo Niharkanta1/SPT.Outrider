@@ -376,6 +376,21 @@ internal sealed class BotHandle(BotOwner owner, int id)
         owner.GetPlayer.FixedUpdateTick();
     }
 
+    /// <summary>Only the game's own pause; the body stays.</summary>
+    public void PauseThinking(bool pause)
+    {
+        if (pause)
+        {
+            owner.Mover.Stop();
+            owner.StandBy.CanDoStandBy = false;
+        }
+
+        owner.StandBy.StandByType = pause ? BotStandByType.paused : BotStandByType.active;
+    }
+
+    /// <summary>All components of this kind in the bot's body and gear.</summary>
+    public IEnumerable<T> PartsOf<T>() where T : Component => owner.gameObject.GetComponentsInChildren<T>(true);
+
     public void WakeUp()
     {
         Asleep = false;
