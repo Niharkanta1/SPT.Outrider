@@ -19,11 +19,13 @@ Decided by the user (2026-12-27): a PMC always has a goal, and scavs mostly guar
 
 | Goal | Single PMC | Group | Where to | There |
 |---|---:|---:|---|---|
-| Loot | 60% | 46% | One of the 60 richest groups of loot on the map, near and rich ones first | The game's own looting works there for 60 to 140 s |
-| Quest | 30% | 23% | A place that belongs to a task | Looks around for 20 to 60 s |
-| Hunt | 10% | 31% | An airdrop that lies on the ground, the home of a boss, the six richest places, areas where bosses can appear | Moves around for 30 to 90 s |
+| Loot | 40% | 36% | One of the 60 richest groups of loot on the map; the richest and those in hot zones first | The game's own looting works there for 60 to 140 s |
+| Quest | 50% | 45% | A place that belongs to a task | Looks around for 20 to 60 s |
+| Hunt | 10% | 18% | An airdrop that lies on the ground, the home of a boss, the six richest places, areas where bosses can appear | Moves around for 30 to 90 s |
 | Overlook | 40% with a sniper or marksman rifle, before the others are drawn | the same | The highest place near an area that can be reached and has a wide view | Crouches and watches for 90 to 210 s, then loots nearby |
 
+- **From the edge to the middle (0.19.0, not tested in a raid).** Before, PMCs chose the nearest places: in most recordings they were 45 to 100 m from their start after 5 minutes. Now they set off 3 to 10 s after they came instead of 10 to 40 s. Until a group has been at a busy place, but for 10 minutes at most, it minds long ways less, prefers goals near busy places, walks at full speed and stays only 25 to 50 s to loot elsewhere. Busy are hot zones, the six richest groups of loot and the homes of bosses.
+- The shares were 60/30/10 before 0.19.0, and groups hunted four times as often instead of twice.
 - No place for the goal: another goal. A new one follows 3 s after the last.
 - Bots know where a boss **lives**, not where he is. Everybody may know of an airdrop for 15 minutes.
 - Followers of a group go with their leader.
@@ -49,7 +51,7 @@ Not tested in a raid.
 
 - **Exits:** PMC groups and player scavs set off between 15 and 10 minutes before the end of the raid (since 0.15.0, decided by the user; before, from 30% of the raid on). They then stop only for enemies. On raids of 20 minutes it begins in the middle. They go to an open exit, near ones first, wait there as long as a player (5 to 30 s) and are gone without a body. Exits with a price, a switch or a car are for players. After three exits without a way they stay.
 - **Hot zones:** Ctrl+F9 adds the place where you stand to `BepInEx/config/Outrider.hotzones.json`. A weight from 0 (off) to 10 says how much it attracts. PMCs, most of all groups, go there.
-- **Hot zone priorities (0.16.0, not tested in a raid):** priority 1 attracts 2 times, each step less 0.2, at least 0.5; no priority counts as 1 time. New marks get the next number. Loot within 50 m of a hot zone attracts more, by half the pull of the zone. After a visit a strong hot zone is free again sooner: 300 s for priority 1, 600 s without. The seven places on Interchange that the user marked on 2026-12-27 are built in (`HotZones`), so the headless has them too. An own entry within 15 m replaces a built-in one. F12: "Hot zones" (BuiltInAndMine, BuiltIn, Mine, Off) and "Hot zone pull" (Low half, Normal, High twice).
+- **Hot zone priorities (0.16.0, not tested in a raid):** priority 1 attracts 2 times, each step less 0.2, at least 0.5; no priority counts as 1 time. New marks get the next number. Loot within 50 m of a hot zone attracts more, by twice the pull of the zone (half of it before 0.19.0). After a visit a strong hot zone is free again sooner: 300 s for priority 1, 600 s without. The seven places on Interchange that the user marked on 2026-12-27 are built in (`HotZones`), so the headless has them too. An own entry within 15 m replaces a built-in one. F12: "Hot zones" (BuiltInAndMine, BuiltIn, Mine, Off) and "Hot zone pull" (Low half, Normal, High twice).
 
 ## Objectives
 

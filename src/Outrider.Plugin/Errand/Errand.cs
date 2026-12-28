@@ -15,6 +15,14 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 {
     private const float SettleTime = 10;
     private const float SettleSpread = 30;
+
+    /// <summary>PMCs come from the edge of the map. They look round briefly, then head for the busy places without long stops.</summary>
+    private const float PmcSettleTime = 3;
+    private const float PmcSettleSpread = 7;
+    private const float InwardsFor = 600;
+    private const float BusyFrom = 0.5f;
+    private const float InwardLoot = 25;
+    private const float InwardLootSpread = 25;
     private const float SampleRadius = 3;
     private const float LookTime = 3.5f;
     private const float StrollRadius = 8;
@@ -86,6 +94,15 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     public (int Old, int Distant) Noises { get; private set; }
 
     public Departures Departures => departures;
+
+    /// <summary>Times a member of a group went after its leader.</summary>
+    public int CatchUps { get; private set; }
+
+    /// <summary>Metres between calm members of PMC groups and their leader.</summary>
+    public SampleStats Gaps { get; } = new();
+
+    /// <summary>Seconds after which PMC groups first stood at a busy place.</summary>
+    public SampleStats BusyAfter { get; } = new();
 
     /// <summary>Airdrops that came down, and how bots' visits to their containers ended.</summary>
     public int Airdrops { get; private set; }
@@ -190,6 +207,11 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         State state = StateOf(bot, snapshot);
         if (state.Active)
         {
+            if (state.Following && LeaderOf(bot) is null)
+            {
+                return null;
+            }
+
             return state.Ended is null && !snapshot.HasEnemy && !snapshot.UnderFire ? Request(state) : null;
         }
 
@@ -215,6 +237,15 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         state.Active = true;
         state.Ended = null;
         state.There = false;
+        if (state.Following)
+        {
+            CatchUps++;
+            bot.Hurries = true;
+            state.NextWay = 0;
+            return;
+        }
+
+        bot.Hurries = state.Inwards && state.Place is not null;
         if (state.Place is { } place)
         {
             Trips++;
@@ -233,10 +264,17 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     public string? Tick(BotHandle bot, float now)
     {
         State state = _states[bot.Id];
-        if (bot.ReadNoise() is { } noise && !NoiseRules.Matters(bot.Personality, noise.Distance, noise.Danger))
+        (float Distance, bool Danger)? noise = bot.ReadNoise();
+        state.NoiseNear = noise is { } heard && Matters(bot, state, heard);
+        if (noise is not null && !state.NoiseNear)
         {
             bot.ForgetNoise();
             Noises = Noises with { Distant = Noises.Distant + 1 };
+        }
+
+        if (state.Following)
+        {
+            return state.Ended = Follow(bot, state, now);
         }
 
         if (state.Walking)
@@ -317,12 +355,16 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
         state.Active = false;
         state.Walking = false;
+        state.Following = false;
+        state.NoiseNear = false;
+        bot.Hurries = false;
         state.PlaceUntil = now + KeepPlaceFor;
         state.Looting = reason == "loot here";
         state.IdleSince = null;
         state.NextTry = now + reason switch
         {
             // The game loots there by itself.
+            "loot here" when state.Inwards => InwardLoot + (UnityEngine.Random.value * InwardLootSpread),
             "loot here" => LootAtLeast + (UnityEngine.Random.value * LootSpread),
             "no way there" => Math.Min(5 * state.Failures * state.Failures, 120),
             _ => ShortBreak,
@@ -382,6 +424,17 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             CutShort++;
         }
 
+        if (bot.HasLeader() && LeaderOf(bot) is { } leader)
+        {
+            float gap = Vector3.Distance(bot.Position(), leader.Position());
+            Gaps.Add(gap);
+            if (snapshot.Time >= state.NextTry && FollowRules.ShouldFollow(false, gap) && !IsAsleep(bot, state, snapshot.Time))
+            {
+                state.Following = true;
+                return Request(state);
+            }
+        }
+
         // Who wants to go home no longer waits for a break or for the game's own looting.
         bool exitChosen = state.Place is { Kind: PlaceKind.Exit };
         bool leaving = exitChosen || (state.ClosedExits.Count < ExitRules.MostTries && departures.IsTime(bot, state.Arrived, snapshot.Time));
@@ -391,7 +444,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             return null;
         }
 
-        if (!leaving && snapshot.NativeDecision is ("goToLootPointNode" or "deadBody"))
+        if (!leaving && !state.Inwards && snapshot.NativeDecision is ("goToLootPointNode" or "deadBody"))
         {
             return null;
         }
@@ -414,12 +467,13 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             departures.Began++;
         }
 
+        state.Inwards &= snapshot.Time - state.Arrived < InwardsFor;
         if (state.Place is null)
         {
             Goal goal = state.LootNext ? Goal.Loot
-                : GoalRules.Draw(_goals, bot.GroupSize() > 1, bot.HasSniperRifle(), (UnityEngine.Random.value, UnityEngine.Random.value));
+                : GoalRules.Draw(_goals, bot.GroupSize() > 1, bot.HasSniperRifle() && !state.Inwards, (UnityEngine.Random.value, UnityEngine.Random.value));
             state.LootNext = false;
-            if (_planner.Choose(bot.Id, snapshot.Position, snapshot.Time, goal) is not { } choice)
+            if (_planner.Choose(bot.Id, snapshot.Position, snapshot.Time, goal, state.Inwards) is not { } choice)
             {
                 state.NextTry = snapshot.Time + TryAgain;
                 return null;
@@ -493,14 +547,75 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         }
 
         state.NoiseSince ??= snapshot.Time;
-        bool matters = bot.ReadNoise() is not { } noise || NoiseRules.Matters(bot.Personality, noise.Distance, noise.Danger);
-        if (snapshot.Time - state.NoiseSince >= NoiseRules.Patience(bot.Personality, !bot.Wanders, state.Listened, matters)
+        bool matters = bot.ReadNoise() is not { } noise || Matters(bot, state, noise);
+        bool goesOn = !matters && (state.Inwards || (bot.HasLeader() && LeaderOf(bot) is { } leader && FollowRules.ShouldFollow(false, Vector3.Distance(bot.Position(), leader.Position()))));
+        if (snapshot.Time - state.NoiseSince >= (goesOn ? 0 : NoiseRules.Patience(bot.Personality, !bot.Wanders, state.Listened, matters))
             && bot.SinceHit() > CalmAfterHit && !bot.IsHealing() && snapshot.NativeDecision != "heal" && bot.ForgetNoise())
         {
             Noises = Noises with { Old = Noises.Old + 1 };
             state.NoiseSince = snapshot.Time;
             state.Listened = true;
         }
+    }
+
+    private static bool Matters(BotHandle bot, State state, (float Distance, bool Danger) noise) => state.Inwards || state.Following
+        ? NoiseRules.MattersInHurry(bot.Personality, noise.Distance) : NoiseRules.Matters(bot.Personality, noise.Distance, noise.Danger);
+
+    /// <summary>The bot it follows, while that one lives.</summary>
+    private BotHandle? LeaderOf(BotHandle bot)
+    {
+        if (bot.LeaderBody() is not { } body)
+        {
+            return null;
+        }
+
+        foreach (State other in _states.Values)
+        {
+            if (other.Bot != bot && other.Bot.HasBody(body) && other.Bot.IsAlive())
+            {
+                return other.Bot;
+            }
+        }
+
+        return null;
+    }
+
+    /// <returns>Why it is over, or null.</returns>
+    private string? Follow(BotHandle bot, State state, float now)
+    {
+        JourneyResult trip = state.Walking ? navigator.Follow(bot, now).Result : JourneyResult.Pending;
+        bot.LookAhead();
+        if (trip is not (JourneyResult.Pending or JourneyResult.Arrived))
+        {
+            return NoWay(state, bot);
+        }
+
+        state.Walking &= trip == JourneyResult.Pending;
+        if (now < state.NextWay)
+        {
+            return null;
+        }
+
+        state.NextWay = now + FollowRules.Interval;
+        if (LeaderOf(bot) is not { } leader)
+        {
+            return "leader is gone";
+        }
+
+        Vector3 there = leader.Position();
+        if (!FollowRules.ShouldFollow(true, Vector3.Distance(bot.Position(), there)))
+        {
+            return "with its leader";
+        }
+
+        if (!state.Walking || FollowRules.NeedsNewWay(Vector3.Distance(state.Way, there)))
+        {
+            state.Way = NavMesh.SamplePosition(there + Around(4), out NavMeshHit ground, SampleRadius, NavMesh.AllAreas) ? ground.position : there;
+            state.Walking = true;
+            navigator.Go(bot, state.Way, now);
+        }
+
+        return null;
     }
 
     private void ReadLoot()
@@ -597,14 +712,16 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         note($"Errand: {free.Length} bots sent to your task place {goal.Name}: {string.Join(", ", free.Select(state => $"{state.Bot.Id} {state.Bot.BotType}"))}");
     }
 
-    private static ActivityRequest Request(State state) =>
-        new(ModuleId.Errand, state.Goal == Goal.Leave && state.Place is not null ? Activity.Extraction : Activity.Objective, state.Place is { } place ? $"{state.Goal}: go to {place.Name}" : "guard its post");
+    private static ActivityRequest Request(State state) => state.Following ? new(ModuleId.Errand, Activity.Objective, "follow its leader", !state.NoiseNear)
+        : new(ModuleId.Errand, state.Goal == Goal.Leave && state.Place is not null ? Activity.Extraction : Activity.Objective, state.Place is { } place ? $"{state.Goal}: go to {place.Name}" : "guard its post", state.Inwards && state.Place is not null && !state.NoiseNear);
 
     private State StateOf(BotHandle bot, in BotSnapshot snapshot)
     {
         if (!_states.TryGetValue(bot.Id, out State? state))
         {
-            state = new State(bot) { Arrived = snapshot.Time, NextTry = snapshot.Time + SettleTime + (UnityEngine.Random.value * SettleSpread) };
+            bool pmc = bot.Group == BotGroup.Pmc;
+            float settle = pmc ? PmcSettleTime + (UnityEngine.Random.value * PmcSettleSpread) : SettleTime + (UnityEngine.Random.value * SettleSpread);
+            state = new State(bot) { Arrived = snapshot.Time, NextTry = snapshot.Time + settle, Inwards = pmc };
             _states.Add(bot.Id, state);
         }
 
@@ -623,8 +740,14 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
                 Reached++;
                 Tally(state, 0, 1);
                 _planner!.Arrived(place);
+                if (state.Inwards && _planner.Heat(place.Position) >= BusyFrom)
+                {
+                    state.Inwards = false;
+                    BusyAfter.Add(now - state.Arrived);
+                }
+
                 state.Visited = true;
-                state.StayUntil = now + GoalRules.Stay(state.Goal, place, UnityEngine.Random.value);
+                state.StayUntil = now + GoalRules.Stay(state.Goal, place, UnityEngine.Random.value) * (state.Inwards && place.Kind == PlaceKind.PlayerTask ? 0.3f : 1);
                 if (!bot.Wanders && state.Duty == Duty.Move)
                 {
                     bot.Home = place.Position;
@@ -780,6 +903,17 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         public BotHandle Bot { get; } = bot;
 
         public float Arrived { get; init; }
+
+        /// <summary>A PMC that has not been at a busy place yet.</summary>
+        public bool Inwards;
+
+        /// <summary>It goes after the leader of its group.</summary>
+        public bool Following;
+        public Vector3 Way;
+        public float NextWay;
+
+        /// <summary>The noise it hears now is close enough to stop for.</summary>
+        public bool NoiseNear;
 
         /// <summary>Exits that it could not reach, or that closed.</summary>
         public HashSet<int> ClosedExits { get; } = [];

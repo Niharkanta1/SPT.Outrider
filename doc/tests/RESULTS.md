@@ -1,8 +1,8 @@
 # Test results
 
-Everything measured so far, up to 2026-12-28. **Normal raids cover builds up to 0.14.2. 0.17.0 has run in one scripted test only, 0.17.1 in three, 0.18.0 in a cost test, two short raids without a moving player and one normal raid in which combat was off after two minutes, 0.18.1 in two scripted tests.**
+Everything measured so far, up to 2026-12-28. **Normal raids cover builds up to 0.14.2. 0.17.0 has run in one scripted test only, 0.17.1 in three, 0.18.0 in a cost test, two short raids without a moving player and one normal raid in which combat was off after two minutes, 0.18.1 in two scripted tests, 0.19.0 in three raids of ten minutes without a moving player.**
 
-- 62 raids, about ten hours, on Factory, Customs, Woods, Interchange and Shoreline. All on one computer, two of them on a Fika headless.
+- 65 raids, about ten hours, on Factory, Customs, Woods, Interchange and Shoreline. All on one computer, two of them on a Fika headless.
 - Two raids had an Outrider error. With 0.12.1 the objectives module failed and switched itself off, as it should; fixed in 0.12.2. With 0.18.0 the combat module switched itself off, see "Bots hunting somebody who left"; fixed in 0.18.1.
 - Most raids since 0.8.0 ran in practice mode: the player takes no damage. They say nothing about how hard fights are.
 - No raid was a clean repeat of another. Differences between two raids are hints; only large ones prove something.
@@ -240,6 +240,46 @@ A normal raid of 18 minutes, ended early because of errors on the screen. The vi
 
 Not affected by this: at least 6 PMCs alive after 5 minutes, at most 26 bots after the first minute, 40 of 128 trips arrived. Nobody left through an exit, because the raid ended too early.
 
+## Larger groups and the way to the middle (0.19.0, Customs, 2026-12-28)
+
+Ten minutes, the player standing still in practice mode. No Outrider error, 5.5 ms per frame, 13 frames over 50 ms.
+
+| Question | Result |
+|---|---|
+| Do PMCs and scavs fight? | Yes. PMCs hostile in 99% of pairs, scavs in 98% |
+| Does the map stay full? | Yes. 5 PMCs from the second to the ninth minute, 15 to 19 scavs, 24 or 25 bots |
+| Groups of three or four? | None: three pairs and two single PMCs. With the new shares that happens in 8% of all raids, so one raid proves nothing |
+| Do groups stay together? | Not always. In one pair the leader walked on and the other one stayed behind |
+| Do PMCs reach the busy places? | **No, not one group in ten minutes.** They set off early, 20 to 27 s after the start, but had moved only 113 m after 5 minutes (median) and 416 m after 10. None of the trips to busy places, tasks or loot was finished. They stop for noises again and again, and there is more shooting now |
+
+## Fewer stops and members that follow (0.19.0, second build, Customs, 2026-12-28)
+
+PMCs on their way inwards stop only for noises right next to them, and members go after a leader who is more than 25 m away. The player stood still again. No Outrider error.
+
+| | First build | Second build |
+|---|---:|---:|
+| PMCs at the start | 8 | 11 |
+| PMCs that set off, or followed | 4 of 8 | 11 of 11 |
+| PMC groups that reached a busy place | 0 | 3, after 202 s on average |
+| Trips that got there (all bots) | 4 of 38 | 11 of 36 |
+| PMCs alive in minute 5 | 5 | 9 |
+| Whole frame / Outrider, ms | 5.5 / 0.030 | 7.2 / 0.049 |
+
+- The start had one group of four, three pairs and one single PMC. The group of four walked 475 m in five minutes without being moved.
+- **Found: Outrider tore squads apart.** The game sets some followers down up to 50 m from their leader. The rule that moves close groups apart took such a leader for a group of its own and moved it about 600 m away. It happened to two of the four squads.
+- Changed afterwards, not yet tested in a raid: a squad is a leader and those who follow it (`BotFollower.BossToFollow`), wherever they stand. It is moved as a whole, and members go after their own leader only.
+- One raid per build, with different squads and places, so the numbers show a direction and no more.
+
+## Squads stay whole (0.19.0, third build, Customs, 2026-12-28)
+
+A squad is a leader and those who follow it, and is moved as a whole. The player stood still again. No Outrider error, 7.4 ms per frame, Outrider 0.050 ms, 10 frames over 50 ms.
+
+- 14 PMCs at the start: squads of 4, 3, 3 and 3 and one single PMC. Only the single one was moved.
+- Median distance between members and leader: 17 to 34 m in the four squads. In the raid before, the two torn squads had 163 and 331 m. Calm members: 11 m on average (50 m before).
+- During fights members still drift to 100 or 150 m and come back afterwards.
+- **Only 1 of 5 groups reached a busy place**, after 198 s (3 in the raid before); 9 of 74 trips got there. PMCs had moved 147 m after five minutes (median). Of the trips, 30 ended because of a close noise, against 18 before. The likely reason is that more PMCs meet earlier: 5 of 14 died within five minutes. Not proven.
+- 9 PMCs alive in minute 5, 8 in minute 9; the bots stayed at 25 most of the time.
+
 ## Cost, raid by raid
 
 All times in milliseconds per frame, on the main thread. "Bot brains" is the game's own AI, measured in the same raid. "Long frames" are frames over 50 ms after the first 20 s, whatever the cause.
@@ -329,6 +369,8 @@ Scavs use ammunition with a penetration of 5 to 7 instead of 11 to 15.
 | Scavs with magazine guns | 1 or 2 | 3 (91%), 2 (9%, no backpack) | - | - |
 | All scavs | | | 11 | 49 |
 | Rogues | 2 to 6 | 6 (98%), 3 (2%) | 1 | 129 |
+
+**Fewer loose rounds (0.19.0),** 420 bots of each kind: PMCs, bosses and rogues carry 25 on average, 20 to 30 in at least 97% of all cases; scavs 26 on average, 20 to 30 in 80%.
 
 The other scavs have shotguns that are loaded shell by shell; they carry loose shells.
 

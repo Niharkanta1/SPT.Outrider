@@ -65,12 +65,11 @@ public sealed class MusterPlanner(MapPlan map, float raidLength, Func<float> dic
     /// <summary>Player scavs join from this part of the raid on, alone or in pairs.</summary>
     private const float PlayerScavsFrom = 0.25f;
     private const int MostPlayerScavs = 2;
-    private static readonly float[] PmcSizes = [0.40f, 0.30f, 0.18f, 0.12f];
     private static readonly float[] ScavSizes = [0.35f, 0.35f, 0.30f];
 
     /// <summary>From here on PMCs go to the exits, so new ones would turn round at once.</summary>
     private readonly float _goingHome = ExitRules.Begin(raidLength, new ExitSettings());
-    private readonly Refill _pmcs = new(BotGroup.Pmc, map.LeastPmcs, PmcSizes, 30, 60, "too few PMCs");
+    private readonly Refill _pmcs = new(BotGroup.Pmc, map.LeastPmcs, PmcGroups.Shares, 30, 60, "too few PMCs", whole: true);
     private readonly Refill _scavs = new(BotGroup.Scav, map.LeastScavs, ScavSizes, 15, 30, "too few scavs");
 
     /// <returns>One group to bring now, or null.</returns>
@@ -83,21 +82,29 @@ public sealed class MusterPlanner(MapPlan map, float raidLength, Func<float> dic
 
         int free = map.MostBots - view.All;
         return (view.Time < _goingHome ? _pmcs.Next(view.Time, view.Pmcs, free, dice) : null)
-            ?? (_scavs.Next(view.Time, view.Scavs, free - MissingPmcs(view), dice) is { } scavs ? AsPlayers(scavs, view.Time) : null);
+            ?? (_scavs.Next(view.Time, view.Scavs, free - Math.Max(MissingPmcs(view), WantedPmcs(view)), dice) is { } scavs ? AsPlayers(scavs, view.Time) : null);
     }
 
     /// <summary>Scavs that should leave: those above the limit, and those that take the place of a PMC.</summary>
-    public int Surplus(in MusterView view) => Math.Max(0, view.All + (view.Time < Start ? 0 : Math.Min(1, MissingPmcs(view))) - map.MostBots);
+    public int Surplus(in MusterView view) => Math.Max(0, view.All + (view.Time < Start ? 0 : Math.Max(Math.Min(1, MissingPmcs(view)), WantedPmcs(view))) - map.MostBots);
+
+    /// <summary>Room for the whole group that comes next.</summary>
+    private int WantedPmcs(in MusterView view) => MissingPmcs(view) > 0 ? _pmcs.Wanted : 0;
 
     private int MissingPmcs(in MusterView view) => view.Time < _goingHome ? Math.Max(0, map.LeastPmcs - view.Pmcs) : 0;
 
     private MusterOrder AsPlayers(MusterOrder scavs, float now) => playerScavs > 0 && now >= raidLength * PlayerScavsFrom && now < _goingHome && dice() * 100 < playerScavs
         ? scavs with { Size = Math.Min(scavs.Size, MostPlayerScavs), Reason = "player scavs", PlayerScavs = true } : scavs;
 
-    private sealed class Refill(BotGroup kind, int least, float[] sizes, float shortest, float longest, string reason)
+    private sealed class Refill(BotGroup kind, int least, float[] sizes, float shortest, float longest, string reason, bool whole = false)
     {
+        /// <summary>A whole group waits this long for room, then it comes smaller.</summary>
+        private const float Patience = 60;
         private bool _low;
         private float _next;
+
+        /// <summary>Size of the next group when groups come whole, even if fewer are missing. 0 when nobody is.</summary>
+        public int Wanted { get; private set; }
 
         public MusterOrder? Next(float now, int living, int free, Func<float> dice)
         {
@@ -105,6 +112,7 @@ public sealed class MusterPlanner(MapPlan map, float raidLength, Func<float> dic
             if (missing <= 0)
             {
                 _low = false;
+                Wanted = 0;
                 return null;
             }
 
@@ -115,14 +123,21 @@ public sealed class MusterPlanner(MapPlan map, float raidLength, Func<float> dic
                 _next = Math.Max(_next, now + Pause(dice));
             }
 
-            if (now < _next || free <= 0)
+            if (whole && Wanted == 0)
+            {
+                Wanted = Math.Min(least, Draw(sizes, dice()));
+            }
+
+            if (now < _next || free <= 0 || (free < Wanted && now < _next + Patience))
             {
                 return null;
             }
 
             // Fewer than half are left: do not wait as long for the next group.
             _next = now + (Pause(dice) * (living * 2 < least ? 0.5f : 1));
-            return new MusterOrder(kind, Math.Min(Math.Min(missing, free), Draw(sizes, dice())), reason);
+            int size = Math.Min(free, whole ? Wanted : Math.Min(missing, Draw(sizes, dice())));
+            Wanted = 0;
+            return new MusterOrder(kind, size, reason);
         }
 
         private float Pause(Func<float> dice) => shortest + ((longest - shortest) * dice());
@@ -221,6 +236,6 @@ public sealed record HostilityPlan(int PmcsAttackScavs, int ScavsAttackPmcs)
         HostilityChoice.AsSpt => null,
         HostilityChoice.Wiki => new(100, 100),
         HostilityChoice.Custom => new(pmcs, scavs),
-        _ => new(60, 40),
+        _ => new(95, 95),
     };
 }

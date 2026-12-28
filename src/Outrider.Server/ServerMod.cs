@@ -34,6 +34,11 @@ public sealed class ServerMod(Quartermaster quartermaster, SelfTest test, Locati
 
         ServerSettings settings = quartermaster.Settings;
         ChangeBosses(settings.BossChancePercent);
+        if (settings.LargerPmcGroups)
+        {
+            ChangePmcGroups();
+        }
+
         if (mods.FirstOrDefault(mod => Rivals.Any(rival => mod.ModMetadata.ModGuid.Contains(rival, StringComparison.OrdinalIgnoreCase))) is { } other)
         {
             logger.Warning($"[Outrider] Quartermaster is off, because {other.ModMetadata.Name} chooses the gear of bots.");
@@ -51,6 +56,33 @@ public sealed class ServerMod(Quartermaster quartermaster, SelfTest test, Locati
 
         logger.Info($"[Outrider] {ModInfo.Version}: loadouts {settings.Preset}, scavs {(settings.Scavs ? "by your level" : "as the server likes")}, bosses {settings.BossChancePercent}%");
         await test.RunIfAsked(folder);
+    }
+
+    /// <summary>PMC groups of the start are entries in the list of bosses.</summary>
+    private void ChangePmcGroups()
+    {
+        var maps = new List<string>();
+        foreach (Location location in locations.GetDictionary().Values)
+        {
+            if (location?.Base is not { Id: { } map } level || !PmcGroups.Fit(map))
+            {
+                continue;
+            }
+
+            BossLocationSpawn[] groups = (level.BossLocationSpawn ?? []).Where(group => group.BossName is "pmcBEAR" or "pmcUSEC").ToArray();
+            double scale = PmcGroups.Scale(groups.Select(group => (group.BossChance ?? 0, group.BossEscortAmount)));
+            double expected = 0;
+            foreach (BossLocationSpawn group in groups)
+            {
+                group.BossChance = Math.Round((group.BossChance ?? 0) * scale);
+                group.BossEscortAmount = PmcGroups.Followers;
+                expected += group.BossChance.Value / 100;
+            }
+
+            maps.Add(FormattableString.Invariant($"{map} {expected:F1}"));
+        }
+
+        logger.Info($"[Outrider] PMCs start in groups of 1 to 4. Groups to expect: {string.Join(", ", maps)}.");
     }
 
     /// <summary>The list of bosses also holds the server's PMCs. Those stay.</summary>

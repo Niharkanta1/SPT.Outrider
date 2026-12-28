@@ -32,7 +32,7 @@ public enum Duty
 }
 
 /// <summary>In percent. They need not add up to 100.</summary>
-public sealed record GoalShares(int Loot = 60, int Quest = 30, int Hunt = 10);
+public sealed record GoalShares(int Loot = 40, int Quest = 50, int Hunt = 10);
 
 /// <summary>In percent; the rest guards.</summary>
 public sealed record DutyShares(int Roam = 20, int Move = 10);
@@ -40,8 +40,9 @@ public sealed record DutyShares(int Roam = 20, int Move = 10);
 public static class GoalRules
 {
     /// <summary>Groups dare more than a single PMC.</summary>
-    private const float GroupHunts = 4;
+    private const float GroupHunts = 2;
     private const float SniperOverlooks = 0.4f;
+    private const float RichLoot = 2;
 
     /// <param name="dice">0 to 1, two independent rolls.</param>
     public static Goal Draw(GoalShares shares, bool inGroup, bool sniper, (float First, float Second) dice)
@@ -54,7 +55,7 @@ public static class GoalRules
         float hunt = shares.Hunt * (inGroup ? GroupHunts : 1);
         float all = shares.Loot + shares.Quest + hunt;
         float left = dice.Second * all;
-        return all <= 0 || left < shares.Loot ? Goal.Loot : left < shares.Loot + shares.Quest ? Goal.Quest : Goal.Hunt;
+        return all <= 0 || left < shares.Quest ? Goal.Quest : left < shares.Quest + shares.Loot ? Goal.Loot : Goal.Hunt;
     }
 
     public static Duty Draw(DutyShares shares, float dice) =>
@@ -63,7 +64,7 @@ public static class GoalRules
     /// <summary>How much this kind of place suits the goal; 0 not at all.</summary>
     public static float Fit(Goal goal, ErrandPlace place) => (goal, place.Kind) switch
     {
-        (Goal.Loot, PlaceKind.Loot) => place.Weight * (1 + (0.5f * place.HotZoneNear)),
+        (Goal.Loot, PlaceKind.Loot) => place.Weight * (1 + (2 * place.HotZoneNear)) * (place.Hot ? RichLoot : 1),
         (Goal.Quest, PlaceKind.Task or PlaceKind.PlayerTask) => 1,
         (Goal.Quest, PlaceKind.Favourite) => place.Weight,
         (Goal.Hunt, PlaceKind.Favourite) => 4 * place.Weight,
@@ -99,8 +100,26 @@ public static class NoiseRules
     /// <summary>A bot that is on its way somewhere stops only for noises closer than this.</summary>
     public static float Near(Personality who) => 40 + ((100 - who.Aggression) * 0.4f);
 
+    /// <summary>For a bot that hurries somewhere: only what happens right next to it counts, gunfire or not.</summary>
+    public static bool MattersInHurry(Personality who, float distance) => distance <= Near(who) * 0.5f;
+
     /// <param name="danger">The game marks all gunfire this way, however far away and whoever it is meant for.</param>
     public static bool Matters(Personality who, float distance, bool danger) => distance <= Near(who) * (danger ? 1.5f : 1);
+}
+
+/// <summary>The game often lets the members of a group fall behind when their leader goes far.</summary>
+public static class FollowRules
+{
+    private const float FallsBehind = 25;
+    private const float Together = 10;
+
+    /// <summary>A new way is searched when the leader has gone this far from where the last one ends.</summary>
+    private const float Drift = 12;
+    public const float Interval = 2;
+
+    public static bool ShouldFollow(bool following, float distance) => distance > (following ? Together : FallsBehind);
+
+    public static bool NeedsNewWay(float goalToLeader) => goalToLeader > Drift;
 }
 
 /// <summary>Sends somebody to a place of the player's tasks from time to time.</summary>

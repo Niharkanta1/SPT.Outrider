@@ -62,7 +62,72 @@ public sealed class MusterTests
             }
         }
 
-        Assert.Equal((5, 20), (pmcs, scavs));
+        // The last PMC group comes whole, so there may be a few more than the least.
+        Assert.InRange(pmcs, 5, 8);
+        Assert.Equal(25, pmcs + scavs);
+    }
+
+    [Fact]
+    public void LaterPmcGroupsHaveTheChosenSizes()
+    {
+        var random = new Random(5);
+        var counts = new int[5];
+        for (int raid = 0; raid < 2000; raid++)
+        {
+            // One PMC is missing and the map is full: distant scavs make room, one per look.
+            var planner = new MusterPlanner(Customs, Length, random.NextSingle);
+            int scavs = 21;
+            for (float time = 100; time < 300; time += 5)
+            {
+                var view = new MusterView(time, 4, scavs, 4 + scavs, false);
+                scavs -= planner.Surplus(view) > 0 ? 1 : 0;
+                if (planner.Next(view with { Scavs = scavs, All = 4 + scavs }) is { } order)
+                {
+                    Assert.Equal(BotGroup.Pmc, order.Kind);
+                    Assert.True(4 + scavs + order.Size <= Customs.MostBots);
+                    counts[order.Size]++;
+                    break;
+                }
+            }
+        }
+
+        Assert.Equal(2000, counts.Sum());
+        for (int size = 1; size <= 4; size++)
+        {
+            Assert.InRange(counts[size] / 2000f, PmcGroups.Shares[size - 1] - 0.04f, PmcGroups.Shares[size - 1] + 0.04f);
+        }
+    }
+
+    [Fact]
+    public void AGroupWithoutRoomComesSmallerAfterAWhile()
+    {
+        var planner = new MusterPlanner(Customs, Length, () => 0.99f);
+        int first = 0;
+        for (int time = 100; time < 400 && first == 0; time += 5)
+        {
+            if (planner.Next(new MusterView(time, 4, 19, 23, false)) is { } order)
+            {
+                Assert.Equal((BotGroup.Pmc, 2), (order.Kind, order.Size));
+                first = time;
+            }
+        }
+
+        Assert.InRange(first, 215, 225);
+    }
+
+    [Fact]
+    public void GroupsOfTheStartGrowButPmcsDoNot()
+    {
+        Assert.Equal("0,0,0,0,0,1,1,1,1,1,1,1,2,2,2,2,2,3,3,3", PmcGroups.Followers);
+        Assert.Equal(2.3f, PmcGroups.Average, 3);
+        (double, string?)[] map = [(100, "1"), (80, "0"), (60, "1,2,0"), (50, null)];
+        double before = 100 * 2 + 80 + (60 * 2) + 50;
+        Assert.Equal(before, 290 * PmcGroups.Average * PmcGroups.Scale(map), 3);
+        Assert.Equal(1, PmcGroups.Scale([(50, "2,3")]));
+        Assert.Equal(1, PmcGroups.Scale([]));
+        Assert.True(PmcGroups.Fit("bigmap"));
+        Assert.False(PmcGroups.Fit("factory4_day"));
+        Assert.False(PmcGroups.Fit("laboratory"));
     }
 
     [Fact]
@@ -114,6 +179,14 @@ public sealed class MusterTests
         Starter[] bots = [new(1, 1, default), new(2, 1, new(1, 0, 0)), new(3, 2, new(24, 0, 0)), new(4, 1, new(60, 0, 0)), new(5, 2, new(400, 0, 0)), new(6, 2, new(700, 0, 0))];
         Assert.Equal([3, 4, 6], SpreadRules.TooClose(bots, [new(720, 0, 0)], 80).SelectMany(unit => unit).Select(bot => bot.Bot).Order());
         Assert.Equal(5, SpreadRules.Units(bots).Count);
+    }
+
+    [Fact]
+    public void FollowersBelongToTheirLeaderWhereverTheyAppear()
+    {
+        Starter[] bots = [new(16, 1, new(50, 0, 0), 10), new(9, 1, default), new(10, 1, new(25, 0, 0)), new(15, 1, default, 9), new(17, 2, new(300, 0, 0), 13), new(13, 3, new(300, 0, 0))];
+        Assert.Equal(["9 15", "10 16", "13 17"], SpreadRules.Units(bots).Select(unit => string.Join(' ', unit.Select(bot => bot.Bot))));
+        Assert.Equal([10, 16], SpreadRules.TooClose(bots, [], 80).SelectMany(unit => unit).Select(bot => bot.Bot));
     }
 
     [Fact]
@@ -186,7 +259,7 @@ public sealed class MusterTests
     {
         Assert.Null(HostilityPlan.For(HostilityChoice.AsSpt, 5, 5));
         Assert.Equal(new HostilityPlan(5, 7), HostilityPlan.For(HostilityChoice.Custom, 5, 7));
-        Assert.True(HostilityPlan.For(HostilityChoice.Balanced, 0, 0)!.PmcsAttackScavs < 100);
+        Assert.Equal(new HostilityPlan(95, 95), HostilityPlan.For(HostilityChoice.Balanced, 0, 0));
     }
 
     private static float? Score(Vec3 point, Vec3[] players, Vec3[]? pmcs = null, Vec3[]? others = null) =>

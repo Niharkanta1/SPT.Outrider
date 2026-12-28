@@ -17,7 +17,7 @@ internal sealed class Muster(MapPlan map, MusterPlanner planner, BotWaves waves,
     private const float SightChecksWithin = 400;
 
     /// <summary>The game brings the PMCs of the start together; after this pause all of them are there.</summary>
-    private const float SpreadAfter = 0.3f;
+    private const float SpreadAfter = 1.5f;
     private const float SpreadWithin = 60;
     private const float FilledAfter = 300;
     private const float PairInterval = 60;
@@ -212,7 +212,7 @@ internal sealed class Muster(MapPlan map, MusterPlanner planner, BotWaves waves,
         if (_spread is null)
         {
             Starter[] pmcs = bots.Values.Where(bot => bot.Group == BotGroup.Pmc && bot.IsAlive())
-                .Select(bot => new Starter(bot.Id, bot.GroupPointer, BotHandle.ToCore(bot.Position()))).ToArray();
+                .Select(bot => new Starter(bot.Id, bot.GroupPointer, BotHandle.ToCore(bot.Position()), LeaderOf(bot))).ToArray();
             _spread = new Queue<List<Starter>>(SpreadRules.TooClose(pmcs, players.Select(BotHandle.ToCore).ToArray(), map.Distance));
             Spread = (SpreadRules.Units(pmcs).Count, _spread.Count, 0);
         }
@@ -248,6 +248,10 @@ internal sealed class Muster(MapPlan map, MusterPlanner planner, BotWaves waves,
         Spread = Spread with { Moved = Spread.Moved + 1 };
         note(FormattableString.Invariant($"Muster: PMC group of {unit.Count} (bot {unit[0].Bot}) moved from {unit[0].Position.X:F0}, {unit[0].Position.Z:F0} to {areas[spot.Area][spot.Points[0]].X:F0}, {areas[spot.Area][spot.Points[0]].Z:F0}, because another one or a player was close"));
     }
+
+    /// <returns>The number of the bot it follows, or 0.</returns>
+    private int LeaderOf(BotHandle bot) =>
+        bot.LeaderBody() is { } body && bots.Values.FirstOrDefault(other => other.HasBody(body)) is { } leader ? leader.Id : 0;
 
     private static bool IsPlainScav(BotHandle bot) => bot.Group == BotGroup.Scav && !bot.Protected;
 

@@ -122,6 +122,7 @@ internal sealed class BotHandle(BotOwner owner, int id)
     /// <summary>
     /// Never lets the game link a way through its own waypoints when the direct search fails: measured, that takes up to 145 ms.
     /// </summary>
+    /// <param name="run">At full speed, as is <see cref="Hurries"/>.</param>
     public bool MoveTo(Vector3 destination, bool run = false)
     {
         if (owner.BotLay is { IsLay: true } lay)
@@ -131,7 +132,7 @@ internal sealed class BotHandle(BotOwner owner, int id)
 
         owner.Mover.Stop();
         owner.Mover.SetPose(StandingPose);
-        owner.Mover.SetTargetMoveSpeed(run ? RunSpeed : WalkSpeed);
+        owner.Mover.SetTargetMoveSpeed(run || Hurries ? RunSpeed : WalkSpeed);
         NavMeshPathStatus status = owner.Mover.GoToPoint(destination, true, ReachDistance, onlyShortTrie: true);
         return status == NavMeshPathStatus.PathComplete;
     }
@@ -149,6 +150,9 @@ internal sealed class BotHandle(BotOwner owner, int id)
 
     /// <summary>True while the game's own door handling is busy with this bot.</summary>
     public bool AtDoor() => owner.DoorOpener is { } opener && (opener.Interacting || opener.NearDoor);
+
+    /// <summary>Walks upright at full speed instead of strolling.</summary>
+    public bool Hurries { get; set; }
 
     public void LookAhead() => owner.Steering.LookToMovingDirection();
 
@@ -330,6 +334,12 @@ internal sealed class BotHandle(BotOwner owner, int id)
 
     /// <summary>The bot belongs to a group and follows somebody else.</summary>
     public bool HasLeader() => owner.BotFollower is { HaveBoss: true };
+
+    /// <returns>The raid number of the body it follows, or null.</returns>
+    public int? LeaderBody() => owner.BotFollower is { HaveBoss: true } follower ? follower.BossToFollow?.Player()?.Id : null;
+
+    /// <param name="body">The raid number of a body.</param>
+    public bool HasBody(int body) => Body.Id == body;
 
     /// <summary>The game stops bots that are far from every player.</summary>
     public bool IsAsleep() => owner.StandBy is { StandByType: BotStandByType.paused };

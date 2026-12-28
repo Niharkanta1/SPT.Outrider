@@ -11,7 +11,7 @@ public enum HeadlessLevel
 }
 
 public sealed record ServerSettings(
-    LoadoutPreset Preset = LoadoutPreset.Fair, bool Scavs = true, bool PmcLevels = true, double BossChancePercent = 40, HeadlessLevel HeadlessLevel = HeadlessLevel.Average,
+    LoadoutPreset Preset = LoadoutPreset.Fair, bool Scavs = true, bool PmcLevels = true, double BossChancePercent = 40, bool LargerPmcGroups = true, HeadlessLevel HeadlessLevel = HeadlessLevel.Average,
     int LeastMagazines = 3, bool LooseAmmo = true)
 {
     private static readonly JsonSerializerOptions Options = new()

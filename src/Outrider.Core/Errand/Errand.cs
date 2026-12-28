@@ -69,6 +69,8 @@ public sealed class ErrandPlace(int id, string name, Vec3 position)
 /// <param name="FreshAfter">After a visit a place is not interesting for this long.</param>
 /// <param name="HotFreshAfter">The shortest such time for a hot zone. The more it attracts, the sooner somebody may come again.</param>
 /// <param name="HotZoneReach">Loot within this distance of a hot zone attracts more.</param>
+/// <param name="InwardHalfDistance">The same as <paramref name="HalfDistance"/> for groups that come from the edge of the map. They mind long ways less.</param>
+/// <param name="HeatReach">At this distance from the middle of a busy place it is still half as busy.</param>
 /// <param name="PlayerTaskPull">How much more an unvisited place of the player's tasks attracts, times.</param>
 public sealed record ErrandSettings(
     float Nearest = 30,
@@ -78,11 +80,15 @@ public sealed record ErrandSettings(
     float HotFreshAfter = 200,
     float HotZoneReach = 50,
     float PlayerTaskPull = 6,
+    float InwardHalfDistance = 600,
+    float HeatReach = 100,
     int MostFailures = 3);
 
 /// <summary>Chooses places for bots. Knows where places are and who heads there, never where a player is.</summary>
 public sealed class ErrandPlanner(List<ErrandPlace> places, ErrandSettings settings, Func<float> dice)
 {
+    /// <summary>What a place far from everything still counts for a group on its way inwards.</summary>
+    private const float Cold = 0.1f;
     private readonly HashSet<(int Bot, int Place)> _blocked = [];
 
     public IReadOnlyList<ErrandPlace> Places { get; } = places;
@@ -101,29 +107,30 @@ public sealed class ErrandPlanner(List<ErrandPlace> places, ErrandSettings setti
         }
     }
 
+    /// <param name="inwards">The bot comes from the edge of the map and heads for the busy places, also when they are far away.</param>
     /// <summary>A place for this goal, or for any other one when there is none. No bot should stand around without a goal.</summary>
-    public (ErrandPlace Place, Goal Goal)? Choose(int bot, Vec3 from, float now, Goal goal)
+    public (ErrandPlace Place, Goal Goal)? Choose(int bot, Vec3 from, float now, Goal goal, bool inwards = false)
     {
-        foreach (Goal wanted in new[] { goal, Goal.Loot, Goal.Quest, Goal.Hunt }.Distinct())
+        foreach (Goal wanted in new[] { goal, Goal.Quest, Goal.Loot, Goal.Hunt }.Distinct())
         {
-            if (Choose(bot, from, now, place => GoalRules.Fit(wanted, place)) is { } place)
+            if (Choose(bot, from, now, place => GoalRules.Fit(wanted, place) * (inwards ? Cold + Heat(place.Position) : 1), inwards) is { } place)
             {
                 return (place, wanted);
             }
         }
 
-        return Choose(bot, from, now, place => place.Kind == PlaceKind.Zone ? 1 : 0) is { } zone ? (zone, Goal.Quest) : null;
+        return Choose(bot, from, now, place => place.Kind == PlaceKind.Zone ? 1 : 0, inwards) is { } zone ? (zone, Goal.Quest) : null;
     }
 
     /// <param name="fit">How much the bot wants such a place; 0 not at all.</param>
     /// <returns>A place, reserved for this bot, or null.</returns>
-    public ErrandPlace? Choose(int bot, Vec3 from, float now, Func<ErrandPlace, float> fit)
+    public ErrandPlace? Choose(int bot, Vec3 from, float now, Func<ErrandPlace, float> fit, bool inwards = false)
     {
         ErrandPlace? best = null;
         float highest = 0;
         foreach (ErrandPlace place in Places)
         {
-            float score = fit(place) is > 0 and var wish ? wish * Score(place, bot, from, now) : 0;
+            float score = fit(place) is > 0 and var wish ? wish * Score(place, bot, from, now, inwards ? settings.InwardHalfDistance : settings.HalfDistance) : 0;
             if (score > highest)
             {
                 highest = score;
@@ -137,6 +144,22 @@ public sealed class ErrandPlanner(List<ErrandPlace> places, ErrandSettings setti
         }
 
         return best;
+    }
+
+    /// <summary>How busy the surroundings of a point are, 0 to 1: hot zones, the richest loot, homes of bosses. 1 everywhere on a map without any.</summary>
+    public float Heat(Vec3 point)
+    {
+        float nearest = float.MaxValue;
+        foreach (ErrandPlace place in Places)
+        {
+            if (place.Kind is PlaceKind.Favourite or PlaceKind.Boss || place is { Kind: PlaceKind.Loot, Hot: true })
+            {
+                nearest = Math.Min(nearest, place.Position.DistanceTo(point));
+            }
+        }
+
+        float share = nearest / settings.HeatReach;
+        return nearest == float.MaxValue ? 1 : 1 / (1 + (share * share));
     }
 
     /// <summary>The bot is there.</summary>
@@ -162,7 +185,7 @@ public sealed class ErrandPlanner(List<ErrandPlace> places, ErrandSettings setti
         _blocked.Add((bot, place.Id));
     }
 
-    private float Score(ErrandPlace place, int bot, Vec3 from, float now)
+    private float Score(ErrandPlace place, int bot, Vec3 from, float now, float halfDistance)
     {
         float distance = from.DistanceTo(place.Position);
         bool wanted = place.Kind == PlaceKind.PlayerTask && place.Visits == 0;
@@ -173,7 +196,7 @@ public sealed class ErrandPlanner(List<ErrandPlace> places, ErrandSettings setti
         }
 
         float pull = wanted ? settings.PlayerTaskPull : 1;
-        return pull * (0.6f + (0.8f * dice())) / (1 + (distance / settings.HalfDistance)) / (1 + place.Heading);
+        return pull * (0.6f + (0.8f * dice())) / (1 + (distance / halfDistance)) / (1 + place.Heading);
     }
 }
 

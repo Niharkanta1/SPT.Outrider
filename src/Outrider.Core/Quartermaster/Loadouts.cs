@@ -158,7 +158,11 @@ public static class SupplyRules
         return raised.Values.Sum() > 0 ? raised : new Dictionary<double, double> { [least] = 1 };
     }
 
-    /// <summary>Loose stacks for the magazines: two or three for the main weapon of a PMC, otherwise one.</summary>
-    /// <param name="dice">0 to 1.</param>
-    public static int LooseStacks(bool pmc, bool pistol, double dice) => !pmc || pistol ? 1 : dice < 0.5 ? 2 : 3;
+    public const int LeastLoose = 20;
+    private const int MostLoose = 30;
+
+    /// <summary>Loose rounds of a bot next to its magazines: 20 to 30 for its first gun, or one stack where a stack holds less.</summary>
+    /// <returns>The share of a full stack, which is how the server counts.</returns>
+    public static double LooseShare(int stack, double dice) =>
+        stack <= 0 ? 1 : Math.Min(1, (LeastLoose + (int)(dice * (MostLoose - LeastLoose + 1))) / (double)stack);
 }

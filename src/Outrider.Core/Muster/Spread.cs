@@ -1,7 +1,8 @@
 namespace Outrider.Core;
 
 /// <param name="Side">Bots of one side in one area share a group in the game, even when they came separately.</param>
-public readonly record struct Starter(int Bot, long Side, Vec3 Position);
+/// <param name="Leader">The bot it follows, or 0. The game may set followers down 50 m away from their leader.</param>
+public readonly record struct Starter(int Bot, long Side, Vec3 Position, int Leader = 0);
 
 /// <summary>Keeps the PMC groups of the start apart. The game puts them as close as 24 m to each other.</summary>
 public static class SpreadRules
@@ -10,13 +11,17 @@ public static class SpreadRules
     private const float NormalDistance = 80;
     private const float Apart = 130;
 
-    /// <summary>Bots that appeared on one spot belong together.</summary>
+    /// <summary>Leaders and their followers belong together, and so do bots that appeared on one spot. Leaders come first.</summary>
     public static List<List<Starter>> Units(IReadOnlyList<Starter> bots)
     {
         var units = new List<List<Starter>>();
-        foreach (Starter bot in bots)
+        foreach (Starter bot in bots.OrderBy(bot => bot.Leader != 0))
         {
-            if (units.Find(unit => unit[0].Side == bot.Side && unit.Exists(other => other.Position.DistanceTo(bot.Position) <= Together)) is { } own)
+            if (bot.Leader != 0 && units.Find(unit => unit.Exists(other => other.Bot == bot.Leader)) is { } squad)
+            {
+                squad.Add(bot);
+            }
+            else if (units.Find(unit => unit[0].Side == bot.Side && unit.Exists(other => other.Position.DistanceTo(bot.Position) <= Together)) is { } own)
             {
                 own.Add(bot);
             }

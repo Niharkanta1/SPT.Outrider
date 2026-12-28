@@ -61,6 +61,14 @@ Hunger and thirst can still run out in a long raid. Take food and water.
 
 If you can, have an open task with a place on one of these maps. PMC groups should come there.
 
+## What to watch with 0.19.0
+
+It contains everything below, so one normal raid answers all of it.
+
+- **Squads:** do PMCs come in groups of three or four, and do they stay together on the way?
+- **The way to the middle:** PMCs should meet you at busy places in the first minutes. The report has the row "PMCs reach a busy place".
+- **PMCs and scavs** should nearly always fight each other. Does the map still feel full?
+
 ## What to watch with 0.18.1
 
 It contains everything below, so one normal raid answers all of it. A large map with open views fits best: Customs, Woods or Shoreline.

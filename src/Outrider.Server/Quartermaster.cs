@@ -132,12 +132,17 @@ public sealed class Quartermaster(TemplateTable templates, ProfileHelper profile
     public int CountMagazines(InventoryMagGen gun) => gun.GetPmcInventory().Items?.Count(item => item.SlotId?.StartsWith("mod_", StringComparison.Ordinal) != true
         && templates.Items.TryGetValue(item.Template, out TemplateItem? template) && template.Properties is { ReloadMagType: not null, Cartridges: not null, WeapClass: null }) ?? 0;
 
+    private double CountLoose(InventoryMagGen gun) => gun.GetPmcInventory().Items?
+        .Where(item => item.SlotId is not "cartridges" && item.SlotId?.StartsWith("patron_in_weapon", StringComparison.Ordinal) != true
+            && templates.Items.TryGetValue(item.Template, out TemplateItem? template) && template.Properties is { PenetrationPower: not null, Caliber: not null })
+        .Sum(item => item.Upd?.StackObjectsCount ?? 1) ?? 0;
+
     /// <param name="before">Spare magazines before the server added those for this weapon.</param>
     public void AddSupplies(InventoryMagGen gun, int before)
     {
         try
         {
-            if (_current is not { IsPlayerScav: false } bot)
+            if (_current is not { IsPlayerScav: false })
             {
                 return;
             }
@@ -147,13 +152,13 @@ public sealed class Quartermaster(TemplateTable templates, ProfileHelper profile
                 PackMagazines(gun, Math.Min(Settings.LeastMagazines, MostMagazines) - (CountMagazines(gun) - before));
             }
 
-            if (!Settings.LooseAmmo)
+            if (!Settings.LooseAmmo || CountLoose(gun) >= SupplyRules.LeastLoose)
             {
                 return;
             }
 
-            bool pistol = gun.GetWeaponTemplate().Properties?.WeapClass == "pistol";
-            var stacks = new LooseAmmoGeneration(SupplyRules.LooseStacks(bot.IsPmc, pistol, Random.Shared.NextDouble()), new MinMax<double>(0.5, 1),
+            double share = SupplyRules.LooseShare(gun.GetAmmoTemplate().Properties?.StackMaxSize ?? 0, Random.Shared.NextDouble());
+            var stacks = new LooseAmmoGeneration(1, new MinMax<double>(share, share),
                 [EquipmentSlots.Backpack, EquipmentSlots.TacticalVest, EquipmentSlots.Pockets]);
             weapons.AddLooseAmmoStacks(gun.GetBotId(), gun.GetAmmoTemplate(), stacks, gun.GetPmcInventory());
         }

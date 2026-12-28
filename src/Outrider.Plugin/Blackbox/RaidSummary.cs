@@ -154,6 +154,8 @@ internal static class RaidSummary
 
         if (raid.Errand is { } errand)
         {
+            Row("PMCs reach a busy place", (int)errand.BusyAfter.Count, (int)errand.BusyAfter.Count, $"groups; {errand.BusyAfter.Average:F0} s after they came on average, {errand.BusyAfter.Max:F0} s at most; hot zones, richest loot, homes of bosses");
+            Row("Members go after their leader", errand.CatchUps, errand.CatchUps, $"calm members are {errand.Gaps.Average:F0} m from their leader on average");
             Row("Trips", errand.Trips, errand.Reached, $"good: got there; no way {errand.Unreachable}; asleep {errand.Asleep}; went on early, nothing left to loot {errand.CutShort}");
             var tasks = errand.Places.Where(place => place.Kind == PlaceKind.PlayerTask).ToArray();
             foreach ((string purpose, (int begun, int reached)) in errand.Purposes.OrderBy(pair => pair.Key))

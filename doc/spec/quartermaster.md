@@ -29,7 +29,7 @@ So the server can build valid bots. Quartermaster changes **which choices are li
 **Found:** the server draws 1, 2 or 3 spare magazines for a PMC, about equally often, and 1 or 2 for a scav. Loose rounds go only to guns with a built-in magazine. PMCs carry a medkit, something against heavy bleeding and a surgery kit in the secure container (all of 420 test bots); scavs have no surgery kit there.
 
 - **Magazines:** at least 3 spare ones for every gun with magazines (`leastMagazines`, 0 to 6). What does not fit into the rig and the pockets goes into the backpack. A scav without a backpack may still have 2. Not known: whether bots reload from the backpack.
-- **Loose rounds** (`looseAmmo`): 2 or 3 stacks for the main gun of a PMC, otherwise 1; half to full stacks.
+- **Loose rounds** (`looseAmmo`): 20 to 30 rounds for the first gun of every bot, or one stack where a stack holds less (0.19.0; before, about 200 for a PMC). The server itself gives some more to guns that are loaded round by round.
 - Bosses, raiders and rogues get them too. Your own scav is unchanged. With the preset `Server` all of this is off.
 - Medicine is unchanged.
 

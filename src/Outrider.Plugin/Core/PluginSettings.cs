@@ -57,9 +57,9 @@ internal sealed class PluginSettings
             new ConfigDescription("How far a calm scav may go from the place where it appeared. 0: it roams as the game likes. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 300)));
         PlayerTasks = config.Bind("Objectives", "PMCs visit your task places", true,
             "PMC groups prefer places where you have an open task. They know the place, never where you are. Works for the player on this machine, not for Fika clients. Takes effect in the next raid.");
-        GoalLoot = Percent("Objectives", "PMCs go looting, percent", 60, "How often a PMC sets out for a place with loot. The three shares need not add up to 100. Takes effect in the next raid.");
-        GoalQuest = Percent("Objectives", "PMCs go questing, percent", 30, "How often a PMC sets out for a place that belongs to a task.");
-        GoalHunt = Percent("Objectives", "PMCs go hunting, percent", 10, "How often a single PMC sets out for airdrops, homes of bosses and the richest places. Groups do it four times as often. PMCs with a sniper rifle also watch from high places.");
+        GoalLoot = Percent("Objectives", "PMCs go looting, percent", 40, "How often a PMC sets out for a place with loot, mostly rich ones and those in hot zones. The three shares need not add up to 100. Takes effect in the next raid.");
+        GoalQuest = Percent("Objectives", "PMCs go questing, percent", 50, "How often a PMC sets out for a place that belongs to a task.");
+        GoalHunt = Percent("Objectives", "PMCs go hunting, percent", 10, "How often a single PMC sets out for airdrops, homes of bosses and the richest places. Groups do it twice as often. PMCs with a sniper rifle also watch from high places.");
         ScavRoam = Percent("Objectives", "Scavs roam and loot, percent", 20, "How often a scav strolls and loots near its post instead of guarding it. Takes effect in the next raid.");
         ScavMove = Percent("Objectives", "Scavs change place, percent", 10, "How often a scav moves to a neighbouring place, up to 200 m away, which becomes its new post.");
         LootTime = config.Bind("Looting", "Looting time, percent", 100,
@@ -74,10 +74,10 @@ internal sealed class PluginSettings
             "Scavs farther than 250 m from every player and away from PMCs are switched off until somebody comes closer than 200 m or aims at them. Saves frame time.");
         PlayerScavs = Percent("Placement", "Player scavs, percent", 25, "How many of the scav groups that come after a quarter of the raid behave like player scavs: alone or in pairs, they roam the whole map, loot and leave through an exit. Takes effect in the next raid.");
         Hostility = config.Bind("Placement", "PMCs against scavs", HostilityChoice.Balanced,
-            "How often a PMC group and a scav group are enemies. AsSpt: untouched. Balanced: PMCs attack 60 percent of scav groups, scavs 40 percent of PMC groups, so that scavs do not die out. Wiki: always, as in the live game. Custom: the two sliders below. Bots that are not enemies still defend themselves. Never changes how bots see you.");
-        PmcsAttackScavs = config.Bind("Placement", "PMCs attack scavs, percent", 60,
+            "How often a PMC group and a scav group are enemies. AsSpt: untouched. Balanced: in 95 percent of all cases, both ways. Wiki: always, as in the live game. Custom: the two sliders below. Bots that are not enemies still defend themselves. Never changes how bots see you.");
+        PmcsAttackScavs = config.Bind("Placement", "PMCs attack scavs, percent", 95,
             new ConfigDescription("For Custom only.", new AcceptableValueRange<int>(0, 100)));
-        ScavsAttackPmcs = config.Bind("Placement", "Scavs attack PMCs, percent", 40,
+        ScavsAttackPmcs = config.Bind("Placement", "Scavs attack PMCs, percent", 95,
             new ConfigDescription("For Custom only.", new AcceptableValueRange<int>(0, 100)));
         MaxEvaluations = config.Bind("Performance", "Bot evaluations per frame", 4,
             new ConfigDescription("Upper limit. Lower spreads the work over more frames.", new AcceptableValueRange<int>(1, 20)));

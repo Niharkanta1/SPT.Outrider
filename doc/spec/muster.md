@@ -86,8 +86,10 @@ Drawn while the raid loads.
 
 | Size, % | 1 | 2 | 3 | 4 | 5 |
 |---|---:|---:|---:|---:|---:|
-| PMCs | 40 | 30 | 18 | 8 | 4 |
+| PMCs (0.19.0) | 25 | 35 | 25 | 15 | 0 |
 | Scavs | 60 | 25 | 15 | 0 | 0 |
+
+**PMC groups since 0.19.0 (not tested in a raid):** before, 62% of the groups at the start were single PMCs, 34% pairs and 3% threes. The server part now writes the shares above into the map files (`largerPmcGroups`) and lowers the chance of every group, so that as many PMCs come as before: about 4 groups instead of 6 or 7 on a large map. Not on Factory and in the Lab. Later groups come whole even if fewer PMCs are missing; distant scavs leave to make room, and after a minute without room the group comes smaller. A later group is never larger than the least number of PMCs of the map.
 
 ## Where a group may appear
 
@@ -130,7 +132,7 @@ Set by the server part before the raid, when Muster is on:
 | Choice | PMCs attack scavs | Scavs attack PMCs |
 |---|---|---|
 | As SPT | Untouched | Untouched |
-| **Balanced** (default) | 60% | 40% |
+| **Balanced** (default) | 95% (60% before 0.19.0) | 95% (40%) |
 | Wiki | 100% | 100% |
 | Own values | 0 to 100% | 0 to 100% |
 

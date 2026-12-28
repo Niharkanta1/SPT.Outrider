@@ -24,23 +24,23 @@ public class GoalTests
     }
 
     [Fact]
-    public void SinglePmcsLootQuestAndRarelyHunt()
+    public void SinglePmcsQuestThenLootAndRarelyHunt()
     {
-        Assert.Equal(0.6, Share(Goal.Loot, false), 2);
-        Assert.Equal(0.3, Share(Goal.Quest, false), 2);
+        Assert.Equal(0.4, Share(Goal.Loot, false), 2);
+        Assert.Equal(0.5, Share(Goal.Quest, false), 2);
         Assert.Equal(0.1, Share(Goal.Hunt, false), 2);
         Assert.Equal(0, Share(Goal.Overlook, false));
     }
 
     [Fact]
-    public void GroupsHuntOftenAndSnipersWatch()
+    public void GroupsHuntMoreAndSnipersWatch()
     {
-        Assert.Equal(0.31, Share(Goal.Hunt, true), 2);
+        Assert.Equal(0.18, Share(Goal.Hunt, true), 2);
         Assert.InRange(Share(Goal.Overlook, false, sniper: true), 0.35, 0.45);
     }
 
     [Fact]
-    public void SharesOfZeroStillGiveAGoal() => Assert.Equal(Goal.Loot, GoalRules.Draw(new GoalShares(0, 0, 0), true, false, (0.5f, 0.5f)));
+    public void SharesOfZeroStillGiveAGoal() => Assert.Equal(Goal.Quest, GoalRules.Draw(new GoalShares(0, 0, 0), true, false, (0.5f, 0.5f)));
 
     [Fact]
     public void ScavsMostlyGuard()
@@ -59,12 +59,26 @@ public class GoalTests
         var planner = new ErrandPlanner([loot, task, boss], new ErrandSettings(), () => 0.5f);
         Assert.Equal((boss, Goal.Hunt), planner.Choose(1, default, 0, Goal.Hunt));
         Assert.Equal((task, Goal.Quest), planner.Choose(2, default, 0, Goal.Quest));
-        Assert.Equal((loot, Goal.Loot), planner.Choose(3, default, 0, Goal.Overlook)); // No high place on this map.
+        Assert.Equal((task, Goal.Quest), planner.Choose(3, default, 0, Goal.Overlook)); // No high place on this map.
         loot.Gone = task.Gone = boss.Gone = true;
         Assert.Null(planner.Choose(4, default, 0, Goal.Loot));
         var drop = Place(3, 400, PlaceKind.Airdrop);
         planner.Add(drop);
         Assert.Equal((drop, Goal.Hunt), planner.Choose(4, default, 0, Goal.Loot));
+    }
+
+    [Fact]
+    public void PmcsFromTheEdgeHeadForTheBusyPlaces()
+    {
+        // The bot stands at 0, the busy middle lies at 700.
+        ErrandPlace near = Place(0, 80, PlaceKind.Task), far = Place(1, 650, PlaceKind.Task), rich = Place(2, 700, PlaceKind.Loot, 1, hot: true);
+        ErrandPlanner Planner() => new([near, far, rich], new ErrandSettings(), () => 0.5f);
+        Assert.Same(near, Planner().Choose(1, default, 0, Goal.Quest)?.Place);
+        Assert.Same(far, Planner().Choose(1, default, 0, Goal.Quest, inwards: true)?.Place);
+        Assert.Equal(1, Planner().Heat(rich.Position));
+        Assert.InRange(Planner().Heat(far.Position), 0.5f, 1);
+        Assert.InRange(Planner().Heat(near.Position), 0, 0.05f);
+        Assert.Equal(1, new ErrandPlanner([Place(0, 80, PlaceKind.Task)], new ErrandSettings(), () => 0.5f).Heat(default));
     }
 
     [Fact]
@@ -86,6 +100,23 @@ public class GoalTests
         Assert.True(NoiseRules.Patience(Who(0), true, false, false) <= 10);
         Assert.InRange(NoiseRules.Patience(Who(0), true, true, true), 34.9, 35.1);
         Assert.Equal(2, NoiseRules.Patience(Who(0), true, true, false));
+    }
+
+    [Fact]
+    public void ABotInAHurryStopsOnlyForWhatIsClose()
+    {
+        Assert.False(NoiseRules.MattersInHurry(Who(50), 60));
+        Assert.True(NoiseRules.MattersInHurry(Who(50), 20));
+        Assert.True(NoiseRules.Matters(Who(50), 60, false));
+    }
+
+    [Fact]
+    public void MembersCatchUpUntilTheyAreClose()
+    {
+        Assert.False(FollowRules.ShouldFollow(false, 20));
+        Assert.True(FollowRules.ShouldFollow(false, 30));
+        Assert.True(FollowRules.ShouldFollow(true, 20));
+        Assert.False(FollowRules.ShouldFollow(true, 8));
     }
 
     [Fact]

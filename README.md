@@ -2,7 +2,7 @@
 
 A bot AI mod for SPT 5.0. One download covers combat, navigation, looting, objectives, bot placement and loadouts, and every part can be switched off.
 
-> **Status: 0.18.1, in development, no release yet.** 62 raids so far. What came with 0.13.0 and later has run in one normal raid at most; it is marked **new** below. Expect rough edges.
+> **Status: 0.19.0, in development, no release yet.** 65 raids so far. What came with 0.13.0 and later has run in one normal raid at most; it is marked **new** below. Expect rough edges.
 
 - [How the game's bots behave](#how-the-games-bots-behave)
 - [The approach](#the-approach)
@@ -56,12 +56,12 @@ These are the gaps:
 | **Overwatch**, senses (**new**) | Better hearing, more with a headset; PMCs with a scope see farther |
 | **Overwatch**, squads (**new**) | Groups have a style: Raiders, Operators, Ghosts, Rookies or Regulars. One member keeps you busy while another comes from the side. A group that loses half its people loses courage |
 | **Magpie**, looting | Bots search their kills and sometimes bodies they find. Looting takes 5 to 20 s, depending on size |
-| **Errand**, objectives | PMCs loot (60%), do tasks (30%) or hunt (10%; groups more often). Snipers watch from high places. Scavs mostly guard. Bots come to places of your open tasks. Noises are let go after a while |
+| **Errand**, objectives | PMCs do tasks (50%), loot (40%) or hunt (10%; groups more often). They head from the edge of the map for its busy places first. Snipers watch from high places. Scavs mostly guard. Bots come to places of your open tasks. Noises are let go after a while |
 | **Overwatch**, push (**new**) | Bots run from cover to cover at an enemy that reloads, heals, is badly hurt or stands alone against three |
 | **Errand**, exits (**new**) | PMCs and player scavs leave through exits, search airdrops, and visit hot zones that you mark yourself |
 | **Muster**, placement | Brings new PMC and scav groups during the raid, far from you and out of sight. Decides how often PMCs and scavs are enemies. **New:** some scavs behave like player scavs |
 | **Muster**, limit (**new**) | At most 25 bots at once, bosses included. Distant scavs leave the raid or are switched off until somebody comes near |
-| **Quartermaster**, loadouts (**new**) | A server part. The level and gear of PMCs follow your level; scavs carry cheap gear. Bots carry at least three spare magazines per gun and loose rounds |
+| **Quartermaster**, loadouts (**new**) | A server part. The level and gear of PMCs follow your level; scavs carry cheap gear. Bots carry at least three spare magazines per gun and 20 to 30 loose rounds |
 | **Blackbox**, recorder | Records what every bot did and why, as a report and a web page. Changes no behaviour |
 
 **Skill levels.** With the default setting every bot draws its own:

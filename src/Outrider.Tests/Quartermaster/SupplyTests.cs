@@ -18,11 +18,11 @@ public class SupplyTests
     public void An_empty_list_still_gives_magazines() => Assert.Equal(3, Assert.Single(SupplyRules.AtLeast(new Dictionary<double, double>(), 3)).Key);
 
     [Fact]
-    public void Only_the_main_weapon_of_a_pmc_gets_several_loose_stacks()
+    public void Bots_carry_20_to_30_loose_rounds()
     {
-        Assert.Equal(2, SupplyRules.LooseStacks(true, false, 0.2));
-        Assert.Equal(3, SupplyRules.LooseStacks(true, false, 0.8));
-        Assert.Equal(1, SupplyRules.LooseStacks(true, true, 0.8));
-        Assert.Equal(1, SupplyRules.LooseStacks(false, false, 0.8));
+        Assert.Equal(20, SupplyRules.LooseShare(60, 0) * 60, 3);
+        Assert.Equal(30, SupplyRules.LooseShare(60, 0.999) * 60, 3);
+        Assert.Equal(1, SupplyRules.LooseShare(20, 0.5));
+        Assert.Equal(1, SupplyRules.LooseShare(0, 0.5));
     }
 }

@@ -60,7 +60,7 @@ public class HotSpotTests
         var planner = new ErrandPlanner([near, far], new ErrandSettings(), () => 0.5f);
         planner.Add(new ErrandPlace(2, "zone", default) { Kind = PlaceKind.Favourite, Weight = 2 });
         planner.Add(late);
-        Assert.Equal([2f, 1f, 2f], new[] { near, far, late }.Select(place => GoalRules.Fit(Goal.Loot, place)));
+        Assert.Equal([5f, 1f, 5f], new[] { near, far, late }.Select(place => GoalRules.Fit(Goal.Loot, place)));
     }
 
     [Fact]
