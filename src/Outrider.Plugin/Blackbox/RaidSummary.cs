@@ -237,6 +237,7 @@ internal static class RaidSummary
         Line($"- Bots spawned: {s.Spawned}; most at once: {s.MaxBots}; still registered at the end: {raid.BotsLeft}");
         Line($"- Active bots Outrider did not track: {s.MaxUntracked}");
         Line($"- Outrider errors: {raid.Errors}; stopped by an error: {raid.Halted}; native errors seen: {s.NativeErrors}");
+        Line($"- Bots freed from a target that was no longer in the raid: {s.LostTargets}");
         if (raid.TurnedOff.Count > 0)
         {
             Line($"- **Turned off by errors, so not tested: {string.Join(", ", raid.TurnedOff)}**");

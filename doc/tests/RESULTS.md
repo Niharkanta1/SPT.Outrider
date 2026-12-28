@@ -1,9 +1,9 @@
 # Test results
 
-Everything measured so far, up to 2026-12-28. **Normal raids cover builds up to 0.14.2. 0.17.0 has run in one scripted test only, 0.17.1 in three, 0.18.0 in a cost test and two short raids without a moving player.**
+Everything measured so far, up to 2026-12-28. **Normal raids cover builds up to 0.14.2. 0.17.0 has run in one scripted test only, 0.17.1 in three, 0.18.0 in a cost test, two short raids without a moving player and one normal raid in which combat was off after two minutes, 0.18.1 in two scripted tests.**
 
-- 59 raids, about ten hours, on Factory, Customs, Woods, Interchange and Shoreline. All on one computer, two of them on a Fika headless.
-- One raid had an Outrider error: with 0.12.1 the objectives module failed and switched itself off, as it should. Fixed in 0.12.2.
+- 62 raids, about ten hours, on Factory, Customs, Woods, Interchange and Shoreline. All on one computer, two of them on a Fika headless.
+- Two raids had an Outrider error. With 0.12.1 the objectives module failed and switched itself off, as it should; fixed in 0.12.2. With 0.18.0 the combat module switched itself off, see "Bots hunting somebody who left"; fixed in 0.18.1.
 - Most raids since 0.8.0 ran in practice mode: the player takes no damage. They say nothing about how hard fights are.
 - No raid was a clean repeat of another. Differences between two raids are hints; only large ones prove something.
 
@@ -212,6 +212,34 @@ PMCs without a body would add 0.13 to 0.37 ms, because only 1 to 4 calm PMCs are
 
 **In two short raids** (4 and 3 minutes, player standing still) fewer slept than the replay suggests: 3.8 and 1.6 on average, 6 and 3 at most. Both ended before the map had settled, so a full raid must show the real number. Switching the first scav off took 79 ms of one frame in the first of them; the first use now happens while the raid loads, and the longest such frame in the second raid was 8.6 ms. Waking a scav by aiming at it is tested offline only.
 
+## Where long frames come from (recordings up to 2026-12-28)
+
+Looked at closely: the two full raids of 2026-12-27 with everything on (0.14.1 Customs, 0.14.2 Interchange), 177 frames over 50 ms after the first minute, compared with a second recording of where the player stood and looked.
+
+| Cause | Share | Evidence |
+|---|---:|---|
+| The game's memory clean-up | 33% (59) | Once a minute, mostly 55 to 80 ms. Counted by the game itself |
+| A menu opens or closes | about 22% (39) | The view freezes or comes free at that moment. About 6 would be chance |
+| Not explained | about 45% (79) | On Customs mostly while walking and turning: 51% of the frames of 50 to 100 ms, 13% of the time. That fits scenery being loaded or shown, but is not proven |
+| Outrider, bot brains, path searches | 0 | None used more than 15 ms in any of the frames without a clean-up |
+
+- **Not the cause:** bots that appear, fight or die. Long frames follow them about as often as chance would have it.
+- **The clean-up stays on in raids on purpose.** The game would switch it off on computers with 25 GB or more, but SPT's server prevents that. SPT runs all bots on the player's computer, so memory could run out.
+- **The match of the two recordings is not exact:** about 40% of the long frames were found in both. The shares for menus and walking are estimates.
+
+## Bots hunting somebody who left (0.18.0, Shoreline, 2026-12-28)
+
+A normal raid of 18 minutes, ended early because of errors on the screen. The view of senses was on, but it had no part in them.
+
+- **What happened:** the log got 71,540 errors of the game's own AI. Six more came up inside Outrider, which switched its combat module off at 127 s. **The raid says nothing about combat with 0.18.0.**
+- **Cause, an Outrider bug:** to keep the bot limit, Outrider sent 12 distant scavs away. The game tells nobody about a bot that leaves this way, so others kept it as their target. One PMC aimed for 13 minutes at the spot where such a scav had stood. The game's shooting action does not check for that and failed in every update.
+- **Since when:** bots leave through exits since 0.14.0, distant scavs since 0.15.0. Neither had been in a full normal raid before.
+- **Cost:** 242 frames over 50 ms in 18 minutes, the longest 2.4 s, and bot brains took 0.58 ms per frame. Every error writes a page of text to the log. The cost of this raid is therefore not in the table below.
+- **Fixed in 0.18.1:** whoever leaves is forgotten by everybody first; once a second Outrider looks for bots with a target that is gone and frees them; a failure of the game's shooting action no longer switches the combat module off. The scripted test has a new wave for it.
+- **Checked in two scripted tests on Customs (2026-12-28), without a single such error.** In the first, 13 of 18 waves passed. The new wave could not check anything, because the groups were neutral to each other and nobody fought. With the scene corrected, a second run of three waves passed all of them: both PMCs forgot at once a scav that left in the middle of the fight, one of one went round the side, three of three retreated and healed. In the first run those two were 0 of 2 and 1 of 2, so these results vary from run to run. Not tested in the first run: remembering an enemy, and the container.
+
+Not affected by this: at least 6 PMCs alive after 5 minutes, at most 26 bots after the first minute, 40 of 128 trips arrived. Nobody left through an exit, because the raid ended too early.
+
 ## Cost, raid by raid
 
 All times in milliseconds per frame, on the main thread. "Bot brains" is the game's own AI, measured in the same raid. "Long frames" are frames over 50 ms after the first 20 s, whatever the cause.
@@ -272,7 +300,7 @@ The ten raids of builds 0.1.x are not in this table: that recording did not exis
 
 - **The cost has grown with the features,** from 0.005 ms (0.2.1) to 0.054 ms (0.14.1). The budget is 0.5 ms on average and 2 ms for p95.
 - **Single frames are the weak point.** Before 0.14.1 the raid reports understated Outrider's part in them, see above. Outrider's longest one took 147 ms in both 0.12 raids. In the scripted test whole frames of 872 ms (0.9.4, while ten bots spawned) and 969 ms (0.10.3) occurred, cause unknown.
-- **Long frames** came 1 to 5 times a minute with the early builds, which hardly touched bots, and 2.5 to 5.3 times a minute in the normal raids of 0.11.0 to 0.12.2; the worst was one 0.7.0 raid with 6.3. Their causes are not fully known.
+- **Long frames** came 1 to 5 times a minute with the early builds, which hardly touched bots, and 2.5 to 5.3 times a minute in the normal raids of 0.11.0 to 0.12.2; the worst was one 0.7.0 raid with 6.3. For their causes, see above.
 - **A living bot costs about 0.25 ms per frame,** estimated across raids, fights included. A calm distant one costs 0.09 ms, see below. Muster keeps more bots alive, so it costs far more than Outrider's own code.
 - **Not measured:** the same raid with and without Outrider, and any comparison with another mod.
 

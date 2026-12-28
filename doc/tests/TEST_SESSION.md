@@ -61,7 +61,7 @@ Hunger and thirst can still run out in a long raid. Take food and water.
 
 If you can, have an open task with a place on one of these maps. PMC groups should come there.
 
-## What to watch with 0.18.0
+## What to watch with 0.18.1
 
 It contains everything below, so one normal raid answers all of it. A large map with open views fits best: Customs, Woods or Shoreline.
 

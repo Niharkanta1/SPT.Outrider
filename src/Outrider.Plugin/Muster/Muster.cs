@@ -196,7 +196,7 @@ internal sealed class Muster(MapPlan map, MusterPlanner planner, BotWaves waves,
         }
 
         release(farthest, "too many bots");
-        farthest.Leave();
+        farthest.Leave(bots.Values);
         SentAway++;
         return true;
     }

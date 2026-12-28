@@ -11,7 +11,7 @@ namespace Outrider.Plugin;
 /// Knows the exits of the map and when each group goes home. A bot that waited at its exit is taken out of the raid in the
 /// game's own way, without a body, and calm members of its group close by go with it.
 /// </summary>
-internal sealed class Departures(float raidLength, DangerMap dangers, bool on, Action<BotHandle, string> release, Action<string> note)
+internal sealed class Departures(float raidLength, DangerMap dangers, bool on, IReadOnlyDictionary<int, BotHandle> bots, Action<BotHandle, string> release, Action<string> note)
 {
     private const float SampleRadius = 6;
 
@@ -85,7 +85,7 @@ internal sealed class Departures(float raidLength, DangerMap dangers, bool on, A
         Left.Add(next.Bot.Id, next.Exit);
         try
         {
-            next.Bot.Leave();
+            next.Bot.Leave(bots.Values);
             note($"Errand: bot {next.Bot.Id} ({next.Bot.BotType}) left the raid through {next.Exit}");
         }
         catch (Exception error)

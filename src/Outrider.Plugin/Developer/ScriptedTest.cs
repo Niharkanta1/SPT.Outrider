@@ -13,7 +13,7 @@ namespace Outrider.Plugin;
 /// <summary>What the scripted test needs from the raid.</summary>
 internal sealed record ScriptAccess(
     IReadOnlyDictionary<int, BotHandle> Bots, BotWaves Waves, Muster? Muster, CoverMap Covers, DangerMap Dangers, Practice Practice, Overwatch? Overwatch, Magpie? Magpie, Errand? Errand,
-    Action<BotHandle, string> Release, Action<string> Note);
+    Action<BotHandle, string> Release, Action<string> Note, string OnlyWaves);
 
 /// <summary>
 /// Tests one feature after another in a single raid: spawns a wave of bots, puts each into a situation, watches what it does,
@@ -82,8 +82,14 @@ internal sealed class ScriptedTest
             new("PMC goes to a task place", [(WildSpawnType.pmcBEAR, 1)], 150, Missing(raid.Errand, ModuleId.Errand), GoToPlace) { Quiet = true },
             new("One goes round the side", [(WildSpawnType.pmcUSEC, 2)], 150, Missing(raid.Overwatch, ModuleId.Overwatch), GoRound),
             new("Search a container the game's bots ignore", [(WildSpawnType.pmcUSEC, 2)], 90, Missing(raid.Errand, ModuleId.Errand), SearchCrate) { Quiet = true },
+            new("Forget an enemy who left the raid", [(WildSpawnType.pmcUSEC, 2), (WildSpawnType.assault, 2)], 60, null, ForgetGone) { Quiet = true },
             new("Leave through an exit", [(WildSpawnType.pmcBEAR, 1)], 150, Missing(raid.Errand, ModuleId.Errand), LeaveRaid) { Quiet = true },
         ];
+        string[] wanted = raid.OnlyWaves.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (wanted.Length > 0)
+        {
+            _waves = [.. _waves.Where(wave => wanted.Any(part => wave.Name.Contains(part, StringComparison.OrdinalIgnoreCase)))];
+        }
     }
 
     private enum Step
@@ -432,7 +438,7 @@ internal sealed class ScriptedTest
             try
             {
                 _raid.Release(bot, "sent away by the script");
-                bot.Leave();
+                bot.Leave(_raid.Bots.Values);
             }
             catch (Exception error)
             {
@@ -849,6 +855,69 @@ internal sealed class ScriptedTest
 
         yield return new SceneOutcome(search.Ended == "saw the target" || search.Checked > 0,
             FormattableString.Invariant($"began after {search.LostFor:F0} s, came within {search.Nearest:F0} m, places {search.Checked}, ended: {search.Ended}"));
+    }
+
+    /// <summary>A scav leaves the map while a PMC fights it. The PMC must not keep it as its target.</summary>
+    private IEnumerable<SceneOutcome?> ForgetGone(BotHandle bot)
+    {
+        BotHandle? target = _cast.Find(other => other.BotType == nameof(WildSpawnType.assault) && other.IsAlive() && _victims.Add(other.Id));
+        if (target is null)
+        {
+            yield return new SceneOutcome(null, "no scav left for it");
+            yield break;
+        }
+
+        if (QuietPlace() is not { } place || _stage.Find(place, 12, 30, place, seen: true) is not { } other)
+        {
+            yield return NoPlace("quiet place");
+            yield break;
+        }
+
+        Put(bot, place);
+        Put(target, other);
+        for (float until = _now + 1; _now < until;)
+        {
+            yield return null;
+        }
+
+        // The dice may have made the two groups neutral. A hit always starts a fight.
+        if (target.IsAlive() && bot.IsAlive())
+        {
+            bot.GrazedBy(target);
+        }
+
+        float began = _now;
+        while (!bot.IsAfter(target))
+        {
+            if (_now - began > 30)
+            {
+                yield return new SceneOutcome(null, "it never took the scav for its target, so nobody left");
+                yield break;
+            }
+
+            if (!target.IsAlive() || !bot.IsAlive())
+            {
+                yield return new SceneOutcome(null, "one of them died first");
+                yield break;
+            }
+
+            yield return null;
+        }
+
+        _raid.Release(target, "leaves while somebody fights it");
+        target.Leave(_raid.Bots.Values);
+        for (float until = _now + 5; _now < until;)
+        {
+            if (bot.IsAlive() && bot.HasLostTarget())
+            {
+                yield return new SceneOutcome(false, "still after the scav that left");
+                yield break;
+            }
+
+            yield return null;
+        }
+
+        yield return new SceneOutcome(true, "forgot the scav that left at once");
     }
 
     private IEnumerable<SceneOutcome?> LootKill(BotHandle bot)

@@ -105,6 +105,8 @@ internal sealed class PluginSettings
             new KeyboardShortcut(KeyCode.F7, KeyCode.LeftControl), "Press when a bot does something odd. The recording then names the time, the place and the nearest bots. Solo or host only.");
         Script = config.Bind("Developer", "Start the scripted test",
             new KeyboardShortcut(KeyCode.F8, KeyCode.LeftControl), "Removes the ordinary bots of this raid and sends waves of test bots, each to check one feature. You take no damage meanwhile. Press again to stop. Solo or host only.");
+        ScriptWaves = config.Bind("Developer", "Only these waves of the scripted test", "",
+            "Parts of wave names, separated by commas, such as: Peek, Retreat. Empty: all waves. Takes effect in the next raid.");
         BodyCost = config.Bind("Developer", "Start the body cost test",
             new KeyboardShortcut(KeyCode.F3, KeyCode.LeftControl), "Removes the ordinary bots of this raid, brings 20 distant scavs and measures how much frame time their bodies cost. Stand still for about six minutes. Press again to stop. Solo or host only.");
         TakeNearest = config.Bind("Developer", "Send nearest bot to aim point",
@@ -216,6 +218,8 @@ internal sealed class PluginSettings
     public ConfigEntry<KeyboardShortcut> Mark { get; }
 
     public ConfigEntry<KeyboardShortcut> Script { get; }
+
+    public ConfigEntry<string> ScriptWaves { get; }
 
     public ConfigEntry<KeyboardShortcut> BodyCost { get; }
 

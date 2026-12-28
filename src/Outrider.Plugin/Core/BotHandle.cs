@@ -1,3 +1,4 @@
+using Comfort.Common;
 using EFT;
 using EFT.Ballistics;
 using EFT.HealthSystem;
@@ -248,8 +249,8 @@ internal sealed class BotHandle(BotOwner owner, int id)
     /// <summary>Call once per brain update, as the game does.</summary>
     public void Shoot()
     {
-        // The action reads the target without checking it.
-        if (HasEnemy())
+        // The action reads the target without checking it, or whether it is still in the raid.
+        if (HasEnemy() && !HasLostTarget())
         {
             _shooter!.UpdateNodeByBrain(null);
         }
@@ -343,9 +344,51 @@ internal sealed class BotHandle(BotOwner owner, int id)
         }
     }
 
-    /// <summary>Takes the bot out of the raid without a body, as when a bot leaves the map.</summary>
-    public void Leave()
+    /// <summary>
+    /// The target is no longer in the raid. The game does not check that: a bot that shoots from cover then fails in every
+    /// update of its brain and stays where it is.
+    /// </summary>
+    public bool HasLostTarget() =>
+        owner.Memory?.GoalEnemy?.Person is { } person && Singleton<GameWorld>.Instance.GetAlivePlayerByRaidID(person.Id) is null;
+
+    public bool IsAfter(BotHandle other) => owner.Memory?.GoalEnemy?.Person is { } person && person.Id == other.Body.Id;
+
+    public void ForgetTarget()
     {
+        if (owner.Memory?.GoalEnemy?.Person is { } person)
+        {
+            Forget(person);
+        }
+    }
+
+    /// <summary>The bot and its whole group forget somebody, with the function the game uses when a group makes peace.</summary>
+    private void Forget(IPlayer person)
+    {
+        if (owner.BotsGroup?.BotGroupHostility is { } group)
+        {
+            group.Enemies?.Remove(person);
+            group.Warns?.Remove(person);
+            group.Neutrals?.Remove(person);
+            group.Allies?.Remove(person);
+            group.RemoveEnemyAction(person);
+        }
+
+        owner.Memory?.DeleteInfoAboutEnemy(person);
+    }
+
+    /// <summary>Takes the bot out of the raid without a body, as when a bot leaves the map.</summary>
+    /// <param name="all">Everybody in the raid. The game tells nobody that a bot left, so the others would hunt it for ever.</param>
+    public void Leave(IEnumerable<BotHandle> all)
+    {
+        IPlayer self = owner.GetPlayer.Cast<IPlayer>();
+        foreach (BotHandle other in all)
+        {
+            if (other != this && other.IsAlive() && !other.IsWith(this))
+            {
+                other.Forget(self);
+            }
+        }
+
         if (Asleep)
         {
             WakeUp();
@@ -546,6 +589,8 @@ internal sealed class BotHandle(BotOwner owner, int id)
         };
         owner.GetPlayer.ApplyDamageInfo(hit, part, spot, 0);
     }
+
+    public void GrazedBy(BotHandle other) => Hit(EBodyPart.RightArm, EBodyPartColliderType.RightUpperArm, 3, other.Body);
 
     public void KilledBy(BotHandle killer) => Hit(EBodyPart.Head, EBodyPartColliderType.HeadCommon, 1000, killer.Body);
 

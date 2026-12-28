@@ -191,7 +191,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         PrepareMuster(controller);
         _sleepers = _role.RunsAi() && settings.Sleep.Value && _on.Has(ModuleId.Muster) ? new Sleepers(_byId, _humans, ReadAims, (bot, reason) => Release(bot, reason, Now())) : null;
         var access = new ScriptAccess(_byId, _waves, _muster, _covers, _dangers, _practice, _modules.OfType<Overwatch>().FirstOrDefault(), _modules.OfType<Magpie>().FirstOrDefault(),
-                _modules.OfType<Errand>().FirstOrDefault(), (bot, reason) => Release(bot, reason, Now()), text => Record(new NoteRecord(Now(), text)));
+                _modules.OfType<Errand>().FirstOrDefault(), (bot, reason) => Release(bot, reason, Now()), text => Record(new NoteRecord(Now(), text)), settings.ScriptWaves.Value);
         _script = new ScriptedTest(access, log);
         _cost = new CostTest(access, log);
         _inRaid = true;
@@ -379,10 +379,12 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
         catch (Exception error)
         {
+            // The game's own action failed. That must not switch Overwatch off for the raid.
             bot.EndShooting();
-            if (_modules.Find(module => module.Id == ModuleId.Overwatch) is { } overwatch)
+            if (_stats.NativeErrors++ < MaxLoggedErrors)
             {
-                Fault(overwatch, "shooting", error, bot);
+                log.LogWarning($"[Runtime] The game's shooting action failed for bot {bot.Id} ({bot.BotType}): {error.Message}");
+                Record(new NoteRecord(Now(), $"The game's shooting action failed for bot {bot.Id}: {error.Message.Split('\n')[0]}"));
             }
         }
     }
@@ -1258,6 +1260,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             }
 
             alive++;
+            DropLostTarget(bot, now);
             if (bot.Group == BotGroup.Pmc && !bot.Asleep && !bot.HasEnemy())
             {
                 float health = bot.Health();
@@ -1276,6 +1279,27 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         {
             _stats.RecordingFailed = true;
             log.LogError($"[Blackbox] Recording stopped: {error.Message}");
+        }
+    }
+
+    /// <summary>Whatever took the target out of the raid, the bot must not stay stuck on it.</summary>
+    private void DropLostTarget(BotHandle bot, float now)
+    {
+        try
+        {
+            if (bot.HasLostTarget())
+            {
+                _stats.LostTargets++;
+                Record(new NoteRecord(now, $"Bot {bot.Id} was after somebody who is no longer in the raid"));
+                bot.ForgetTarget();
+            }
+        }
+        catch (Exception error)
+        {
+            if (_stats.NativeErrors++ < MaxLoggedErrors)
+            {
+                log.LogWarning($"[Runtime] Bot {bot.Id} could not forget its target: {error.Message}");
+            }
         }
     }
 
@@ -1399,7 +1423,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             {
                 _modules.Add(id == ModuleId.Overwatch
                     ? new Overwatch(_navigator, new Characters(settings, Record), new Squads(settings.SquadStyle.Value, Note), _covers, _byId, settings.Peek.Value, settings.Flank.Value, settings.Push.Value, IsPlayerAlive)
-                    : id == ModuleId.Errand ? new Errand(settings, _navigator, _controller?.CoversData, _covers, new Departures(RaidLength(), _dangers, settings.Leave.Value, (bot, reason) => Release(bot, reason, Now()), Note), Note)
+                    : id == ModuleId.Errand ? new Errand(settings, _navigator, _controller?.CoversData, _covers, new Departures(RaidLength(), _dangers, settings.Leave.Value, _byId, (bot, reason) => Release(bot, reason, Now()), Note), Note)
                     : new Magpie(_navigator, _pace = new LootPace(new LootTime(settings.LootTime.Value))));
             }
         }
@@ -1520,6 +1544,9 @@ internal sealed class RaidStats
     public int BrainRebuilds { get; set; }
 
     public int NativeErrors { get; set; }
+
+    /// <summary>Bots found with a target that had left the raid.</summary>
+    public int LostTargets { get; set; }
 
     public bool RecordingFailed { get; set; }
 

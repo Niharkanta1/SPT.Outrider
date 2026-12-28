@@ -267,7 +267,7 @@ internal sealed class CostTest(ScriptAccess raid, ManualLogSource log)
             if (bot.IsAlive() && !IsOurs(bot) && !(bot.Protected && bot.BotType != nameof(WildSpawnType.marksman)) && _sentAway.Add(bot.Id))
             {
                 raid.Release(bot, "sent away by the script");
-                bot.Leave();
+                bot.Leave(raid.Bots.Values);
                 return;
             }
         }
