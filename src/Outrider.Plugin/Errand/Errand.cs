@@ -337,6 +337,12 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
                 return state.Ended = NoWay(state, bot);
             }
 
+            if (!departures.MayVanish(bot, exit))
+            {
+                state.StayUntil = now + 1;
+                return null;
+            }
+
             LeaveRaid(bot, state, exit);
             return state.Ended = "left the raid";
         }
@@ -951,7 +957,8 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         departures.Leave(bot, exit);
         foreach (State other in _states.Values)
         {
-            if (other != state && other.Calm && other.Bot.IsAlive() && bot.IsWith(other.Bot) && Vector3.Distance(bot.Position(), other.Bot.Position()) <= LeaveTogether)
+            if (other != state && other.Calm && other.Bot.IsAlive() && bot.IsWith(other.Bot) && Vector3.Distance(bot.Position(), other.Bot.Position()) <= LeaveTogether
+                && departures.MayVanish(other.Bot, exit))
             {
                 departures.Leave(other.Bot, exit);
             }

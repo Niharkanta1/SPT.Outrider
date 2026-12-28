@@ -155,9 +155,9 @@ internal sealed class BotWaves(Func<BotsController?> controller, Action<string> 
 
         var zones = new List<BotZone>();
         var areas = new List<IReadOnlyList<Vec3>>();
-        for (int i = 0; i < spawner._allBotZones.Length; i++)
+        for (int i = 0; i < (spawner._allBotZones?.Length ?? 0); i++)
         {
-            BotZone zone = spawner._allBotZones[i];
+            BotZone zone = spawner._allBotZones![i];
             if (zone != null && !zone.SnipeZone && zone.SpawnPoints is { Length: > 0 } points && zone.PatrolWays is { Length: > 0 })
             {
                 zones.Add(zone);
@@ -165,8 +165,12 @@ internal sealed class BotWaves(Func<BotsController?> controller, Action<string> 
             }
         }
 
-        _areas = (zones, areas);
-        return _areas.Value;
+        if (zones.Count > 0)
+        {
+            _areas = (zones, areas);
+        }
+
+        return (zones, areas);
     }
 
     internal sealed class Group(WildSpawnType type, int count, Func<IReadOnlyList<IReadOnlyList<Vec3>>, (int Area, int[] Points)?> choose)

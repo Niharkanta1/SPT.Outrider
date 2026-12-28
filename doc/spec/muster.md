@@ -54,14 +54,14 @@ If one of the two is missing, Muster stays off and the game spawns as usual. A r
 | Most bots of all kinds | 10 | 16 | 23 | 25 | 25 |
 
 - Below a number, new groups come until it is reached again: PMCs in groups of 1 to 4 with 30 to 60 s between them (45 to 90 s before 0.15.0), scavs in groups of 1 to 3 with 15 to 30 s. The first pause begins with the loss, so a kill is not replaced in the same moment. Since 0.14.2 the pause is half as long while fewer than half of the wanted number are alive.
-- **One PMC in reserve (0.19.6, not tested in a raid).** Refills began only when fewer than the least were alive, so every death left too few for 35 to 148 s. On Interchange at least 5 PMCs were alive for 60 to 65 % of the time after minute 5. Now a group comes when fewer than 6 are alive (`MapPlan.KeptPmcs`). A simulation with the death rate of four raids gives 95 to 97 %, and about one PMC more on average; scavs make room, because the limit of all bots stays. Factory keeps its 2.
+- **One PMC in reserve (0.19.6).** Refills began only when fewer than the least were alive, so every death left too few for 35 to 148 s. On Interchange at least 5 PMCs were alive for 60 to 65 % of the time after minute 5. Now a group comes when fewer than 6 are alive (`MapPlan.KeptPmcs`). A simulation with the death rate of four raids gives 95 to 97 %, and about one PMC more on average; scavs make room, because the limit of all bots stays. Factory keeps its 2.
 - From 60 s after the start until 5 minutes before the end. An empty large map is full after about 5 minutes.
 - Both numbers are settings (0 to 12 and 0 to 30). There is no limit per raid any more.
 - All rules for places still count: far from players, out of sight, away from minefields. On small maps the distances between groups shrink with the map.
 - **Measured:** a frame takes about 0.25 ms longer per additional living bot (7.3 ms with 24 bots, 9.2 ms with 32 on Interchange).
 - If many bosses and starting PMCs are alive, the total limit can hold scavs below their number until some die. The report shows for how much of the raid the numbers held.
 
-**Leaders (0.19.5, not tested in a raid).** Our groups arrive bot by bot, so the game names no leader and the members part. When all PMCs or player scavs of a group are there, Outrider makes the first one the leader with the game's own function (`BotHandle.Lead`).
+**Leaders (0.19.5, worked for the one group that came in a raid).** Our groups arrive bot by bot, so the game names no leader and the members part. When all PMCs or player scavs of a group are there, Outrider makes the first one the leader with the game's own function (`BotHandle.Lead`).
 
 ## The plan of a raid (replaced for refills)
 

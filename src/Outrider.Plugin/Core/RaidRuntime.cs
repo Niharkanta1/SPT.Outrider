@@ -1423,7 +1423,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             {
                 _modules.Add(id == ModuleId.Overwatch
                     ? new Overwatch(_navigator, new Characters(settings, Record), new Squads(settings.SquadStyle.Value, Note), _covers, _byId, settings.Peek.Value, settings.Flank.Value, settings.Push.Value, IsPlayerAlive)
-                    : id == ModuleId.Errand ? new Errand(settings, _navigator, _controller?.CoversData, _covers, new Departures(RaidLength(), _dangers, settings.Leave.Value, _byId, (bot, reason) => Release(bot, reason, Now()), Note), Note)
+                    : id == ModuleId.Errand ? new Errand(settings, _navigator, _controller?.CoversData, _covers, new Departures(RaidLength(), _dangers, settings.Leave.Value, _byId, _humans, () => _waves?.SpawnPoints ?? [], (bot, reason) => Release(bot, reason, Now()), Note), Note)
                     : new Magpie(_navigator, _pace = new LootPace(new LootTime(settings.LootTime.Value))));
             }
         }

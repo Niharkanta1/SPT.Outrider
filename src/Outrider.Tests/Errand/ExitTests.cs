@@ -27,6 +27,25 @@ public class ExitTests
     [InlineData(420, 30)]
     public void The_wait_at_the_exit_has_limits(float exit, float expected) => Assert.Equal(expected, ExitRules.Wait(exit, Settings));
 
+    /// <summary>Exits of Interchange, and the nearest places where bots stood in recordings.</summary>
+    [Theory]
+    [InlineData(-321.6f, 266.7f, -272, 215)]
+    [InlineData(474.8f, -434, 423, -402)]
+    public void Ground_far_from_an_exit_is_found(float exitX, float exitZ, float groundX, float groundZ)
+    {
+        var exit = new Vec3(exitX, 0, exitZ);
+        Assert.Contains(ExitRules.FarAround(exit), point => point.DistanceTo(new Vec3(groundX, 0, groundZ)) <= 9);
+        float[] distances = ExitRules.FarAround(exit).Select(point => MathF.Round(point.DistanceTo(exit))).ToArray();
+        Assert.Equal(distances.Order(), distances);
+        Assert.InRange(distances[0], 30, ExitRules.Farthest);
+    }
+
+    [Theory]
+    [InlineData("ex_interchange_pmc_sniper", true)]
+    [InlineData("ex_customs_pmc_flare", true)]
+    [InlineData("ex_interchange_pmc_emercom", false)]
+    public void Exits_with_a_flare_are_for_players(string name, bool expected) => Assert.Equal(expected, ExitRules.NeedsFlare(name));
+
     [Fact]
     public void The_near_open_exit_wins()
     {

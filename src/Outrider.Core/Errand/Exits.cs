@@ -12,6 +12,31 @@ public static class ExitRules
     /// <summary>One way out may be too far or closed, so bots try some others before they stay.</summary>
     public const int MostTries = 3;
 
+    /// <summary>On some maps the ground that bots can walk on ends far before the exit. So far away they still leave there.</summary>
+    public const float Farthest = 130;
+
+    private const float FirstFarRing = 40;
+    private const float LastFarRing = 100;
+    private const float RingStep = 10;
+    private const int FarDirections = 24;
+
+    /// <summary>Points around an exit without walkable ground close by, the nearest first.</summary>
+    public static IEnumerable<Vec3> FarAround(Vec3 exit)
+    {
+        for (float ring = FirstFarRing; ring <= LastFarRing; ring += RingStep)
+        {
+            for (int i = 0; i < FarDirections; i++)
+            {
+                float angle = i * MathF.PI * 2 / FarDirections;
+                yield return new Vec3(exit.X + (MathF.Cos(angle) * ring), exit.Y, exit.Z + (MathF.Sin(angle) * ring));
+            }
+        }
+    }
+
+    /// <summary>Who takes such an exit without a flare is shot from outside the map.</summary>
+    public static bool NeedsFlare(string name) =>
+        name.Contains("flare", StringComparison.OrdinalIgnoreCase) || name.Contains("sniper", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Raid time at which the first groups go home. Nobody who would leave again should come after it.</summary>
     public static float Begin(float raidLength, ExitSettings settings) => Math.Max(raidLength - settings.FirstStart, raidLength * settings.Earliest);
 

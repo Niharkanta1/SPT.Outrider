@@ -2,7 +2,7 @@
 
 Everything measured so far, up to 2026-12-28. **Normal raids cover builds up to 0.14.2. 0.17.0 has run in one scripted test only, 0.17.1 in three, 0.18.0 in a cost test, two short raids without a moving player and one normal raid in which combat was off after two minutes, 0.18.1 in two scripted tests, 0.19.0 in three raids of ten minutes without a moving player.**
 
-- 70 raids, about ten hours, on Factory, Customs, Woods, Interchange and Shoreline. All on one computer, two of them on a Fika headless.
+- 71 raids, about ten and a half hours, on Factory, Customs, Woods, Interchange and Shoreline. All on one computer, two of them on a Fika headless.
 - Two raids had an Outrider error. With 0.12.1 the objectives module failed and switched itself off, as it should; fixed in 0.12.2. With 0.18.0 the combat module switched itself off, see "Bots hunting somebody who left"; fixed in 0.18.1.
 - Most raids since 0.8.0 ran in practice mode: the player takes no damage. They say nothing about how hard fights are.
 - No raid was a clean repeat of another. Differences between two raids are hints; only large ones prove something.
@@ -335,6 +335,16 @@ Ten minutes each in daylight, the player standing still. No Outrider error and n
 - On Interchange most trips ended because of a fight; every new start counts as a trip. PMCs reached the inside of the mall. Nobody was counted as having got to one of the seven hot zones, **but that was a mistake of the report:** 5 of 12 PMCs came within 20 m of zone 1 on the same floor, one of them also of zones 4 and 5. One on its way to zone 1 got within 2 m, then a fight ended its trip. In the 37-minute raid of 2026-12-27 PMCs were at five of the seven zones. Since 0.19.6 such visits count; not tested in a raid.
 - On Interchange at least 5 PMCs were alive for only 65 % of the time (60 % in the 37-minute raid of 2026-12-27). A new group was ordered only after the number had fallen below 5. Since 0.19.6 one PMC more is kept (`pmc_refill.py`: 95 to 97 % in a simulation); not tested in a raid.
 - The raids had different numbers of PMCs and different maps, so they show a direction only.
+
+## PMC reserve, hot zones and later groups (0.19.6, 2026-12-28)
+
+Interchange, 34 minutes. The player stood still at first, then played (from about minute 24 at the latest) with practice mode on. No Outrider error and no native error.
+
+- **PMCs:** 10 at the start. At least 5 were alive all the time from minute 5 to 25; afterwards for 25 %, because the player killed 7 and refills end 15 minutes before the raid does. Together 77 %. With so many at the start only one refill was needed, so the reserve is shown to work once: it was ordered when 5 were left, 33 s after the loss, and all 3 were there 5 s later.
+- **Hot zones:** PMCs were at 6 of 7 (all but zone 6); 14 trips to them arrived. 6 groups reached a busy place, 265 s after they came on average.
+- **Later groups have a leader (0.19.5):** the one group that came followed it, 2 of 2. Its members were 1 to 38 m apart, mostly under 20 m, until the player killed all three about four minutes later.
+- Calm members were 16 m from their leader on average.
+- **Still open:** no exit on Interchange suits bots, so nobody goes home, but refills stop as if they did. Cause: the walkable ground ends 61 to 80 m before the exits, and Outrider looked 30 m around them. Changed in 0.19.7, not tested in a raid. One frame took 1,982 ms, Outrider 0.01 ms of it; cause unknown. Outrider itself once took 57.8 ms.
 
 ## Cost, raid by raid
 
