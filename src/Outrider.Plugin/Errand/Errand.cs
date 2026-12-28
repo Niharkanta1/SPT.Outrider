@@ -98,6 +98,14 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     /// <summary>Times a member of a group went after its leader.</summary>
     public int CatchUps { get; private set; }
 
+    /// <summary>Times a leader waited on its way for members far behind, and the seconds it took.</summary>
+    public int Waits { get; private set; }
+
+    public float WaitSeconds { get; private set; }
+
+    /// <summary>Waits that ended because everybody was close again.</summary>
+    public int WaitsWorked { get; private set; }
+
     /// <summary>Metres between calm members of PMC groups and their leader.</summary>
     public SampleStats Gaps { get; } = new();
 
@@ -223,7 +231,8 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         }
 
         WatchNoise(bot, state, snapshot);
-        if (!NativeLayers.IsPatrol(snapshot.NativeLayer) || snapshot.Time < bot.CareUntil)
+        bool sent = NativeLayers.IsSent(snapshot.NativeLayer) && bot.Wanders && bot.HasLeader();
+        if (!(NativeLayers.IsPatrol(snapshot.NativeLayer) || sent) || snapshot.Time < bot.CareUntil)
         {
             return null;
         }
@@ -259,13 +268,14 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         }
 
         state.Walking = true;
+        state.WaitingSince = null;
     }
 
     public string? Tick(BotHandle bot, float now)
     {
         State state = _states[bot.Id];
         (float Distance, bool Danger)? noise = bot.ReadNoise();
-        state.NoiseNear = noise is { } heard && Matters(bot, state, heard);
+        state.NoiseNear = noise is { } heard && Matters(bot, state, heard, now);
         if (noise is not null && !state.NoiseNear)
         {
             bot.ForgetNoise();
@@ -279,6 +289,11 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
         if (state.Walking)
         {
+            if (WaitsForMembers(bot, state, now))
+            {
+                return null;
+            }
+
             JourneyResult trip = navigator.Follow(bot, now).Result;
             if (trip == JourneyResult.Pending)
             {
@@ -424,6 +439,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             CutShort++;
         }
 
+        state.Inwards &= snapshot.Time - state.Arrived < InwardsFor;
         if (bot.HasLeader() && LeaderOf(bot) is { } leader)
         {
             float gap = Vector3.Distance(bot.Position(), leader.Position());
@@ -467,7 +483,6 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             departures.Began++;
         }
 
-        state.Inwards &= snapshot.Time - state.Arrived < InwardsFor;
         if (state.Place is null)
         {
             Goal goal = state.LootNext ? Goal.Loot
@@ -480,6 +495,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             }
 
             (state.Place, state.Goal) = choice;
+            state.Waited = 0;
         }
 
         state.PlaceUntil = snapshot.Time + KeepPlaceFor;
@@ -541,25 +557,31 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     {
         if (!NativeLayers.IsNoise(snapshot.NativeLayer))
         {
+            if (state.NoiseSince is not null)
+            {
+                state.ListenedAt = snapshot.Time;
+            }
+
             state.NoiseSince = null;
             state.Listened = false;
             return;
         }
 
         state.NoiseSince ??= snapshot.Time;
-        bool matters = bot.ReadNoise() is not { } noise || Matters(bot, state, noise);
+        bool matters = bot.ReadNoise() is not { } noise || Matters(bot, state, noise, snapshot.Time);
         bool goesOn = !matters && (state.Inwards || (bot.HasLeader() && LeaderOf(bot) is { } leader && FollowRules.ShouldFollow(false, Vector3.Distance(bot.Position(), leader.Position()))));
-        if (snapshot.Time - state.NoiseSince >= (goesOn ? 0 : NoiseRules.Patience(bot.Personality, !bot.Wanders, state.Listened, matters))
+        if (snapshot.Time - state.NoiseSince >= (goesOn ? 0 : NoiseRules.Patience(bot.Personality, !bot.Wanders, state.Listened, matters) * (state.Inwards ? NoiseRules.HurriedPatience : 1))
             && bot.SinceHit() > CalmAfterHit && !bot.IsHealing() && snapshot.NativeDecision != "heal" && bot.ForgetNoise())
         {
             Noises = Noises with { Old = Noises.Old + 1 };
             state.NoiseSince = snapshot.Time;
             state.Listened = true;
+            state.ListenedAt = snapshot.Time;
         }
     }
 
-    private static bool Matters(BotHandle bot, State state, (float Distance, bool Danger) noise) => state.Inwards || state.Following
-        ? NoiseRules.MattersInHurry(bot.Personality, noise.Distance) : NoiseRules.Matters(bot.Personality, noise.Distance, noise.Danger);
+    private static bool Matters(BotHandle bot, State state, (float Distance, bool Danger) noise, float now) => state.Inwards || state.Following
+        ? NoiseRules.MattersInHurry(bot.Personality, noise.Distance, now - state.ListenedAt) : NoiseRules.Matters(bot.Personality, noise.Distance, noise.Danger);
 
     /// <summary>The bot it follows, while that one lives.</summary>
     private BotHandle? LeaderOf(BotHandle bot)
@@ -578,6 +600,50 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         }
 
         return null;
+    }
+
+    /// <summary>A leader on a trip stops for a member that fell far behind, for example to treat its wounds.</summary>
+    private bool WaitsForMembers(BotHandle bot, State state, float now)
+    {
+        if (state.Place is not { } place || state.There || now < state.NextWay)
+        {
+            return state.WaitingSince is not null;
+        }
+
+        state.NextWay = now + FollowRules.Interval;
+        float gap = 0;
+        bool treats = false;
+        foreach (State other in _states.Values)
+        {
+            if (other.Bot != bot && other.Bot.IsAlive() && other.Bot.LeaderBody() is { } body && bot.HasBody(body))
+            {
+                float distance = Vector3.Distance(bot.Position(), other.Bot.Position());
+                gap = Math.Max(gap, distance);
+                treats |= distance > FollowRules.FallsBehind && now < other.Bot.CareUntil;
+            }
+        }
+
+        if (state.WaitingSince is { } since)
+        {
+            state.Waited += now - since;
+            WaitSeconds += now - since;
+        }
+
+        bool waits = WaitRules.ShouldWait(state.WaitingSince is not null, gap, treats, state.Waited);
+        if (waits && state.WaitingSince is null)
+        {
+            Waits++;
+            navigator.Cancel(bot);
+            bot.Halt();
+        }
+        else if (!waits && state.WaitingSince is not null)
+        {
+            WaitsWorked += WaitRules.ShouldWait(true, gap, treats, 0) ? 0 : 1;
+            navigator.Go(bot, ToUnity(place.Position), now);
+        }
+
+        state.WaitingSince = waits ? now : null;
+        return waits;
     }
 
     /// <returns>Why it is over, or null.</returns>
@@ -912,6 +978,12 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         public Vector3 Way;
         public float NextWay;
 
+        /// <summary>A leader waits for its members: when that was last counted.</summary>
+        public float? WaitingSince;
+
+        /// <summary>Seconds it has waited on this trip.</summary>
+        public float Waited;
+
         /// <summary>The noise it hears now is close enough to stop for.</summary>
         public bool NoiseNear;
 
@@ -934,6 +1006,9 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
         /// <summary>It has just waited out one noise.</summary>
         public bool Listened;
+
+        /// <summary>When it last stopped for a noise.</summary>
+        public float ListenedAt = float.NegativeInfinity;
         public int Failures;
         public bool Visited;
 

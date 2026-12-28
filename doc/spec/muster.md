@@ -47,10 +47,10 @@ If one of the two is missing, Muster stays off and the game spawns as usual. A r
 
 | | Factory | Ground Zero | Reserve | Customs, Interchange, Shoreline, Woods, Lighthouse | Streets |
 |---|---:|---:|---:|---:|---:|
-| Share of a large map | 0.4 | 0.5 | 0.9 | 1 | 1.1 |
+| Share of a large map | 0.4 | 0.64 (0.5 before 0.19.1) | 0.9 | 1 | 1.1 |
 | Fewest PMCs alive | 2 | 3 | 5 | 5 | 6 |
-| Fewest scavs alive | 8 | 10 | 18 | 20 | 22 |
-| Nobody is added above | 14 | 18 | 32 | 35 | 39 |
+| Fewest scavs alive | 8 | 13 | 18 | 20 | 22 |
+| Most bots of all kinds | 10 | 16 | 23 | 25 | 25 |
 
 - Below a number, new groups come until it is reached again: PMCs in groups of 1 to 4 with 30 to 60 s between them (45 to 90 s before 0.15.0), scavs in groups of 1 to 3 with 15 to 30 s. The first pause begins with the loss, so a kill is not replaced in the same moment. Since 0.14.2 the pause is half as long while fewer than half of the wanted number are alive.
 - From 60 s after the start until 5 minutes before the end. An empty large map is full after about 5 minutes.
@@ -58,6 +58,8 @@ If one of the two is missing, Muster stays off and the game spawns as usual. A r
 - All rules for places still count: far from players, out of sight, away from minefields. On small maps the distances between groups shrink with the map.
 - **Measured:** a frame takes about 0.25 ms longer per additional living bot (7.3 ms with 24 bots, 9.2 ms with 32 on Interchange).
 - If many bosses and starting PMCs are alive, the total limit can hold scavs below their number until some die. The report shows for how much of the raid the numbers held.
+
+**Leaders (0.19.5, not tested in a raid).** Our groups arrive bot by bot, so the game names no leader and the members part. When all PMCs or player scavs of a group are there, Outrider makes the first one the leader with the game's own function (`BotHandle.Lead`).
 
 ## The plan of a raid (replaced for refills)
 

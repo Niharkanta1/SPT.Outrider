@@ -13,6 +13,9 @@ internal sealed class Navigator(DangerMap dangers)
     private const float StepAsideDistance = 1.5f;
     private const float SampleRadius = 1;
     private const float ShortestStage = 15;
+
+    /// <summary>Between two corners the ground can lie lower or higher than the straight line.</summary>
+    private const float StageSampleRadius = 3;
     private const float LongWay = 60;
     private const float StopRunningAt = 2;
 
@@ -34,6 +37,9 @@ internal sealed class Navigator(DangerMap dangers)
 
     /// <summary>Partial paths followed because the game found no complete one.</summary>
     public int Stages { get; private set; }
+
+    /// <summary>Times no way was found to the end of a part, so that a shorter part is tried.</summary>
+    public int ShorterStages { get; private set; }
 
     /// <summary>Ways refused because they lead into a minefield or sniper zone.</summary>
     public int Dangerous { get; private set; }
@@ -126,6 +132,8 @@ internal sealed class Navigator(DangerMap dangers)
             bool toGoal = next.Equals(trip.Goal);
             bool found = trip.Bot.MoveTo(next, run: trip.Run);
             Stages += found && !toGoal ? 1 : 0;
+            ShorterStages += found || toGoal ? 0 : 1;
+            trip.Failures = found ? 0 : trip.Failures + 1;
             trip.Journey.Searched(now, found, toGoal ? null : BotHandle.ToCore(next));
             return;
         }
@@ -138,7 +146,7 @@ internal sealed class Navigator(DangerMap dangers)
             return;
         }
 
-        trip.Next = Plan(from, trip.Goal);
+        trip.Next = Plan(from, trip.Goal, StageRules.Share(trip.Failures));
         if (trip.Next is not null)
         {
             // Setting off costs another search, so that waits for a later frame.
@@ -150,7 +158,7 @@ internal sealed class Navigator(DangerMap dangers)
     }
 
     /// <returns>The goal, the end of a useful first part, or null.</returns>
-    private Vector3? Plan(Vector3 from, Vector3 goal)
+    private Vector3? Plan(Vector3 from, Vector3 goal, float share)
     {
         if (!NavMesh.CalculatePath(from, goal, NavMesh.AllAreas, _path) || _path.status == NavMeshPathStatus.PathInvalid)
         {
@@ -169,7 +177,14 @@ internal sealed class Navigator(DangerMap dangers)
             return goal;
         }
 
-        Vector3 end = corners.Length > 0 ? corners[corners.Length - 1] : from;
+        if (corners.Length == 0)
+        {
+            return null;
+        }
+
+        Vec3 cut = StageRules.PointAt(corners.Select(BotHandle.ToCore).ToArray(), share);
+        Vector3 end = NavMesh.SamplePosition(new Vector3(cut.X, cut.Y, cut.Z), out NavMeshHit ground, StageSampleRadius, NavMesh.AllAreas)
+            ? ground.position : corners[corners.Length - 1];
         return Vector3.Distance(from, end) >= ShortestStage ? new Vector3?(end) : null;
     }
 
@@ -186,5 +201,8 @@ internal sealed class Navigator(DangerMap dangers)
     private sealed record Trip(BotHandle Bot, Vector3 Goal, Journey Journey, bool Run)
     {
         public Vector3? Next { get; set; }
+
+        /// <summary>Searches in a row that failed although a way was planned.</summary>
+        public int Failures { get; set; }
     }
 }

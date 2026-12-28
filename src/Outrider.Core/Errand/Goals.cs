@@ -101,7 +101,15 @@ public static class NoiseRules
     public static float Near(Personality who) => 40 + ((100 - who.Aggression) * 0.4f);
 
     /// <summary>For a bot that hurries somewhere: only what happens right next to it counts, gunfire or not.</summary>
-    public static bool MattersInHurry(Personality who, float distance) => distance <= Near(who) * 0.5f;
+    /// <param name="sinceListened">Seconds since it last stopped for a noise. Where many shoot, it would stop every few metres otherwise.</param>
+    public static bool MattersInHurry(Personality who, float distance, float sinceListened) =>
+        distance <= Near(who) * (sinceListened < StaysSettled ? 0.2f : 0.5f);
+
+    /// <summary>Seconds after a stop in which a bot in a hurry stops again only for what is a few steps away.</summary>
+    private const float StaysSettled = 45;
+
+    /// <summary>A bot in a hurry listens this much shorter.</summary>
+    public const float HurriedPatience = 0.5f;
 
     /// <param name="danger">The game marks all gunfire this way, however far away and whoever it is meant for.</param>
     public static bool Matters(Personality who, float distance, bool danger) => distance <= Near(who) * (danger ? 1.5f : 1);
@@ -110,7 +118,7 @@ public static class NoiseRules
 /// <summary>The game often lets the members of a group fall behind when their leader goes far.</summary>
 public static class FollowRules
 {
-    private const float FallsBehind = 25;
+    public const float FallsBehind = 25;
     private const float Together = 10;
 
     /// <summary>A new way is searched when the leader has gone this far from where the last one ends.</summary>
@@ -120,6 +128,23 @@ public static class FollowRules
     public static bool ShouldFollow(bool following, float distance) => distance > (following ? Together : FallsBehind);
 
     public static bool NeedsNewWay(float goalToLeader) => goalToLeader > Drift;
+}
+
+/// <summary>A leader on its way waits for members that fell behind, but not for the whole raid.</summary>
+public static class WaitRules
+{
+    private const float TooFar = 60;
+    private const float CloseAgain = 25;
+    private const float Longest = 45;
+
+    /// <summary>An operation alone takes 70 s.</summary>
+    private const float LongestForWounded = 150;
+
+    /// <param name="gap">To the member farthest behind.</param>
+    /// <param name="treats">Somebody that far behind treats wounds.</param>
+    /// <param name="waited">Seconds spent waiting on this trip so far.</param>
+    public static bool ShouldWait(bool waiting, float gap, bool treats, float waited) =>
+        gap > (waiting ? CloseAgain : TooFar) && waited < (treats ? LongestForWounded : Longest);
 }
 
 /// <summary>Sends somebody to a place of the player's tasks from time to time.</summary>

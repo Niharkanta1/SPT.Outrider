@@ -19,6 +19,7 @@ internal sealed class Muster(MapPlan map, MusterPlanner planner, BotWaves waves,
     /// <summary>The game brings the PMCs of the start together; after this pause all of them are there.</summary>
     private const float SpreadAfter = 1.5f;
     private const float SpreadWithin = 60;
+    private const float LeaderAfter = 1;
     private const float FilledAfter = 300;
     private const float PairInterval = 60;
     private const float SlowFrameMs = 25;
@@ -75,6 +76,7 @@ internal sealed class Muster(MapPlan map, MusterPlanner planner, BotWaves waves,
     public void Update(float now)
     {
         MoveOneApart(now);
+        NameLeader(now);
         if (now < _next)
         {
             return;
@@ -247,6 +249,37 @@ internal sealed class Muster(MapPlan map, MusterPlanner planner, BotWaves waves,
 
         Spread = Spread with { Moved = Spread.Moved + 1 };
         note(FormattableString.Invariant($"Muster: PMC group of {unit.Count} (bot {unit[0].Bot}) moved from {unit[0].Position.X:F0}, {unit[0].Position.Z:F0} to {areas[spot.Area][spot.Points[0]].X:F0}, {areas[spot.Area][spot.Points[0]].Z:F0}, because another one or a player was close"));
+    }
+
+    /// <summary>
+    /// Our groups arrive bot by bot, so the game names no leader for them, and everybody would go its own way.
+    /// PMCs and player scavs need one; scavs guard anyway.
+    /// </summary>
+    private void NameLeader(float now)
+    {
+        BotWaves.Group? group = _groups.Find(entry => entry.Following is null && entry.Error is null && entry.Ready.Count > 1 && entry.Arrived >= entry.Ready.Count
+            && now >= entry.Time + entry.Seconds + LeaderAfter);
+        if (group is null)
+        {
+            return;
+        }
+
+        group.Following = 0;
+        BotHandle[] members = bots.Values.Where(bot => bot.Wanders && bot.IsAlive() && group.Profiles.Contains(bot.ProfileId)).ToArray();
+        if (members.Length < 2)
+        {
+            return;
+        }
+
+        try
+        {
+            group.Following = members[0].Lead(members[1..]);
+            note($"Muster: bot {members[0].Id} leads its group; {group.Following} of {members.Length - 1} follow");
+        }
+        catch (Exception error)
+        {
+            note($"Muster: no leader for the group of bot {members[0].Id}: {error.Message}");
+        }
     }
 
     /// <returns>The number of the bot it follows, or 0.</returns>

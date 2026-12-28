@@ -72,6 +72,7 @@ internal sealed class TendBehaviour : ICombatBehaviour
     public string? Tick(BotHandle bot, float now)
     {
         State state = _states[bot.Id];
+        bot.CareUntil = now + TendRules.OthersWait;
         return state.Recovery!.Tick(bot, now) ? "done"
             : now - state.Since > TendRules.Longest ? "took too long"
             : null;
@@ -86,6 +87,7 @@ internal sealed class TendBehaviour : ICombatBehaviour
         }
 
         bot.StandUp();
+        bot.CareUntil = now;
         if (state.Recovery is { Refused: > 0 } && Refusals.Count < 5)
         {
             Refusals.Add($"bot {bot.Id}: {bot.SurgeryFlags()}");

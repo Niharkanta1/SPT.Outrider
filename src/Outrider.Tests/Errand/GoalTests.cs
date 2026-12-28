@@ -105,8 +105,11 @@ public class GoalTests
     [Fact]
     public void ABotInAHurryStopsOnlyForWhatIsClose()
     {
-        Assert.False(NoiseRules.MattersInHurry(Who(50), 60));
-        Assert.True(NoiseRules.MattersInHurry(Who(50), 20));
+        Assert.False(NoiseRules.MattersInHurry(Who(50), 60, float.PositiveInfinity));
+        Assert.True(NoiseRules.MattersInHurry(Who(50), 20, float.PositiveInfinity));
+        Assert.False(NoiseRules.MattersInHurry(Who(50), 20, 10));
+        Assert.True(NoiseRules.MattersInHurry(Who(50), 8, 10));
+        Assert.True(NoiseRules.MattersInHurry(Who(50), 20, 60));
         Assert.True(NoiseRules.Matters(Who(50), 60, false));
     }
 
@@ -117,6 +120,18 @@ public class GoalTests
         Assert.True(FollowRules.ShouldFollow(false, 30));
         Assert.True(FollowRules.ShouldFollow(true, 20));
         Assert.False(FollowRules.ShouldFollow(true, 8));
+    }
+
+    [Fact]
+    public void LeadersWaitForMembersButNotForever()
+    {
+        Assert.False(WaitRules.ShouldWait(false, 50, false, 0));
+        Assert.True(WaitRules.ShouldWait(false, 70, false, 0));
+        Assert.True(WaitRules.ShouldWait(true, 50, false, 20));
+        Assert.False(WaitRules.ShouldWait(true, 20, false, 20));
+        Assert.False(WaitRules.ShouldWait(true, 70, false, 60));
+        Assert.True(WaitRules.ShouldWait(true, 70, true, 60));
+        Assert.False(WaitRules.ShouldWait(true, 70, true, 200));
     }
 
     [Fact]

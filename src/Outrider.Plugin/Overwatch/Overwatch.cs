@@ -22,10 +22,11 @@ internal sealed class Overwatch : IBotModule
         Flank = new FlankBehaviour(navigator, bots);
         Push = new PushBehaviour(navigator, covers, bots);
         Search = new SearchBehaviour(navigator);
+        Standoff = new StandoffBehaviour(navigator);
         Shelter = new ShelterBehaviour(navigator, covers);
 
         // Most urgent first.
-        _behaviours = [Shelter, Snap, .. pushes ? [Push] : Array.Empty<ICombatBehaviour>(), .. flanks ? [Flank] : Array.Empty<ICombatBehaviour>(), Search, .. peeks ? [Peek] : Array.Empty<ICombatBehaviour>()];
+        _behaviours = [Shelter, Standoff, Snap, .. pushes ? [Push] : Array.Empty<ICombatBehaviour>(), .. flanks ? [Flank] : Array.Empty<ICombatBehaviour>(), Search, .. peeks ? [Peek] : Array.Empty<ICombatBehaviour>()];
         _calm = [Tend, Search, Watch];
     }
 
@@ -42,6 +43,8 @@ internal sealed class Overwatch : IBotModule
     public SearchBehaviour Search { get; }
 
     public ShelterBehaviour Shelter { get; }
+
+    public StandoffBehaviour Standoff { get; }
 
     public SnapBehaviour Snap { get; } = new();
 

@@ -18,6 +18,8 @@ Stop the freezes that failed path searches cause, and move bots safely for the o
 4. A bot that stops getting anywhere searches again, steps aside, and gives up after a fixed number of tries.
 5. The game's slow search is the last resort, once per goal.
 
+**Parts of a long way (0.19.3).** One search covers 100 to 200 m. The end of what it found is at the edge of the search, and a second search to that point often fails. So a part ends after 85 % of the way found, and at 60 and 35 % after failures (`StageRules`).
+
 ## Known facts
 
 - **Measured:** without it, single frames froze for up to about 0.5 s on Customs. No such freeze since.

@@ -335,6 +335,30 @@ internal sealed class BotHandle(BotOwner owner, int id)
     /// <summary>The bot belongs to a group and follows somebody else.</summary>
     public bool HasLeader() => owner.BotFollower is { HaveBoss: true };
 
+    /// <summary>Makes this bot the leader of others in the way the game does it for its own groups.</summary>
+    /// <returns>How many follow it now.</returns>
+    public int Lead(IReadOnlyList<BotHandle> members)
+    {
+        if (owner.Boss is not { } boss || HasLeader())
+        {
+            return 0;
+        }
+
+        // The game itself offers the members of the same group to the new leader here.
+        boss.SetBoss(members.Count);
+        foreach (BotHandle member in members)
+        {
+            if (!member.HasLeader())
+            {
+                boss.OfferSelf(member.AsMember());
+            }
+        }
+
+        return members.Count(member => member.LeaderBody() == Body.Id);
+    }
+
+    private IBotOwner AsMember() => owner.Cast<IBotOwner>();
+
     /// <returns>The raid number of the body it follows, or null.</returns>
     public int? LeaderBody() => owner.BotFollower is { HaveBoss: true } follower ? follower.BossToFollow?.Player()?.Id : null;
 

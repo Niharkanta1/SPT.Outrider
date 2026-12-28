@@ -2,7 +2,7 @@
 
 Everything measured so far, up to 2026-12-28. **Normal raids cover builds up to 0.14.2. 0.17.0 has run in one scripted test only, 0.17.1 in three, 0.18.0 in a cost test, two short raids without a moving player and one normal raid in which combat was off after two minutes, 0.18.1 in two scripted tests, 0.19.0 in three raids of ten minutes without a moving player.**
 
-- 65 raids, about ten hours, on Factory, Customs, Woods, Interchange and Shoreline. All on one computer, two of them on a Fika headless.
+- 70 raids, about ten hours, on Factory, Customs, Woods, Interchange and Shoreline. All on one computer, two of them on a Fika headless.
 - Two raids had an Outrider error. With 0.12.1 the objectives module failed and switched itself off, as it should; fixed in 0.12.2. With 0.18.0 the combat module switched itself off, see "Bots hunting somebody who left"; fixed in 0.18.1.
 - Most raids since 0.8.0 ran in practice mode: the player takes no damage. They say nothing about how hard fights are.
 - No raid was a clean repeat of another. Differences between two raids are hints; only large ones prove something.
@@ -279,6 +279,62 @@ A squad is a leader and those who follow it, and is moved as a whole. The player
 - During fights members still drift to 100 or 150 m and come back afterwards.
 - **Only 1 of 5 groups reached a busy place**, after 198 s (3 in the raid before); 9 of 74 trips got there. PMCs had moved 147 m after five minutes (median). Of the trips, 30 ended because of a close noise, against 18 before. The likely reason is that more PMCs meet earlier: 5 of 14 died within five minutes. Not proven.
 - 9 PMCs alive in minute 5, 8 in minute 9; the bots stayed at 25 most of the time.
+
+## Why few PMCs reach the busy places (three recordings of 0.19.0, 2026-12-28)
+
+| | First | Second | Third |
+|---|---:|---:|---:|
+| Calm PMC time spent on noises | 31% | 28% | 34% |
+| Of that, in stops within 45 s of another stop | 56% | 63% | 83% |
+| PMC time with an enemy within 100 m of the player | 2% | 0% | 18% |
+
+- **A bot forgot that it had just listened** as soon as it walked on, so where many shoot it stopped every few metres.
+- Since 0.19.1 (not yet tested in a raid) a PMC on its way inwards that has stopped once stops again within 45 s only for noises within 8 to 16 m, and listens half as long. Enemies in sight and hits stop it as before.
+- **The test distorts itself:** a player who cannot die and stands still holds squads in endless fights. One squad of the third raid fought for more than five minutes 26 m from the player.
+- The pause between an interrupted trip and the next one is short already (8 to 10 s in the usual case), so starting again sooner would gain little.
+
+## Ground Zero with 16 bots, and duels without end (0.19.1 and 0.19.2, 2026-12-28)
+
+Ten minutes each, the player standing still. No Outrider error in either.
+
+| | 0.19.1 | 0.19.2 |
+|---|---:|---:|
+| PMCs at the start | 10 | 4 |
+| Bots from minute 4 on | 16 | 14 to 16 |
+| Longest time a PMC had an enemy without a break, s | 454 | 82 |
+| Path searches of the game | 135,254 | 6,792 |
+| Members that went after their leader | never | 2 times |
+| PMC groups that reached a busy place | 2 | 2 |
+| Whole frame / Outrider, ms | 5.4 / 0.056 | 5.2 / 0.020 |
+
+- **Found in the first: duels without end.** Two PMCs and a scav saw each other at 80 m and shot from cover for more than five minutes without effect, probably through armoured glass. "Shoot at once" of Outrider joined in every ten seconds.
+- Since 0.19.2 (`StandoffBehaviour`) a bot moves after 25 to 45 s with the same enemy, from the same place, without a hit on either side. In the second raid that happened 3 times, after 34 s on average, and all 3 got to their new place.
+- **Found in the first: followers were left alone.** On Ground Zero the game runs calm followers with the layer `PatrolFollower`, which Outrider did not take for calm.
+- Long treatments (up to 136 s) are real: about 7 s per wound, and the game makes an operation on a leg last 70 s.
+- The two raids had different numbers of PMCs, so only the differences that follow from the changes count.
+
+## Long ways, waiting leaders and members sent away (0.19.2 to 0.19.4, 2026-12-28)
+
+Ten minutes each in daylight, the player standing still. No Outrider error and no native error in any of them.
+
+| | Customs 0.19.2 | Customs 0.19.3 | Interchange 0.19.4 |
+|---|---:|---:|---:|
+| PMCs at the start | 6 | 10 | 4 |
+| Trips begun / arrived | 21 / 2 | 26 / 9 | 38 / 1 |
+| Trips without a way | 9 | 4 | 1 |
+| PMC groups that reached a busy place | 1 | 3 | 1 |
+| Calm members from their leader, m | 58 | 14 | 14 |
+| Calm PMC time spent on noises | 13 % | 17 % | 22 % |
+| Whole frame / Outrider, ms | 5.6 / 0.032 | 8.6 / 0.054 | 5.8 / 0.026 |
+
+- **Noises:** 13 to 22 % of the calm time, against 28 to 34 % in the three Customs raids with 0.19.0.
+- **Found: long ways failed at their first part.** One search covers only part of a long way. Outrider sent the bot to its very end, at the edge of the search, where the next search often failed. Since 0.19.3 (`StageRules`) a part ends after 85 % of the way, and after a failure at 60 and 35 %. No shorter part was needed in the two raids since.
+- **Found: a leader left its companion behind,** which healed for two minutes; they were about 500 m apart. Since 0.19.3 (`WaitRules`) leaders wait up to 45 s, or 150 s for somebody who treats wounds. Of 4 waits only 1 ended with everybody close; on Customs the next point was the reason.
+- **Found: the game sends calm members to a point** (layer `PcReq:goToPoint`), up to 150 m from their leader and for minutes. Since 0.19.4 they go back to their leader. It did not happen on Interchange, so this is not confirmed.
+- **Found: PMC groups that come later have no leader,** so every member goes its own way. Changed in 0.19.5 (`BotHandle.Lead`), not tested in a raid.
+- On Interchange most trips ended because of a fight; every new start counts as a trip. PMCs reached the inside of the mall. Nobody is counted as having got to one of the seven hot zones.
+- On Interchange at least 5 PMCs were alive for only 65 % of the time.
+- The raids had different numbers of PMCs and different maps, so they show a direction only.
 
 ## Cost, raid by raid
 

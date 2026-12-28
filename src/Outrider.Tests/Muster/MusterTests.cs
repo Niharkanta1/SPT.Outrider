@@ -189,6 +189,13 @@ public sealed class MusterTests
         Assert.Equal([10, 16], SpreadRules.TooClose(bots, [], 80).SelectMany(unit => unit).Select(bot => bot.Bot));
     }
 
+    [Theory]
+    [InlineData("Sandbox", 16)]
+    [InlineData("Sandbox_high", 16)]
+    [InlineData("factory4_day", 10)]
+    [InlineData("bigmap", 25)]
+    public void SmallMapsHoldFewerBots(string map, int most) => Assert.Equal(most, MapPlan.For(map, new MusterSettings())!.MostBots);
+
     [Fact]
     public void AreasTakeTurns() =>
         Assert.True(MusterPlaces.Score(new(250, 0, 0), 80, [default], [], [], () => 0.5f) > MusterPlaces.Score(new(250, 0, 0), 80, [default], [], [], () => 0.5f, uses: 1));
@@ -224,7 +231,7 @@ public sealed class MusterTests
 
     [Theory]
     [InlineData("factory4_day", 2, 8)]
-    [InlineData("sandbox", 3, 10)]
+    [InlineData("sandbox", 3, 13)]
     [InlineData("rezervbase", 5, 18)]
     [InlineData("Woods", 5, 20)]
     [InlineData("TarkovStreets", 6, 22)]

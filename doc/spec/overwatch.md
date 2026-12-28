@@ -108,6 +108,10 @@ The game's own holding after a sound already looks like this.
 - **Afterwards** a bolder, healthy bot goes there and searches as in 3. A careful or hurt one, or a scav too far from its post, stays and watches that direction for 15 to 40 s. Once per piece of news.
 - **Any enemy it notices, the old or a new one, ends this at once**, and the bot fights.
 
+### 10. Leave a useless place (built in 0.19.2; 8 of 10 worked in four raids)
+
+Two bots can see each other and shoot for minutes without effect, for example through armoured glass. After 25 to 45 s with the same enemy, from the same place and without a hit on either side, a bot moves: bold ones go round the enemy, the others go aside or back. Code: `Standoff.cs`, `StandoffBehaviour.cs`.
+
 ## Rules against odd behaviour
 
 - After each behaviour a pause: 15 s for cover, 60 s for retreat, 30 s for search, 5 s after contact.

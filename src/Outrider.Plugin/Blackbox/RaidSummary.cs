@@ -133,6 +133,8 @@ internal static class RaidSummary
             Row("Player scavs with the skills of PMCs", fights.Characters.PlayerScavs, fights.Characters.PlayerScavs, "");
             FlankBehaviour flank = fights.Flank;
             Row("Go round the side", flank.Started, flank.Good, $"good: got there or saw the target; ended: {List(flank.Ends)}");
+            StandoffBehaviour standoff = fights.Standoff;
+            Row("Leave a useless place", standoff.Started, standoff.Good, $"good: got to the new place or saw the target from there; duels without effect lasted {standoff.Lasted.Average:F0} s before; no other place {standoff.NoPlace}; ended: {List(standoff.Ends)}");
             Row("Groups with a character", fights.Squads.Styles.Values.Sum(style => style.Groups), fights.Squads.Styles.Values.Sum(style => style.Groups), $"{string.Join(", ", fights.Squads.Styles.Select(pair => $"{pair.Key} {pair.Value.Groups} ({pair.Value.Members} bots)"))}; lost half their people: {fights.Squads.Broken}");
             Row("Watch for a remembered enemy", fights.Watch.Started, fights.Watch.Started - fights.Watch.Ends.GetValueOrDefault("died"), List(fights.Watch.Ends));
             PeekBehaviour peek = fights.Peek;
@@ -156,6 +158,7 @@ internal static class RaidSummary
         {
             Row("PMCs reach a busy place", (int)errand.BusyAfter.Count, (int)errand.BusyAfter.Count, $"groups; {errand.BusyAfter.Average:F0} s after they came on average, {errand.BusyAfter.Max:F0} s at most; hot zones, richest loot, homes of bosses");
             Row("Members go after their leader", errand.CatchUps, errand.CatchUps, $"calm members are {errand.Gaps.Average:F0} m from their leader on average");
+            Row("Leaders wait for members", errand.Waits, errand.WaitsWorked, $"good: everybody was close again; {errand.WaitSeconds:F0} s in all");
             Row("Trips", errand.Trips, errand.Reached, $"good: got there; no way {errand.Unreachable}; asleep {errand.Asleep}; went on early, nothing left to loot {errand.CutShort}");
             var tasks = errand.Places.Where(place => place.Kind == PlaceKind.PlayerTask).ToArray();
             foreach ((string purpose, (int begun, int reached)) in errand.Purposes.OrderBy(pair => pair.Key))
@@ -454,7 +457,7 @@ internal static class RaidSummary
             }
 
             Line($"- Bots freed while moving: {raid.Navigator.Recoveries}; longest queue for a path search: {raid.Navigator.LongestQueue}");
-            Line($"- Partial paths followed on long ways: {raid.Navigator.Stages}");
+            Line($"- Partial paths followed on long ways: {raid.Navigator.Stages}; shortened after a failed search: {raid.Navigator.ShorterStages}");
             Line($"- Minefields and sniper zones on the map: {raid.Navigator.KnownDangers}; ways refused because of them: {raid.Navigator.Dangerous}");
         }
 

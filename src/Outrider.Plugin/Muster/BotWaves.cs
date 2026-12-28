@@ -197,6 +197,9 @@ internal sealed class BotWaves(Func<BotsController?> controller, Action<string> 
 
         public int Arrived { get; set; }
 
+        /// <summary>Members that follow the first one; null until everybody is there.</summary>
+        public int? Following { get; set; }
+
         /// <summary>From the order until the last bot was there.</summary>
         public float Seconds { get; set; }
 

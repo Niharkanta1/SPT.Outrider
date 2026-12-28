@@ -3,14 +3,17 @@ namespace Outrider.Core;
 public static class NativeLayers
 {
     /// <summary>The game's calm behaviours. Anything else, such as a sound to check, is more important.</summary>
-    public static bool IsPatrol(string? layer) => layer is "LootPatrol" or "LootPatrolExtended" or "PatrolAssault";
+    public static bool IsPatrol(string? layer) => layer is "LootPatrol" or "LootPatrolExtended" or "PatrolAssault" or "PatrolFollower" or "PatrolFollowerExtended";
 
     /// <summary>The game's behaviours for a bot that heard something but has no enemy. "Simple Target" is what scavs use.</summary>
     public static bool IsNoise(string? layer) => 
         layer is "AdvAssaultTarget" or "AdvAssaultTargetExtended" or "Simple Target" or "Simple Target Extended";
 
-    /// <summary>Things a hurt bot can do later: patrolling, looting bodies ("Utility peace") and listening to a noise.</summary>
-    public static bool CanWait(string? layer) => IsPatrol(layer) || IsNoise(layer) || layer is "Utility peace" or "Utility peace Extended";
+    /// <summary>The game sends a calm squad member to a point, up to 150 m from its leader and for minutes.</summary>
+    public static bool IsSent(string? layer) => layer is "PcReq:goToPoint";
+
+    /// <summary>Things a hurt bot can do later: patrolling, looting bodies ("Utility peace"), listening to a noise and going where it is sent.</summary>
+    public static bool CanWait(string? layer) => IsPatrol(layer) || IsNoise(layer) || IsSent(layer) || layer is "Utility peace" or "Utility peace Extended";
 }
 
 public enum BotGroup

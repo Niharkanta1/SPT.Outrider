@@ -21,7 +21,7 @@ public sealed record MapPlan(int LeastPmcs, int LeastScavs, int MostBots, float 
         (float size, float distance) = map.ToLowerInvariant() switch
         {
             "factory4_day" or "factory4_night" => (0.4f, 40),
-            "sandbox" or "sandbox_high" => (0.5f, 80),
+            "sandbox" or "sandbox_high" => (0.64f, 80),
             "rezervbase" => (0.9f, 80),
             "bigmap" or "interchange" => (1, 80),
             "shoreline" or "woods" or "lighthouse" => (1, 120),
