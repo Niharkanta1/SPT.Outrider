@@ -22,6 +22,10 @@ public static class HotZones
 {
     private const float SamePlace = 15;
     private const float HighestPull = 10;
+    private const float Radius = 20;
+
+    /// <summary>Less than a floor.</summary>
+    private const float Height = 4;
 
     /// <summary>Marked by hand on the map itself. The names say what lies there; only the places and their order count.</summary>
     private static readonly Dictionary<string, HotSpot[]> BuiltIn = new(StringComparer.OrdinalIgnoreCase)
@@ -49,6 +53,10 @@ public static class HotZones
             .Select(spot => spot with { Weight = Pull(spot, pull) })
             .ToArray();
     }
+
+    /// <summary>Whether somebody is at the zone, on the same floor.</summary>
+    public static bool IsAt(Vec3 body, Vec3 zone) =>
+        Math.Abs(body.Y - zone.Y) <= Height && new Vec3(body.X, zone.Y, body.Z).DistanceTo(zone) <= Radius;
 
     /// <summary>Priority 1 attracts twice as much as a place without priority, 6 the same, 7 a little less.</summary>
     public static float Pull(HotSpot spot, HotZonePull pull) =>

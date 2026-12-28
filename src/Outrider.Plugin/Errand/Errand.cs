@@ -45,6 +45,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     /// <summary>The game has filled its loot by then, and all bosses of the start are there.</summary>
     private const float ReadLootAt = 8;
     private const float WatchInterval = 10;
+    private const float ZoneInterval = 2;
     private const float AirdropLasts = 900;
 
     /// <summary>An airdrop is about as big as this many cells; decides how long a bot kneels at it.</summary>
@@ -66,6 +67,8 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     private ErrandPlanner? _planner;
     private bool _lootRead;
     private float _nextWatch;
+    private float _nextZones;
+    private readonly List<ErrandPlace> _zones = [];
 
     public ModuleId Id => ModuleId.Errand;
 
@@ -123,6 +126,9 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     /// <summary>Hot zones on this map, built-in ones and those of the user.</summary>
     public int HotSpotsUsed { get; private set; }
 
+    /// <summary>PMCs that were at each hot zone, for whatever reason. Many get there fighting, so that their trip never ends.</summary>
+    public Dictionary<string, HashSet<int>> ZoneGuests { get; } = [];
+
     public int VisitsSent { get; private set; }
 
     /// <summary>Times a PMC set out again early, because nothing was left to loot.</summary>
@@ -149,7 +155,9 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             return false;
         }
 
-        _planner.Add(new ErrandPlace(Places.Count, spot.Name, BotHandle.ToCore(ground)) { Kind = PlaceKind.Favourite, Weight = spot.Weight, Hot = true });
+        var zone = new ErrandPlace(Places.Count, spot.Name, BotHandle.ToCore(ground)) { Kind = PlaceKind.Favourite, Weight = spot.Weight, Hot = true };
+        _planner.Add(zone);
+        _zones.Add(zone);
         HotSpotsUsed++;
         return true;
     }
@@ -389,6 +397,12 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     public void Update(float now)
     {
         departures.Update();
+        if (now >= _nextZones)
+        {
+            _nextZones = now + ZoneInterval;
+            WatchZones(now);
+        }
+
         if (_planner is null || now < _nextWatch)
         {
             return;
@@ -697,6 +711,53 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
     private string Values() => _clusters.Count == 0 ? "unknown"
         : FormattableString.Invariant($"{_clusters.Values.Min(cluster => cluster.EvaluatedCostRuntime):F0} to {_clusters.Values.Max(cluster => cluster.EvaluatedCostRuntime):F0}");
+
+    /// <summary>A fight often breaks out right at a hot zone. Whoever got there has been there, also when the trip did not end in peace.</summary>
+    private void WatchZones(float now)
+    {
+        if (_zones.Count == 0)
+        {
+            return;
+        }
+
+        foreach (State state in _states.Values)
+        {
+            if (!state.Bot.Wanders || !state.Bot.IsAlive())
+            {
+                continue;
+            }
+
+            Vec3 body = BotHandle.ToCore(state.Bot.Position());
+            foreach (ErrandPlace zone in _zones)
+            {
+                if (!HotZones.IsAt(body, zone.Position))
+                {
+                    continue;
+                }
+
+                if (!ZoneGuests.TryGetValue(zone.Name, out HashSet<int>? guests))
+                {
+                    ZoneGuests.Add(zone.Name, guests = []);
+                }
+
+                guests.Add(state.Bot.Id);
+                bool stopped = state.Place == zone && !state.Active;
+                if (stopped && !state.Visited)
+                {
+                    state.Visited = true;
+                    Reached++;
+                    Tally(state, 0, 1);
+                    _planner!.Arrived(zone);
+                }
+
+                if (state.Inwards && (stopped || !state.Calm))
+                {
+                    state.Inwards = false;
+                    BusyAfter.Add(now - state.Arrived);
+                }
+            }
+        }
+    }
 
     /// <summary>Everybody on the map can see an airdrop come down. It counts once it lies still.</summary>
     private void WatchAirdrops(float now)

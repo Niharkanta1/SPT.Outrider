@@ -27,6 +27,14 @@ public class HotSpotTests
         Assert.Empty(file.For("unknown"));
     }
 
+    [Theory]
+    [InlineData(-1.7f, 27.2f, -44.6f, true)]
+    [InlineData(-12, 27, -44, true)]
+    [InlineData(-3, 37, -44, false)]
+    [InlineData(30, 27, -44, false)]
+    public void Somebody_close_by_on_the_same_floor_is_at_the_zone(float x, float y, float z, bool expected) =>
+        Assert.Equal(expected, HotZones.IsAt(new Vec3(x, y, z), new Vec3(-3.6f, 27.2f, -43.8f)));
+
     [Fact]
     public void A_higher_priority_attracts_more()
     {

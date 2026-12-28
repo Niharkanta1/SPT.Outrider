@@ -66,7 +66,7 @@ internal static class RaidSummary
         line($"");
         line($"## Bot placement");
         line($"");
-        line($"- Wanted alive: at least {muster.Map.LeastPmcs} PMCs and {muster.Map.LeastScavs} scavs; at most {muster.Map.MostBots} bots of all kinds, bosses included; at least {muster.Map.Distance:F0} m from players");
+        line($"- Wanted alive: at least {muster.Map.LeastPmcs} PMCs (refills keep {muster.Map.KeptPmcs}) and {muster.Map.LeastScavs} scavs; at most {muster.Map.MostBots} bots of all kinds, bosses included; at least {muster.Map.Distance:F0} m from players");
         line($"- Most bots at once after the first minute: {muster.Peak}; distant scavs that left to keep the limit: {muster.SentAway}");
         line($"- PMC groups at the start: {muster.Spread.Groups}; too close to another one or to a player: {muster.Spread.TooClose}; moved apart: {muster.Spread.Moved}");
         var kept = muster.Kept;
@@ -168,7 +168,7 @@ internal static class RaidSummary
 
             Row("PMCs and player scavs go home", errand.Departures.Began, errand.Departures.Left.Count, $"good: left the raid, with companions; usable exits {errand.Departures.Count}; not usable: {string.Join(", ", errand.Departures.Refused)}; failed {errand.Departures.Failed}; {string.Join(", ", errand.Departures.Left.Values.GroupBy(exit => exit).Select(group => $"{group.Key} {group.Count()}"))}");
             Row("Airdrops", errand.Airdrops, errand.CrateEnds.GetValueOrDefault("took something"), $"good: bots that took something; {List(errand.CrateEnds)}");
-            Row("Hot zones", errand.HotSpotsUsed, errand.Places.Count(place => place is { Kind: PlaceKind.Favourite, Visits: > 0 }), "good: somebody got there");
+            Row("Hot zones", errand.HotSpotsUsed, errand.ZoneGuests.Count, $"good: a PMC was there, also in a fight; trips that got there {errand.Places.Where(place => place.Kind == PlaceKind.Favourite).Sum(place => place.Visits)}; PMCs: {string.Join(", ", errand.ZoneGuests.Select(zone => $"{zone.Key} {zone.Value.Count}"))}");
             Row("Your task places", tasks.Length, tasks.Count(place => place.Visits > 0), $"good: somebody got there; bots sent {errand.VisitsSent}");
             Row("Noises let go", errand.Noises.Old + errand.Noises.Distant, errand.Noises.Old, $"good: the bot had listened long enough; the other {errand.Noises.Distant} were too far away to stop it");
             Row("Scavs went to guard", errand.ReturnsToPost, errand.ReturnsToPost, FormattableString.Invariant($"farthest calm scav {errand.FarthestCalmScav:F0} m from its post"));

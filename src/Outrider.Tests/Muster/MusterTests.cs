@@ -63,7 +63,7 @@ public sealed class MusterTests
         }
 
         // The last PMC group comes whole, so there may be a few more than the least.
-        Assert.InRange(pmcs, 5, 8);
+        Assert.InRange(pmcs, 6, 9);
         Assert.Equal(25, pmcs + scavs);
     }
 
@@ -134,10 +134,10 @@ public sealed class MusterTests
     public void AKillIsNotReplacedAtOnce()
     {
         var planner = new MusterPlanner(Customs, Length, () => 0);
-        Assert.Null(planner.Next(new MusterView(1000, 5, 20, 25, false)));
-        Assert.Null(planner.Next(new MusterView(1005, 5, 19, 24, false)));
-        Assert.Null(planner.Next(new MusterView(1015, 5, 19, 24, false)));
-        Assert.Equal(new MusterOrder(BotGroup.Scav, 1, "too few scavs"), planner.Next(new MusterView(1020, 5, 19, 24, false)));
+        Assert.Null(planner.Next(new MusterView(1000, 6, 20, 26, false)));
+        Assert.Null(planner.Next(new MusterView(1005, 6, 19, 24, false)));
+        Assert.Null(planner.Next(new MusterView(1015, 6, 19, 24, false)));
+        Assert.Equal(new MusterOrder(BotGroup.Scav, 1, "too few scavs"), planner.Next(new MusterView(1020, 6, 19, 24, false)));
     }
 
     [Fact]
@@ -149,6 +149,50 @@ public sealed class MusterTests
             Assert.Null(planner.Next(new MusterView(time, 0, 0, 0, true)));
             Assert.Null(planner.Next(new MusterView(time, 2, 2, Customs.MostBots, false)));
         }
+    }
+
+    [Theory]
+    [InlineData("Interchange", 5, 6)]
+    [InlineData("Sandbox", 3, 4)]
+    [InlineData("factory4_day", 2, 2)]
+    public void OnePmcMoreThanTheLeastLivesExceptOnTheSmallestMap(string map, int least, int kept)
+    {
+        MapPlan plan = MapPlan.For(map, new MusterSettings())!;
+        Assert.Equal((least, kept), (plan.LeastPmcs, plan.KeptPmcs));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void AtLeastFivePmcsLiveNearlyAllTheTime(int seed)
+    {
+        // As on Interchange: a PMC lives about 11 minutes, and a group needs 5 s to arrive.
+        var random = new Random(seed);
+        int enough = 0;
+        int looks = 0;
+        for (int raid = 0; raid < 40; raid++)
+        {
+            var planner = new MusterPlanner(Customs, Length, random.NextSingle);
+            (int pmcs, int scavs, int coming) = (4, 18, 0);
+            for (float time = 0; time < Length - 900; time += 5)
+            {
+                (pmcs, coming) = (pmcs + coming, 0);
+                pmcs -= Enumerable.Range(0, pmcs).Count(_ => random.NextSingle() < 5 / 680f);
+                scavs -= random.Next(8) == 0 ? 1 : 0;
+                var view = new MusterView(time, pmcs, scavs, pmcs + scavs, false);
+                scavs -= Math.Min(scavs, Math.Min(5, planner.Surplus(view)));
+                if (planner.Next(view with { Scavs = scavs, All = pmcs + scavs }) is { } order)
+                {
+                    (coming, scavs) = order.Kind == BotGroup.Pmc ? (order.Size, scavs) : (0, scavs + order.Size);
+                }
+
+                looks += time > 300 ? 1 : 0;
+                enough += time > 300 && pmcs >= Customs.LeastPmcs ? 1 : 0;
+            }
+        }
+
+        Assert.InRange(enough / (float)looks, 0.9f, 1);
     }
 
     [Fact]
@@ -168,7 +212,7 @@ public sealed class MusterTests
         var planner = new MusterPlanner(Customs, Length, () => 0);
         Assert.Equal(6, planner.Surplus(new MusterView(20, 9, 18, 31, false)));
         Assert.Equal(0, planner.Surplus(new MusterView(20, 0, 20, 25, false)));
-        Assert.Equal(0, planner.Surplus(new MusterView(500, 5, 16, 25, false)));
+        Assert.Equal(0, planner.Surplus(new MusterView(500, 6, 15, 25, false)));
         Assert.Equal(1, planner.Surplus(new MusterView(500, 3, 18, 25, false)));
         Assert.Equal(0, planner.Surplus(new MusterView(1600, 3, 18, 25, false)));
     }
@@ -305,7 +349,7 @@ public sealed class MusterTests
         var orders = new List<(float Time, MusterOrder Order)>();
         for (float time = 0; time < Length; time += 5)
         {
-            if (planner.Next(new MusterView(time, 5, 10, 15, false)) is { } order)
+            if (planner.Next(new MusterView(time, 6, 10, 16, false)) is { } order)
             {
                 orders.Add((time, order));
             }

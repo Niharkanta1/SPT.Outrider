@@ -49,10 +49,12 @@ If one of the two is missing, Muster stays off and the game spawns as usual. A r
 |---|---:|---:|---:|---:|---:|
 | Share of a large map | 0.4 | 0.64 (0.5 before 0.19.1) | 0.9 | 1 | 1.1 |
 | Fewest PMCs alive | 2 | 3 | 5 | 5 | 6 |
+| PMCs that refills keep (0.19.6) | 2 | 4 | 6 | 6 | 7 |
 | Fewest scavs alive | 8 | 13 | 18 | 20 | 22 |
 | Most bots of all kinds | 10 | 16 | 23 | 25 | 25 |
 
 - Below a number, new groups come until it is reached again: PMCs in groups of 1 to 4 with 30 to 60 s between them (45 to 90 s before 0.15.0), scavs in groups of 1 to 3 with 15 to 30 s. The first pause begins with the loss, so a kill is not replaced in the same moment. Since 0.14.2 the pause is half as long while fewer than half of the wanted number are alive.
+- **One PMC in reserve (0.19.6, not tested in a raid).** Refills began only when fewer than the least were alive, so every death left too few for 35 to 148 s. On Interchange at least 5 PMCs were alive for 60 to 65 % of the time after minute 5. Now a group comes when fewer than 6 are alive (`MapPlan.KeptPmcs`). A simulation with the death rate of four raids gives 95 to 97 %, and about one PMC more on average; scavs make room, because the limit of all bots stays. Factory keeps its 2.
 - From 60 s after the start until 5 minutes before the end. An empty large map is full after about 5 minutes.
 - Both numbers are settings (0 to 12 and 0 to 30). There is no limit per raid any more.
 - All rules for places still count: far from players, out of sight, away from minefields. On small maps the distances between groups shrink with the map.

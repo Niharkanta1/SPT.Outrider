@@ -65,7 +65,7 @@ internal sealed class PluginSettings
         LootTime = config.Bind("Looting", "Looting time, percent", 100,
             new ConfigDescription("100: 5 to 20 s for a container or a body, longer for bigger containers and backpacks. 0: as fast as the game does it. Needs Magpie. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 300)));
         LeastPmcs = config.Bind("Placement", "Fewest PMCs alive", 5,
-            new ConfigDescription("When fewer PMCs are alive, new groups come, far from you and out of sight. The number is for a large map; Factory gets 40 percent of it, Ground Zero 50, Reserve 90, Streets 110. Stops 5 minutes before the end. 0: none. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 12)));
+            new ConfigDescription("New PMC groups come, far from you and out of sight, so that at least this many are alive. From 3 on Outrider keeps one more, because a new group needs a minute or more. The number is for a large map; Factory gets 40 percent of it, Ground Zero 64, Reserve 90, Streets 110. Stops 15 minutes before the end. 0: none. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 12)));
         LeastScavs = config.Bind("Placement", "Fewest scavs alive", 20,
             new ConfigDescription("The same for scavs, as far as the limit of all bots leaves room.", new AcceptableValueRange<int>(0, 30)));
         MostBots = config.Bind("Placement", "Most bots alive", 25,

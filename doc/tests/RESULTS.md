@@ -332,8 +332,8 @@ Ten minutes each in daylight, the player standing still. No Outrider error and n
 - **Found: a leader left its companion behind,** which healed for two minutes; they were about 500 m apart. Since 0.19.3 (`WaitRules`) leaders wait up to 45 s, or 150 s for somebody who treats wounds. Of 4 waits only 1 ended with everybody close; on Customs the next point was the reason.
 - **Found: the game sends calm members to a point** (layer `PcReq:goToPoint`), up to 150 m from their leader and for minutes. Since 0.19.4 they go back to their leader. It did not happen on Interchange, so this is not confirmed.
 - **Found: PMC groups that come later have no leader,** so every member goes its own way. Changed in 0.19.5 (`BotHandle.Lead`), not tested in a raid.
-- On Interchange most trips ended because of a fight; every new start counts as a trip. PMCs reached the inside of the mall. Nobody is counted as having got to one of the seven hot zones.
-- On Interchange at least 5 PMCs were alive for only 65 % of the time.
+- On Interchange most trips ended because of a fight; every new start counts as a trip. PMCs reached the inside of the mall. Nobody was counted as having got to one of the seven hot zones, **but that was a mistake of the report:** 5 of 12 PMCs came within 20 m of zone 1 on the same floor, one of them also of zones 4 and 5. One on its way to zone 1 got within 2 m, then a fight ended its trip. In the 37-minute raid of 2026-12-27 PMCs were at five of the seven zones. Since 0.19.6 such visits count; not tested in a raid.
+- On Interchange at least 5 PMCs were alive for only 65 % of the time (60 % in the 37-minute raid of 2026-12-27). A new group was ordered only after the number had fallen below 5. Since 0.19.6 one PMC more is kept (`pmc_refill.py`: 95 to 97 % in a simulation); not tested in a raid.
 - The raids had different numbers of PMCs and different maps, so they show a direction only.
 
 ## Cost, raid by raid

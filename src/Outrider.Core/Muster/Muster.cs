@@ -9,12 +9,20 @@ public enum HostilityChoice
 }
 
 /// <summary>How many bots a map should have.</summary>
-/// <param name="LeastPmcs">Living PMCs below which a new group comes.</param>
-/// <param name="LeastScavs">The same for scavs.</param>
+/// <param name="LeastPmcs">PMCs that should always be alive.</param>
+/// <param name="LeastScavs">Living scavs below which a new group comes.</param>
 /// <param name="MostBots">Living bots of all kinds, bosses included. Above it distant scavs leave.</param>
 /// <param name="Distance">Metres that a new bot keeps from every player.</param>
 public sealed record MapPlan(int LeastPmcs, int LeastScavs, int MostBots, float Distance)
 {
+    private const int SmallestWithReserve = 3;
+
+    /// <summary>
+    /// PMCs that refills keep alive. A replacement takes a minute or more, so on all but the smallest maps one more than the least
+    /// lives; otherwise every death would leave too few.
+    /// </summary>
+    public int KeptPmcs => LeastPmcs >= SmallestWithReserve ? LeastPmcs + 1 : LeastPmcs;
+
     /// <returns>Null for maps with their own rules, such as the Lab. Muster leaves those alone.</returns>
     public static MapPlan? For(string map, MusterSettings settings)
     {
@@ -69,7 +77,7 @@ public sealed class MusterPlanner(MapPlan map, float raidLength, Func<float> dic
 
     /// <summary>From here on PMCs go to the exits, so new ones would turn round at once.</summary>
     private readonly float _goingHome = ExitRules.Begin(raidLength, new ExitSettings());
-    private readonly Refill _pmcs = new(BotGroup.Pmc, map.LeastPmcs, PmcGroups.Shares, 30, 60, "too few PMCs", whole: true);
+    private readonly Refill _pmcs = new(BotGroup.Pmc, map.KeptPmcs, PmcGroups.Shares, 30, 60, "too few PMCs", whole: true);
     private readonly Refill _scavs = new(BotGroup.Scav, map.LeastScavs, ScavSizes, 15, 30, "too few scavs");
 
     /// <returns>One group to bring now, or null.</returns>
@@ -91,7 +99,7 @@ public sealed class MusterPlanner(MapPlan map, float raidLength, Func<float> dic
     /// <summary>Room for the whole group that comes next.</summary>
     private int WantedPmcs(in MusterView view) => MissingPmcs(view) > 0 ? _pmcs.Wanted : 0;
 
-    private int MissingPmcs(in MusterView view) => view.Time < _goingHome ? Math.Max(0, map.LeastPmcs - view.Pmcs) : 0;
+    private int MissingPmcs(in MusterView view) => view.Time < _goingHome ? Math.Max(0, map.KeptPmcs - view.Pmcs) : 0;
 
     private MusterOrder AsPlayers(MusterOrder scavs, float now) => playerScavs > 0 && now >= raidLength * PlayerScavsFrom && now < _goingHome && dice() * 100 < playerScavs
         ? scavs with { Size = Math.Min(scavs.Size, MostPlayerScavs), Reason = "player scavs", PlayerScavs = true } : scavs;
