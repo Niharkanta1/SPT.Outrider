@@ -198,6 +198,50 @@ public sealed class HostilityDice(HostilityPlan plan, Func<float> dice)
     }
 }
 
+/// <summary>
+/// Decides whether two PMC squads of the same side fight. The larger one sets the chance: the more people there are,
+/// the less likely all of them let the others pass.
+/// </summary>
+public sealed class SquadDice(Func<float> dice)
+{
+    private readonly Dictionary<long, int> _sizes = [];
+    private readonly Dictionary<(long, long), (float Roll, bool Enemies)> _pairs = [];
+
+    public (int Decided, int Enemies) Pairs => (_pairs.Count, _pairs.Values.Count(pair => pair.Enemies));
+
+    /// <summary>Percent.</summary>
+    public static int Chance(int largerSquad) => largerSquad switch
+    {
+        <= 1 => 85,
+        <= 3 => 95,
+        _ => 100,
+    };
+
+    /// <summary>A squad arrives one by one and loses people later, so its largest size counts.</summary>
+    public void See(long squad, int size) => _sizes[squad] = Math.Max(size, _sizes.GetValueOrDefault(squad));
+
+    /// <summary>
+    /// The same answer both ways. One roll per pair is kept, so squads that let each other pass can only
+    /// turn into enemies when one of them grows, never back.
+    /// </summary>
+    public bool AreEnemies(long one, long other)
+    {
+        if (one == other)
+        {
+            return false;
+        }
+
+        (long, long) key = one < other ? (one, other) : (other, one);
+        float roll = _pairs.TryGetValue(key, out var known) ? known.Roll : dice() * 100;
+
+        // The game's random number can be exactly 1.
+        int chance = Chance(Math.Max(_sizes.GetValueOrDefault(one), _sizes.GetValueOrDefault(other)));
+        bool enemies = chance >= 100 || roll < chance;
+        _pairs[key] = (roll, enemies);
+        return enemies;
+    }
+}
+
 /// <summary>Judges a spawn point by distances alone. Whether a player sees it is the caller's check.</summary>
 public static class MusterPlaces
 {

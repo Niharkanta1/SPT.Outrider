@@ -31,6 +31,7 @@ Decided by the user (2026-12-27): a PMC always has a goal, and scavs mostly guar
 - Bots know where a boss **lives**, not where he is. Everybody may know of an airdrop for 15 minutes.
 - Followers of a group go with their leader.
 - **Leaders wait (0.19.3).** On its way a leader stops when a member is more than 60 m behind, until everybody is within 25 m: at most 45 s per trip, or 150 s while that member treats wounds.
+- **Going home (0.19.8, not tested in a raid).** On the way to an exit a PMC ignores noises as it does on the way inwards, waits for members at most 20 s in all, and stops to treat itself only when it bleeds, has lost a leg or has less than 60% health.
 - **Members sent away by the game (0.19.4, not confirmed).** The game sends calm members to a point far from their leader (`PcReq:goToPoint`). More than 25 m away they go back to the leader.
 - An airdrop is searched with the game's own looting code (0.14.0, not tested in a raid).
 

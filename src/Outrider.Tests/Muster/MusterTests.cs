@@ -118,8 +118,8 @@ public sealed class MusterTests
     [Fact]
     public void GroupsOfTheStartGrowButPmcsDoNot()
     {
-        Assert.Equal("0,0,0,0,0,1,1,1,1,1,1,1,2,2,2,2,2,3,3,3", PmcGroups.Followers);
-        Assert.Equal(2.3f, PmcGroups.Average, 3);
+        Assert.Equal("0,0,0,0,0,0,0,1,1,1,1,1,1,1,2,2,2,2,3,3", PmcGroups.Followers);
+        Assert.Equal(2.05f, PmcGroups.Average, 3);
         (double, string?)[] map = [(100, "1"), (80, "0"), (60, "1,2,0"), (50, null)];
         double before = 100 * 2 + 80 + (60 * 2) + 50;
         Assert.Equal(before, 290 * PmcGroups.Average * PmcGroups.Scale(map), 3);
@@ -340,6 +340,47 @@ public sealed class MusterTests
         var never = new HostilityDice(new HostilityPlan(0, 100), () => 0);
         Assert.False(never.Attacks(true, 1, 2));
         Assert.True(new HostilityDice(new HostilityPlan(100, 0), () => 0.9999f).Attacks(true, 1, 2));
+    }
+
+    [Theory]
+    [InlineData(1, 1, 85)]
+    [InlineData(1, 2, 95)]
+    [InlineData(3, 3, 95)]
+    [InlineData(4, 1, 100)]
+    [InlineData(3, 4, 100)]
+    [InlineData(6, 1, 100)]
+    public void The_larger_squad_decides_whether_one_side_fights_itself(int one, int other, int percent)
+    {
+        float roll = 0;
+        var dice = new SquadDice(() => roll);
+        for (int i = 0; i < 1000; i++)
+        {
+            roll = i / 999f;
+            dice.See(1 + (2 * i), one);
+            dice.See(2 + (2 * i), other);
+            bool enemies = dice.AreEnemies(1 + (2 * i), 2 + (2 * i));
+            Assert.Equal(enemies, dice.AreEnemies(2 + (2 * i), 1 + (2 * i)));
+        }
+
+        Assert.Equal(1000, dice.Pairs.Decided);
+        Assert.InRange(dice.Pairs.Enemies, (percent * 10) - 1, percent * 10);
+    }
+
+    [Fact]
+    public void A_squad_that_grows_can_become_an_enemy_but_never_a_friend_again()
+    {
+        var dice = new SquadDice(() => 0.97f);
+        dice.See(1, 1);
+        dice.See(2, 1);
+        Assert.False(dice.AreEnemies(1, 2));
+        dice.See(2, 3);
+        Assert.False(dice.AreEnemies(1, 2));
+        dice.See(2, 4);
+        Assert.True(dice.AreEnemies(1, 2));
+        dice.See(2, 1);
+        Assert.True(dice.AreEnemies(2, 1));
+        Assert.False(dice.AreEnemies(1, 1));
+        Assert.Equal((1, 1), dice.Pairs);
     }
 
     [Fact]

@@ -70,6 +70,9 @@ internal sealed class Muster(MapPlan map, MusterPlanner planner, BotWaves waves,
     /// <summary>PMC and scav pairs looked at, and those where the PMC or the scav counts the other as an enemy.</summary>
     public (int Seen, int PmcHostile, int ScavHostile) Pairs { get; private set; }
 
+    /// <summary>Pairs of PMCs of the same side in different groups, and how many of them the game takes for enemies.</summary>
+    public (int Seen, int Hostile) SameSide { get; private set; }
+
     public void Frame(double milliseconds) => _frameMs += (milliseconds - _frameMs) * Math.Min(1, milliseconds / SmoothingMs);
 
     /// <summary>About ten times a second.</summary>
@@ -391,6 +394,13 @@ internal sealed class Muster(MapPlan map, MusterPlanner planner, BotWaves waves,
         }
 
         Pairs = (seen, pmcHostile, scavHostile);
+        foreach (BotHandle one in living.Where(bot => bot.Group == BotGroup.Pmc))
+        {
+            foreach (BotHandle other in living.Where(bot => bot.Group == BotGroup.Pmc && bot.BotType == one.BotType && !bot.IsWith(one)))
+            {
+                SameSide = (SameSide.Seen + 1, SameSide.Hostile + (one.CountsAsEnemy(other) ? 1 : 0));
+            }
+        }
 
         void Add(string attitude) => Attitudes[attitude] = Attitudes.GetValueOrDefault(attitude) + 1;
     }

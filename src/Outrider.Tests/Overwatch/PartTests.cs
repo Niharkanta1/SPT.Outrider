@@ -44,6 +44,7 @@ public class PartTests
         Assert.True(PartRules.IsHurt(Body((5, 0)), 0.96f));
         Assert.False(PartRules.IsBadlyHurt(Body((3, 0.7f)), 0.9f));
         Assert.True(PartRules.IsBadlyHurt(Body((5, 0)), 0.9f));
+        Assert.False(PartRules.IsBadlyHurt(Body((3, 0)), 0.9f));
     }
 
     [Theory]

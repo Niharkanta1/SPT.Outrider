@@ -132,6 +132,8 @@ public class GoalTests
         Assert.False(WaitRules.ShouldWait(true, 70, false, 60));
         Assert.True(WaitRules.ShouldWait(true, 70, true, 60));
         Assert.False(WaitRules.ShouldWait(true, 70, true, 200));
+        Assert.True(WaitRules.ShouldWait(true, 70, true, 10, true));
+        Assert.False(WaitRules.ShouldWait(true, 70, true, 30, true));
     }
 
     [Fact]

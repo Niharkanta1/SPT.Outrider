@@ -17,6 +17,7 @@ public static class PartRules
     public const float WorthHiding = 0.65f;
     private const int Head = 0;
     private const int Chest = 1;
+    private const int FirstLeg = 5;
     private const float VitalFirst = 0.5f;
 
     /// <summary>For first aid: a badly hurt head or chest, then the worst part.</summary>
@@ -35,7 +36,7 @@ public static class PartRules
 
     /// <summary>On its way out, a bot stops only for what could kill or slow it.</summary>
     public static bool IsBadlyHurt(IReadOnlyList<PartHealth> parts, float health) =>
-        health < 0.6f || parts.Any(part => part.Part > Chest && part.Destroyed);
+        health < 0.6f || parts.Any(part => part.Part >= FirstLeg && part.Destroyed);
 
     private static int? First(IEnumerable<PartHealth> parts, Func<int, bool> canTreat)
     {

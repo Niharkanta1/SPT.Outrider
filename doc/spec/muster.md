@@ -90,7 +90,7 @@ Drawn while the raid loads.
 
 | Size, % | 1 | 2 | 3 | 4 | 5 |
 |---|---:|---:|---:|---:|---:|
-| PMCs (0.19.0) | 25 | 35 | 25 | 15 | 0 |
+| PMCs (0.19.8; before 25, 35, 25, 15) | 35 | 35 | 20 | 10 | 0 |
 | Scavs | 60 | 25 | 15 | 0 | 0 |
 
 **PMC groups since 0.19.0 (not tested in a raid):** before, 62% of the groups at the start were single PMCs, 34% pairs and 3% threes. The server part now writes the shares above into the map files (`largerPmcGroups`) and lowers the chance of every group, so that as many PMCs come as before: about 4 groups instead of 6 or 7 on a large map. Not on Factory and in the Lab. Later groups come whole even if fewer PMCs are missing; distant scavs leave to make room, and after a minute without room the group comes smaller. A later group is never larger than the least number of PMCs of the map.
@@ -141,6 +141,20 @@ Set by the server part before the raid, when Muster is on:
 | Own values | 0 to 100% | 0 to 100% |
 
 The percentages are starting values, to be tuned with recordings. A bot that is not hostile still defends itself. **To check:** whether the game draws the chance once per group or per bot, and whether scavs accept a chance at all.
+
+### PMC squads of the same side
+
+**Found (2026-12-28):** SPT asks for 85% enemies between squads of one side, but the game never makes them enemies: no PMC targeted one of its own side in nine recorded raids. Two USEC squads were seen looting side by side.
+
+**Decided by the user (2026-12-28), built in 0.19.8, not tested in a raid:** the larger of the two squads sets the chance, because more people agree less easily to let others pass.
+
+| Larger squad | Enemies |
+|---|---|
+| 1 (both solo) | 85% |
+| 2 or 3 | 95% |
+| 4 | 100% |
+
+`SquadDice` rolls once per pair, for both directions. A squad arrives one by one, so the roll is compared again when it grows; its largest size counts. USEC against BEAR stays with the game. "As SPT" switches this off too. **Limit:** two squads that the game puts into one native group share what they know and stay friends.
 
 ### Keeping scavs on the map
 

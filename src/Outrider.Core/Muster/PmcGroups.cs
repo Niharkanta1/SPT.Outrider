@@ -6,7 +6,7 @@ namespace Outrider.Core;
 public static class PmcGroups
 {
     /// <summary>Shares of groups of one, two, three and four.</summary>
-    public static readonly float[] Shares = [0.25f, 0.35f, 0.25f, 0.15f];
+    public static readonly float[] Shares = [0.35f, 0.35f, 0.2f, 0.1f];
 
     private const int Entries = 20;
 

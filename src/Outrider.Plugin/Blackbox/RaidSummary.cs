@@ -82,6 +82,12 @@ internal static class RaidSummary
             line($"  - {attitude}: {count}");
         }
 
+        if (muster.Hostility.Squads is { } squads)
+        {
+            (int pairs, int hostile) = muster.SameSide;
+            line($"- PMC squads of the same side: {squads.Pairs.Enemies} of {squads.Pairs.Decided} pairs are enemies; seen by the game as enemies {(pairs == 0 ? 0 : 100.0 * hostile / pairs):F0} % of {pairs} checks");
+        }
+
         if (muster.Hostility.Dice is { } dice)
         {
             line($"- Pairs of groups decided by the dice: PMCs attack {dice.Pmcs.Enemies} of {dice.Pmcs.Decided}, scavs attack {dice.Scavs.Enemies} of {dice.Scavs.Decided}{(muster.Hostility.Problem is { } problem ? "; stopped: " + problem : "")}");

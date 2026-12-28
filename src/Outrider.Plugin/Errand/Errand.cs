@@ -262,7 +262,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             return;
         }
 
-        bot.Hurries = state.Inwards && state.Place is not null;
+        bot.Hurries = state.Hurried && state.Place is not null;
         if (state.Place is { } place)
         {
             Trips++;
@@ -500,6 +500,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             LeavePlace(state, snapshot.Time);
             state.Place = exit;
             state.Goal = Goal.Leave;
+            state.Waited = 0;
             departures.Began++;
         }
 
@@ -589,8 +590,8 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
         state.NoiseSince ??= snapshot.Time;
         bool matters = bot.ReadNoise() is not { } noise || Matters(bot, state, noise, snapshot.Time);
-        bool goesOn = !matters && (state.Inwards || (bot.HasLeader() && LeaderOf(bot) is { } leader && FollowRules.ShouldFollow(false, Vector3.Distance(bot.Position(), leader.Position()))));
-        if (snapshot.Time - state.NoiseSince >= (goesOn ? 0 : NoiseRules.Patience(bot.Personality, !bot.Wanders, state.Listened, matters) * (state.Inwards ? NoiseRules.HurriedPatience : 1))
+        bool goesOn = !matters && (state.Hurried || (bot.HasLeader() && LeaderOf(bot) is { } leader && FollowRules.ShouldFollow(false, Vector3.Distance(bot.Position(), leader.Position()))));
+        if (snapshot.Time - state.NoiseSince >= (goesOn ? 0 : NoiseRules.Patience(bot.Personality, !bot.Wanders, state.Listened, matters) * (state.Hurried ? NoiseRules.HurriedPatience : 1))
             && bot.SinceHit() > CalmAfterHit && !bot.IsHealing() && snapshot.NativeDecision != "heal" && bot.ForgetNoise())
         {
             Noises = Noises with { Old = Noises.Old + 1 };
@@ -600,7 +601,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         }
     }
 
-    private static bool Matters(BotHandle bot, State state, (float Distance, bool Danger) noise, float now) => state.Inwards || state.Following
+    private static bool Matters(BotHandle bot, State state, (float Distance, bool Danger) noise, float now) => state.Hurried || state.Following
         ? NoiseRules.MattersInHurry(bot.Personality, noise.Distance, now - state.ListenedAt) : NoiseRules.Matters(bot.Personality, noise.Distance, noise.Danger);
 
     /// <summary>The bot it follows, while that one lives.</summary>
@@ -649,7 +650,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             WaitSeconds += now - since;
         }
 
-        bool waits = WaitRules.ShouldWait(state.WaitingSince is not null, gap, treats, state.Waited);
+        bool waits = WaitRules.ShouldWait(state.WaitingSince is not null, gap, treats, state.Waited, place.Kind == PlaceKind.Exit);
         if (waits && state.WaitingSince is null)
         {
             Waits++;
@@ -846,7 +847,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     }
 
     private static ActivityRequest Request(State state) => state.Following ? new(ModuleId.Errand, Activity.Objective, "follow its leader", !state.NoiseNear)
-        : new(ModuleId.Errand, state.Goal == Goal.Leave && state.Place is not null ? Activity.Extraction : Activity.Objective, state.Place is { } place ? $"{state.Goal}: go to {place.Name}" : "guard its post", state.Inwards && state.Place is not null && !state.NoiseNear);
+        : new(ModuleId.Errand, state.Goal == Goal.Leave && state.Place is not null ? Activity.Extraction : Activity.Objective, state.Place is { } place ? $"{state.Goal}: go to {place.Name}" : "guard its post", state.Hurried && state.Place is not null && !state.NoiseNear);
 
     private State StateOf(BotHandle bot, in BotSnapshot snapshot)
     {
@@ -1079,6 +1080,9 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         public float ListenedAt = float.NegativeInfinity;
         public int Failures;
         public bool Visited;
+
+        /// <summary>On its way to the busy places after it came, or on its way home.</summary>
+        public bool Hurried => Inwards || Place is { Kind: PlaceKind.Exit };
 
         /// <summary>Null while a scav guards its post.</summary>
         public ErrandPlace? Place;

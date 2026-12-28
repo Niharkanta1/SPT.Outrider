@@ -4,7 +4,7 @@ using Outrider.Core;
 
 namespace Outrider.Plugin;
 
-/// <summary>Sets how often PMCs and scavs are enemies in this raid. The table belongs to the raid's map data on this machine.</summary>
+/// <summary>Sets how often PMCs and scavs, and PMC squads of the same side, are enemies in this raid. The table belongs to the raid's map data on this machine.</summary>
 internal sealed class Hostility
 {
     private static readonly WildSpawnType[] Pmcs = [WildSpawnType.pmcBEAR, WildSpawnType.pmcUSEC];
@@ -18,11 +18,15 @@ internal sealed class Hostility
     /// <summary>Null while SPT's own values stay.</summary>
     public HostilityDice? Dice { get; private set; }
 
+    /// <summary>PMC squads of the same side. The game never makes them enemies by itself.</summary>
+    public SquadDice? Squads { get; private set; }
+
     public string? Problem { get; private set; }
 
     public void Apply(BotLocationModifier? map, HostilityPlan plan)
     {
         Dice = new HostilityDice(plan, () => UnityEngine.Random.value);
+        Squads = new SquadDice(() => UnityEngine.Random.value);
         var table = map?.AdditionalHostilitySettings;
         for (int i = 0; i < (table?.Length ?? 0); i++)
         {
@@ -75,11 +79,32 @@ internal sealed class Hostility
                     Tell(false, scav, pmc);
                 }
             }
+
+            JudgeSquads(pmcs);
         }
         catch (Exception error)
         {
             // Only this setting is lost, not the placement of bots.
             Problem = error.Message.Split('\n')[0];
+        }
+    }
+
+    private void JudgeSquads(List<(BotHandle Bot, IntPtr Group, int Player)> pmcs)
+    {
+        foreach (var squad in pmcs.GroupBy(pmc => pmc.Group))
+        {
+            Squads!.See(squad.Key, squad.Count());
+        }
+
+        foreach (var one in pmcs)
+        {
+            foreach (var other in pmcs)
+            {
+                if (one.Group != other.Group && one.Bot.BotType == other.Bot.BotType && Squads!.AreEnemies(one.Group, other.Group) && _told.Add((one.Group, other.Player)))
+                {
+                    one.Bot.MakeEnemy(other.Player);
+                }
+            }
         }
     }
 

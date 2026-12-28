@@ -74,7 +74,7 @@ internal sealed class PluginSettings
             "Scavs farther than 250 m from every player and away from PMCs are switched off until somebody comes closer than 200 m or aims at them. Saves frame time.");
         PlayerScavs = Percent("Placement", "Player scavs, percent", 25, "How many of the scav groups that come after a quarter of the raid behave like player scavs: alone or in pairs, they roam the whole map, loot and leave through an exit. Takes effect in the next raid.");
         Hostility = config.Bind("Placement", "PMCs against scavs", HostilityChoice.Balanced,
-            "How often a PMC group and a scav group are enemies. AsSpt: untouched. Balanced: in 95 percent of all cases, both ways. Wiki: always, as in the live game. Custom: the two sliders below. Bots that are not enemies still defend themselves. Never changes how bots see you.");
+            "How often a PMC group and a scav group are enemies. AsSpt: untouched. Balanced: in 95 percent of all cases, both ways. Wiki: always, as in the live game. Custom: the two sliders below. Except with AsSpt, PMC squads of the same side are enemies too: 85 percent between solo PMCs, 95 with a squad of 2 or 3, always with a squad of 4. Bots that are not enemies still defend themselves. Never changes how bots see you.");
         PmcsAttackScavs = config.Bind("Placement", "PMCs attack scavs, percent", 95,
             new ConfigDescription("For Custom only.", new AcceptableValueRange<int>(0, 100)));
         ScavsAttackPmcs = config.Bind("Placement", "Scavs attack PMCs, percent", 95,

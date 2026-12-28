@@ -346,6 +346,15 @@ Interchange, 34 minutes. The player stood still at first, then played (from abou
 - Calm members were 16 m from their leader on average.
 - **Still open:** no exit on Interchange suits bots, so nobody goes home, but refills stop as if they did. Cause: the walkable ground ends 61 to 80 m before the exits, and Outrider looked 30 m around them. Changed in 0.19.7, not tested in a raid. One frame took 1,982 ms, Outrider 0.01 ms of it; cause unknown. Outrider itself once took 57.8 ms.
 
+## Exits, squads of one side and slow frames (0.19.7, 2026-12-28)
+
+Interchange, 35 minutes, played by the user with practice mode on, left about 5 minutes before the end. 75 bots, no Outrider error, no native error.
+
+- **Exits:** 2 of 6 suit bots now (before: none). Two PMC groups set off, nobody left the raid. One was stopped 9 times in 2 minutes by noises and then killed; the other waited about 80 s for a member that treated wounds and met an enemy on the way. Changed in 0.19.8, not tested in a raid.
+- **PMC squads of the same side never fought each other**, here and in nine earlier recordings. Changed in 0.19.8, not tested in a raid.
+- **PMCs:** 6.4 alive on average, at least 5 for 64 % of the time after minute 5. Hot zones: 5 of 7.
+- **Slow frames, cause unknown:** 14.2 ms on average and about 4,360 frames over 50 ms, against 7.6 ms and 82 in the raid before on the same map. Outrider took 0.07 ms on average. Recording is an unlikely cause: it runs on its own thread, and frames were faster while more was recorded. They also do not follow the number of bots, the player's place or movement. Large Java builds ran on the same PC during 93 % of the raid, but frames were as slow in the gaps between them, and one earlier raid with builds was smooth. So the builds are a suspect, not a proven cause. A raid with nothing else running would tell.
+
 ## Cost, raid by raid
 
 All times in milliseconds per frame, on the main thread. "Bot brains" is the game's own AI, measured in the same raid. "Long frames" are frames over 50 ms after the first 20 s, whatever the cause.

@@ -140,11 +140,14 @@ public static class WaitRules
     /// <summary>An operation alone takes 70 s.</summary>
     private const float LongestForWounded = 150;
 
+    /// <summary>On the way home the raid ends sooner than the wounds heal. Who is left behind follows on its own.</summary>
+    private const float LongestGoingHome = 20;
+
     /// <param name="gap">To the member farthest behind.</param>
     /// <param name="treats">Somebody that far behind treats wounds.</param>
     /// <param name="waited">Seconds spent waiting on this trip so far.</param>
-    public static bool ShouldWait(bool waiting, float gap, bool treats, float waited) =>
-        gap > (waiting ? CloseAgain : TooFar) && waited < (treats ? LongestForWounded : Longest);
+    public static bool ShouldWait(bool waiting, float gap, bool treats, float waited, bool goesHome = false) =>
+        gap > (waiting ? CloseAgain : TooFar) && waited < (goesHome ? LongestGoingHome : treats ? LongestForWounded : Longest);
 }
 
 /// <summary>Sends somebody to a place of the player's tasks from time to time.</summary>
