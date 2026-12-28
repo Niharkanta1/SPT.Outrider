@@ -117,6 +117,12 @@ internal sealed class Overwatch : IBotModule
     {
         foreach (ICombatBehaviour behaviour in behaviours)
         {
+            // Going home comes first: no hunting, and no waiting for an enemy to show up again.
+            if (bot.GoesHome && behaviour is (SearchBehaviour or PushBehaviour or FlankBehaviour or PeekBehaviour or WatchBehaviour))
+            {
+                continue;
+            }
+
             if (behaviour.Wants(bot, snapshot) is { } reason)
             {
                 state.Wanted = behaviour;

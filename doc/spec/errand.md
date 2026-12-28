@@ -32,6 +32,8 @@ Decided by the user (2026-12-27): a PMC always has a goal, and scavs mostly guar
 - Followers of a group go with their leader.
 - **Leaders wait (0.19.3).** On its way a leader stops when a member is more than 60 m behind, until everybody is within 25 m: at most 45 s per trip, or 150 s while that member treats wounds.
 - **Going home (0.19.8, not tested in a raid).** On the way to an exit a PMC ignores noises as it does on the way inwards, waits for members at most 20 s in all, and stops to treat itself only when it bleeds, has lost a leg or has less than 60% health.
+- **Going home comes first (0.19.9, not tested in a raid).** From the time a group goes home its bots end the errand they are on, no longer search, push, flank or watch for a remembered enemy, and leave an enemy behind that nobody in the group has seen for 8 s, that has not hit them for 8 s and that they believe at least 15 m away. An enemy in sight still comes first. While all exits are closed, bots go on as before and look again every 30 s.
+- **Latecomers (0.19.9, not tested in a raid).** Groups that come less than 5 minutes before the first ones go home, or later, only loot something close by, hurry, and set off after 3 minutes: not before the first groups, and by 10 minutes before the end where they came early enough.
 - **Members sent away by the game (0.19.4, not confirmed).** The game sends calm members to a point far from their leader (`PcReq:goToPoint`). More than 25 m away they go back to the leader.
 - An airdrop is searched with the game's own looting code (0.14.0, not tested in a raid).
 

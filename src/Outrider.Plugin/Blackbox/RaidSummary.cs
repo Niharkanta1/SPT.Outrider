@@ -172,7 +172,7 @@ internal static class RaidSummary
                 Row($"- {purpose}", begun, reached, "");
             }
 
-            Row("PMCs and player scavs go home", errand.Departures.Began, errand.Departures.Left.Count, $"good: left the raid, with companions; usable exits {errand.Departures.Count}; not usable: {string.Join(", ", errand.Departures.Refused)}; failed {errand.Departures.Failed}; {string.Join(", ", errand.Departures.Left.Values.GroupBy(exit => exit).Select(group => $"{group.Key} {group.Count()}"))}");
+            Row("PMCs and player scavs go home", errand.Departures.Began, errand.Departures.Left.Count, $"good: left the raid, with companions; came late {errand.LateOnes}; left a lost enemy behind {errand.BrokeOff} times; usable exits {errand.Departures.Count}; not usable: {string.Join(", ", errand.Departures.Refused)}; failed {errand.Departures.Failed}; {string.Join(", ", errand.Departures.Left.Values.GroupBy(exit => exit).Select(group => $"{group.Key} {group.Count()}"))}");
             Row("Airdrops", errand.Airdrops, errand.CrateEnds.GetValueOrDefault("took something"), $"good: bots that took something; {List(errand.CrateEnds)}");
             Row("Hot zones", errand.HotSpotsUsed, errand.ZoneGuests.Count, $"good: a PMC was there, also in a fight; trips that got there {errand.Places.Where(place => place.Kind == PlaceKind.Favourite).Sum(place => place.Visits)}; PMCs: {string.Join(", ", errand.ZoneGuests.Select(zone => $"{zone.Key} {zone.Value.Count}"))}");
             Row("Your task places", tasks.Length, tasks.Count(place => place.Visits > 0), $"good: somebody got there; bots sent {errand.VisitsSent}");

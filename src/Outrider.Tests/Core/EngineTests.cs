@@ -39,6 +39,20 @@ public class TierTests
     }
 }
 
+public class GoingHomeTests
+{
+    [Fact]
+    public void Only_a_fight_and_the_way_home_go_on_with_an_enemy()
+    {
+        var engine = new DecisionEngine(new EngineSettings());
+        BotSnapshot bot = Make.Bot(enemy: true);
+        ActivityRequest home = new(ModuleId.Errand, Activity.Extraction, "leave");
+        Assert.Null(engine.Evaluate(new BotMind(), bot, [Make.Quest]).Lease);
+        Assert.Equal(ModuleId.Errand, engine.Evaluate(new BotMind(), bot, [home]).Lease?.Owner);
+        Assert.Equal(ModuleId.Overwatch, engine.Evaluate(new BotMind(), bot, [home, Make.Fight]).Lease?.Owner);
+    }
+}
+
 public class SchedulerTests
 {
     [Fact]

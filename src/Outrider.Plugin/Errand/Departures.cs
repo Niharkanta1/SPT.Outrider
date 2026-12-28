@@ -29,6 +29,7 @@ internal sealed class Departures(float raidLength, DangerMap dangers, bool on, I
     private readonly Dictionary<IntPtr, float?> _times = [];
     private readonly Queue<(BotHandle Bot, string Exit)> _leaving = new();
     private readonly HashSet<ErrandPlace> _far = [];
+    private readonly float _begin = ExitRules.Begin(raidLength, Settings);
     private bool _read;
     private int _waits;
 
@@ -49,7 +50,7 @@ internal sealed class Departures(float raidLength, DangerMap dangers, bool on, I
     /// <param name="arrived">When this bot came into the raid.</param>
     public bool IsTime(BotHandle bot, float arrived, float now)
     {
-        if (!on)
+        if (!on || now < _begin || (_read && _exits.Count == 0))
         {
             return false;
         }
@@ -64,6 +65,9 @@ internal sealed class Departures(float raidLength, DangerMap dangers, bool on, I
         return now >= time && now >= arrived + Settings.LeastStay;
     }
 
+    /// <summary>So little time is left that the bot should only loot something and go.</summary>
+    public bool IsLate(float arrived) => on && ExitRules.IsLate(raidLength, arrived, Settings);
+
     /// <param name="closed">Exits that this bot could not reach.</param>
     public ErrandPlace? Choose(Vec3 from, HashSet<int> closed)
     {
@@ -71,6 +75,8 @@ internal sealed class Departures(float raidLength, DangerMap dangers, bool on, I
         int choice = ExitRules.Choose(_exits.Select(entry => entry.Place.Position).ToArray(), i => IsOpen(_exits[i].Exit) && !closed.Contains(_exits[i].Place.Id), from, () => UnityEngine.Random.value);
         return choice < 0 ? null : _exits[choice].Place;
     }
+
+    public bool AnyOpen(HashSet<int> closed) => _exits.Exists(entry => !closed.Contains(entry.Place.Id) && IsOpen(entry.Exit));
 
     public float Wait(ErrandPlace place) => ExitRules.Wait(Find(place)?.Settings?.ExfiltrationTime ?? 0, Settings);
 

@@ -31,6 +31,9 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     private const float KeepPlaceFor = 300;
     private const float TryAgain = 15;
 
+    /// <summary>All exits are closed: look again after this long.</summary>
+    private const float NextExitLook = 30;
+
     /// <summary>Seconds that the game may loot around a place before the bot gets its next goal.</summary>
     private const float LootAtLeast = 60;
     private const float LootSpread = 80;
@@ -97,6 +100,12 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     public (int Old, int Distant) Noises { get; private set; }
 
     public Departures Departures => departures;
+
+    /// <summary>PMCs and player scavs that came shortly before everybody goes home.</summary>
+    public int LateOnes { get; private set; }
+
+    /// <summary>Times a bot went home although it remembered an enemy.</summary>
+    public int BrokeOff { get; private set; }
 
     /// <summary>Times a member of a group went after its leader.</summary>
     public int CatchUps { get; private set; }
@@ -221,17 +230,27 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         }
 
         State state = StateOf(bot, snapshot);
+        bool leaving = bot.Wanders && IsLeaving(bot, state, snapshot.Time);
+        bool breaksOff = leaving && snapshot.HasEnemy && BreaksOff(bot, snapshot);
         if (state.Active)
         {
+            if (leaving && !state.Following && state.Place is not { Kind: PlaceKind.Exit } && !bot.HasLeader() && departures.AnyOpen(state.ClosedExits))
+            {
+                state.Ended ??= "time to go home";
+            }
+
             if (state.Following && LeaderOf(bot) is null)
             {
                 return null;
             }
 
-            return state.Ended is null && !snapshot.HasEnemy && !snapshot.UnderFire ? Request(state) : null;
+            bool goesOn = !snapshot.HasEnemy || (breaksOff && (state.Following ? state.FollowsHome : state.Goal == Goal.Leave));
+            return state.Ended is null && goesOn && !snapshot.UnderFire ? Request(state) : null;
         }
 
-        state.Calm = !snapshot.HasEnemy && !snapshot.UnderFire;
+        bot.GoesHome = leaving;
+        state.BreaksOff = breaksOff && !SearchRules.IsBusy(snapshot.NativeDecision);
+        state.Calm = (!snapshot.HasEnemy || state.BreaksOff) && !snapshot.UnderFire;
         if (!state.Calm)
         {
             state.NoiseSince = null;
@@ -240,7 +259,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
         WatchNoise(bot, state, snapshot);
         bool sent = NativeLayers.IsSent(snapshot.NativeLayer) && bot.Wanders && bot.HasLeader();
-        if (!(NativeLayers.IsPatrol(snapshot.NativeLayer) || sent) || snapshot.Time < bot.CareUntil)
+        if (!(NativeLayers.IsPatrol(snapshot.NativeLayer) || sent || state.BreaksOff) || snapshot.Time < bot.CareUntil)
         {
             return null;
         }
@@ -254,6 +273,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         state.Active = true;
         state.Ended = null;
         state.There = false;
+        BrokeOff += state.BreaksOff ? 1 : 0;
         if (state.Following)
         {
             CatchUps++;
@@ -449,6 +469,21 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     {
     }
 
+    private bool IsLeaving(BotHandle bot, State state, float now) => state.Place is { Kind: PlaceKind.Exit }
+        || (state.ClosedExits.Count < ExitRules.MostTries && now >= state.NextExit && departures.IsTime(bot, state.Arrived, now));
+
+    /// <summary>A bot that goes home does not wait for an enemy that it lost.</summary>
+    private static bool BreaksOff(BotHandle bot, in BotSnapshot snapshot)
+    {
+        if (snapshot.EnemyVisible || snapshot.UnderFire || bot.ReadKnowledge(snapshot.Time) is not { } known)
+        {
+            return false;
+        }
+
+        float seen = known.SinceOwn >= 0 ? Math.Min(known.SinceOwn, known.SinceGroup) : known.SinceGroup;
+        return ExitRules.BreaksOff(false, false, seen, bot.SinceHit(), snapshot.Position.DistanceTo(known.Believed));
+    }
+
     private ActivityRequest? ProposeForPmc(BotHandle bot, State state, in BotSnapshot snapshot)
     {
         state.IdleSince = snapshot.NativeDecision == "holdPosition" ? state.IdleSince ?? snapshot.Time : null;
@@ -467,14 +502,14 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             if (snapshot.Time >= state.NextTry && FollowRules.ShouldFollow(false, gap) && !IsAsleep(bot, state, snapshot.Time))
             {
                 state.Following = true;
+                state.FollowsHome = bot.GoesHome;
                 return Request(state);
             }
         }
 
         // Who wants to go home no longer waits for a break or for the game's own looting.
         bool exitChosen = state.Place is { Kind: PlaceKind.Exit };
-        bool leaving = exitChosen || (state.ClosedExits.Count < ExitRules.MostTries && departures.IsTime(bot, state.Arrived, snapshot.Time));
-        bot.GoesHome = leaving;
+        bool leaving = bot.GoesHome;
         if (_planner is null || (snapshot.Time < state.NextTry && (exitChosen || !leaving)) || bot.HasLeader())
         {
             return null;
@@ -495,18 +530,30 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             LeavePlace(state, snapshot.Time);
         }
 
-        if (leaving && !exitChosen && departures.Choose(snapshot.Position, state.ClosedExits) is { } exit)
+        if (leaving && !exitChosen)
         {
-            LeavePlace(state, snapshot.Time);
-            state.Place = exit;
-            state.Goal = Goal.Leave;
-            state.Waited = 0;
-            departures.Began++;
+            if (departures.Choose(snapshot.Position, state.ClosedExits) is { } exit)
+            {
+                LeavePlace(state, snapshot.Time);
+                state.Place = exit;
+                state.Goal = Goal.Leave;
+                state.Waited = 0;
+                departures.Began++;
+            }
+            else
+            {
+                state.NextExit = snapshot.Time + NextExitLook;
+            }
+        }
+
+        if (state.BreaksOff && state.Place is not { Kind: PlaceKind.Exit })
+        {
+            return null;
         }
 
         if (state.Place is null)
         {
-            Goal goal = state.LootNext ? Goal.Loot
+            Goal goal = state.LootNext || state.Late ? Goal.Loot
                 : GoalRules.Draw(_goals, bot.GroupSize() > 1, bot.HasSniperRifle() && !state.Inwards, (UnityEngine.Random.value, UnityEngine.Random.value));
             state.LootNext = false;
             if (_planner.Choose(bot.Id, snapshot.Position, snapshot.Time, goal, state.Inwards) is not { } choice)
@@ -846,7 +893,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         note($"Errand: {free.Length} bots sent to your task place {goal.Name}: {string.Join(", ", free.Select(state => $"{state.Bot.Id} {state.Bot.BotType}"))}");
     }
 
-    private static ActivityRequest Request(State state) => state.Following ? new(ModuleId.Errand, Activity.Objective, "follow its leader", !state.NoiseNear)
+    private static ActivityRequest Request(State state) => state.Following ? new(ModuleId.Errand, state.FollowsHome ? Activity.Extraction : Activity.Objective, "follow its leader", !state.NoiseNear)
         : new(ModuleId.Errand, state.Goal == Goal.Leave && state.Place is not null ? Activity.Extraction : Activity.Objective, state.Place is { } place ? $"{state.Goal}: go to {place.Name}" : "guard its post", state.Hurried && state.Place is not null && !state.NoiseNear);
 
     private State StateOf(BotHandle bot, in BotSnapshot snapshot)
@@ -855,7 +902,9 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         {
             bool pmc = bot.Group == BotGroup.Pmc;
             float settle = pmc ? PmcSettleTime + (UnityEngine.Random.value * PmcSettleSpread) : SettleTime + (UnityEngine.Random.value * SettleSpread);
-            state = new State(bot) { Arrived = snapshot.Time, NextTry = snapshot.Time + settle, Inwards = pmc };
+            bool late = departures.IsLate(snapshot.Time);
+            LateOnes += late && bot.Wanders ? 1 : 0;
+            state = new State(bot) { Arrived = snapshot.Time, NextTry = snapshot.Time + settle, Inwards = pmc && !late, Late = late };
             _states.Add(bot.Id, state);
         }
 
@@ -1081,8 +1130,18 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         public int Failures;
         public bool Visited;
 
+        /// <summary>Came shortly before everybody goes home: loots something close by, then leaves too.</summary>
+        public bool Late;
+
+        /// <summary>Goes home although it remembers an enemy.</summary>
+        public bool BreaksOff;
+
+        /// <summary>It follows a leader who goes home. Fixed for one trip, because a lease keeps its activity.</summary>
+        public bool FollowsHome;
+        public float NextExit;
+
         /// <summary>On its way to the busy places after it came, or on its way home.</summary>
-        public bool Hurried => Inwards || Place is { Kind: PlaceKind.Exit };
+        public bool Hurried => Inwards || Late || Place is { Kind: PlaceKind.Exit };
 
         /// <summary>Null while a scav guards its post.</summary>
         public ErrandPlace? Place;

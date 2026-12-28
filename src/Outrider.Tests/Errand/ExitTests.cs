@@ -18,6 +18,30 @@ public class ExitTests
     [Fact]
     public void Late_ones_stay_a_moment() => Assert.Equal(1960, ExitRules.LeaveAt(2400, 1900, 0, Settings));
 
+    [Theory]
+    [InlineData(1100, false, 1700)]
+    [InlineData(1250, true, 1500)]
+    [InlineData(1428, true, 1608)]
+    [InlineData(1700, true, 1800)]
+    [InlineData(1790, true, 1850)]
+    public void Late_groups_loot_something_and_go(float arrived, bool late, float latest)
+    {
+        Assert.Equal(late, ExitRules.IsLate(2400, arrived, Settings));
+        float time = ExitRules.LeaveAt(2400, arrived, 0.5f, Settings)!.Value;
+        Assert.InRange(time, 1500, latest);
+        Assert.True(!late || time == latest);
+    }
+
+    [Theory]
+    [InlineData(false, false, 10, 60, 50, true)]
+    [InlineData(true, false, 10, 60, 50, false)]
+    [InlineData(false, true, 10, 60, 50, false)]
+    [InlineData(false, false, 3, 60, 50, false)]
+    [InlineData(false, false, 10, 2, 50, false)]
+    [InlineData(false, false, 10, 60, 8, false)]
+    public void Going_home_leaves_only_lost_enemies_behind(bool visible, bool underFire, float seen, float hit, float distance, bool expected) =>
+        Assert.Equal(expected, ExitRules.BreaksOff(visible, underFire, seen, hit, distance));
+
     [Fact]
     public void Who_came_too_late_does_not_leave() => Assert.Null(ExitRules.LeaveAt(2400, 2350, 0, Settings));
 

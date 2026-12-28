@@ -71,7 +71,8 @@ public sealed class DecisionEngine(EngineSettings settings)
             return "protected bot type";
         }
 
-        if (bot.HasEnemy && wanted.Activity != Activity.Combat)
+        // On its way out of the raid a bot may leave an enemy behind that it no longer sees. The module decides when.
+        if (bot.HasEnemy && wanted.Activity is not (Activity.Combat or Activity.Extraction))
         {
             return "native combat";
         }

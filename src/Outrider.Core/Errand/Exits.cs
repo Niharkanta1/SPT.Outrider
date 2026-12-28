@@ -4,7 +4,10 @@ namespace Outrider.Core;
 /// <param name="LastStart">Seconds before the end of the raid by which everybody is on the way.</param>
 /// <param name="Earliest">Part of the raid before which nobody leaves; counts on short raids.</param>
 /// <param name="LeastStay">Seconds that a bot stays at least after it came.</param>
-public sealed record ExitSettings(float FirstStart = 900, float LastStart = 600, float Earliest = 0.5f, float LeastStay = 60, float ShortestWait = 5, float LongestWait = 30);
+/// <param name="LateWithin">Who comes less than this many seconds before the first groups go home, or later, is late.</param>
+/// <param name="LateStay">Seconds that late groups have to loot something before they set off.</param>
+public sealed record ExitSettings(float FirstStart = 900, float LastStart = 600, float Earliest = 0.5f, float LeastStay = 60, float ShortestWait = 5, float LongestWait = 30,
+    float LateWithin = 300, float LateStay = 180);
 
 /// <summary>When bots go home, and by which exit.</summary>
 public static class ExitRules
@@ -40,13 +43,27 @@ public static class ExitRules
     /// <summary>Raid time at which the first groups go home. Nobody who would leave again should come after it.</summary>
     public static float Begin(float raidLength, ExitSettings settings) => Math.Max(raidLength - settings.FirstStart, raidLength * settings.Earliest);
 
+    /// <summary>Who comes so late only loots something close by and then goes home.</summary>
+    public static bool IsLate(float raidLength, float arrived, ExitSettings settings) => arrived > Begin(raidLength, settings) - settings.LateWithin;
+
+    /// <summary>Whether a bot on its way home turns its back on an enemy that it still remembers. One it sees, or that shoots at it, comes first.</summary>
+    /// <param name="sinceSeen">Seconds since the bot or its group saw the enemy.</param>
+    /// <param name="distance">Metres to where it believes the enemy is.</param>
+    public static bool BreaksOff(bool visible, bool underFire, float sinceSeen, float sinceHit, float distance) =>
+        !visible && !underFire && sinceSeen >= LostFor && sinceHit >= LostFor && distance >= TooClose;
+
+    private const float LostFor = 8;
+    private const float TooClose = 15;
+
     /// <param name="dice">0 to 1.</param>
     /// <returns>Raid time at which a group sets off, or null when it came too late to leave at all.</returns>
     public static float? LeaveAt(float raidLength, float arrived, float dice, ExitSettings settings)
     {
         float begin = Begin(raidLength, settings);
         float latest = Math.Max(raidLength - settings.LastStart, begin + ((raidLength - begin) / 4));
-        float time = Math.Max(begin + ((latest - begin) * Math.Clamp(dice, 0, 1)), arrived + settings.LeastStay);
+        float time = IsLate(raidLength, arrived, settings)
+            ? Math.Max(begin, Math.Min(arrived + settings.LateStay, Math.Max(latest, arrived + settings.LeastStay)))
+            : begin + ((latest - begin) * Math.Clamp(dice, 0, 1));
         return time >= raidLength ? null : time;
     }
 
