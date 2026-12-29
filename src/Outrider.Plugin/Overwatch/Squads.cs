@@ -3,7 +3,7 @@ using Outrider.Core;
 namespace Outrider.Plugin;
 
 /// <summary>Gives every group of two or more a common character, and takes courage from a group that lost half its people.</summary>
-internal sealed class Squads(SquadChoice choice, Action<string> note)
+internal sealed class Squads(SquadChoice choice, IReadOnlyDictionary<string, FightTeam> casting, Action<string> note)
 {
     private const float Interval = 5;
     private readonly Dictionary<IntPtr, State> _squads = [];
@@ -17,7 +17,7 @@ internal sealed class Squads(SquadChoice choice, Action<string> note)
 
     public void Update(IEnumerable<BotHandle> bots, float now)
     {
-        if (choice == SquadChoice.Off || now < _next)
+        if ((choice == SquadChoice.Off && casting.Count == 0) || now < _next)
         {
             return;
         }
@@ -49,14 +49,16 @@ internal sealed class Squads(SquadChoice choice, Action<string> note)
 
     private void Look(IntPtr group, List<BotHandle> members)
     {
-        if (!_squads.TryGetValue(group, out State? state))
+        // The game may use a group again for the next staged fight.
+        FightTeam? team = members.Count > 0 && casting.TryGetValue(members[0].ProfileId, out FightTeam? cast) ? cast : null;
+        if (!_squads.TryGetValue(group, out State? state) || (team is not null && state.Team != team))
         {
-            if (members.Count < 2 || Squad.Draw(choice, members[0].Group, members.Max(bot => bot.Level()), UnityEngine.Random.value) is not { } squad)
+            if (members.Count < 2 || (team is null ? Squad.Draw(choice, members[0].Group, members.Max(bot => bot.Level()), UnityEngine.Random.value) : Squad.Of(team.Style)) is not { } squad)
             {
                 return;
             }
 
-            _squads.Add(group, state = new State(squad));
+            _squads[group] = state = new State(squad, team);
             Styles[squad.Style] = (Styles.GetValueOrDefault(squad.Style).Groups + 1, Styles.GetValueOrDefault(squad.Style).Members);
             note($"Squad: {members[0].Group} bots {string.Join(", ", members.Select(bot => bot.Id))} are {squad.Style}");
         }
@@ -84,8 +86,10 @@ internal sealed class Squads(SquadChoice choice, Action<string> note)
         }
     }
 
-    private sealed class State(Squad squad)
+    private sealed class State(Squad squad, FightTeam? team)
     {
+        public FightTeam? Team { get; } = team;
+
         public Squad Squad { get; } = squad;
 
         public int Most;

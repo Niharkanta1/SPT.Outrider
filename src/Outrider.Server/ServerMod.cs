@@ -13,7 +13,7 @@ namespace Outrider.Server;
 
 /// <summary>Starts the server part: loadouts that fit the player's level, and boss chances.</summary>
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 1)]
-public sealed class ServerMod(Quartermaster quartermaster, TraderStock stock, RaidStarts starts, SelfTest test, LocationTable locations, PmcConfig pmcs, IReadOnlyList<SptMod> mods, ISptLogger<ServerMod> logger) : IOnLoad
+public sealed class ServerMod(Quartermaster quartermaster, TraderStock stock, RaidStarts starts, RaidPages pages, SelfTest test, LocationTable locations, PmcConfig pmcs, IReadOnlyList<SptMod> mods, ISptLogger<ServerMod> logger) : IOnLoad
 {
     private static readonly string[] Bosses = ["boss", "sectantPriest"];
     private static readonly string[] Rivals = ["progressivebotsystem", "apbs"];
@@ -36,7 +36,13 @@ public sealed class ServerMod(Quartermaster quartermaster, TraderStock stock, Ra
         }
 
         ServerSettings settings = quartermaster.Settings;
+        pages.Start(settings);
         ChangeBosses(settings.BossChancePercent);
+        if (settings.OpenTerminal)
+        {
+            OpenTerminal();
+        }
+
         if (settings.LargerPmcGroups)
         {
             ChangePmcGroups();
@@ -72,6 +78,27 @@ public sealed class ServerMod(Quartermaster quartermaster, TraderStock stock, Ra
 
         logger.Info($"[Outrider] {ModInfo.Version}: loadouts {settings.Preset}, scavs {(settings.Scavs ? "by your level" : "as the server likes")}, own start of the raid on {(settings.Maps ?? MapStarts.Defaults).Count} maps, bosses elsewhere {settings.BossChancePercent}%");
         await test.RunIfAsked(folder);
+    }
+
+    /// <summary>The server has Terminal twice: a locked one for the map screen, and the real one, which is switched off.</summary>
+    private void OpenTerminal()
+    {
+        if (locations.Terminal?.Base is not { } real || locations.TerminalUi?.Base is not { } shown)
+        {
+            logger.Warning("[Outrider] This server has no Terminal to open.");
+            return;
+        }
+
+        (real.Enabled, real.Locked, real.LockedByQuest) = (true, false, false);
+        shown.Enabled = false;
+        foreach (var path in locations.Base?.Paths ?? [])
+        {
+            string from = shown.IdField.ToString(), to = real.IdField.ToString();
+            path.Destination = path.Destination?.ToString() == from ? to : path.Destination;
+            path.Source = path.Source?.ToString() == from ? to : path.Source;
+        }
+
+        logger.Info("[Outrider] Terminal can be chosen on the map screen.");
     }
 
     private void ReadStock(int silencersFrom)
@@ -126,7 +153,13 @@ public sealed class ServerMod(Quartermaster quartermaster, TraderStock stock, Ra
         int changed = 0;
         foreach (Location location in locations.GetDictionary().Values)
         {
-            foreach (BossLocationSpawn boss in location?.Base?.BossLocationSpawn ?? [])
+            if (location is null || ReferenceEquals(location, locations.Terminal) || ReferenceEquals(location, locations.TerminalUi))
+            {
+                // Its bosses belong to the story.
+                continue;
+            }
+
+            foreach (BossLocationSpawn boss in location.Base?.BossLocationSpawn ?? [])
             {
                 if (boss.BossName is { } name && Bosses.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
                 {

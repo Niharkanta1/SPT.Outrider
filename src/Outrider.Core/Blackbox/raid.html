@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outrider raid report</title>
+<style>
+:root { color-scheme: light dark; --page:#f3f3f1; --surface:#fff; --raised:#f3f3f1; --text:#191919; --muted:#666; --line:#dededa; --native:#8f8f8f; --outrider:#257de0; --combat:#f47230; --select:#e4eefb; --usec:#4a9cf0; --bear:#e5534b; --scav:#e0b13a; --boss:#b57bee; --cultist:#2fc4c4; --raider:#f08fc0; --special:#cfcfcf; --person:#3fc77f; }
+@media (prefers-color-scheme: dark) { :root { --page:#0e1013; --surface:#15191d; --raised:#20262c; --text:#eceff1; --muted:#98a3ac; --line:#2b333a; --native:#7d7d7d; --outrider:#338ced; --combat:#e76624; --select:#1d3247; } }
+* { box-sizing: border-box; } [hidden] { display:none !important; }
+body { margin:0 auto; padding:16px 20px 40px; max-width:1720px; background:var(--page); color:var(--text); font:14px/1.45 "Segoe UI", system-ui, sans-serif; }
+h1 { font-size:24px; font-weight:650; margin:0; line-height:1.2; } h2 { font-size:15px; margin:0 0 10px; } p { margin:4px 0 0; color:var(--muted); }
+section, details.more { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:16px; margin-top:14px; min-width:0; }
+a { color:var(--outrider); } header { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px 40px; justify-content:space-between; } #home { display:inline-block; margin-bottom:4px; margin-right:14px; } #other { display:inline-block; }
+.tiles { display:flex; flex-wrap:wrap; gap:8px 28px; } .tile b { display:block; font-size:20px; font-weight:650; line-height:1.2; font-variant-numeric:tabular-nums; } .tile span { color:var(--muted); font-size:13px; }
+.legend { display:flex; flex-wrap:wrap; gap:4px 16px; color:var(--muted); margin-bottom:8px; } .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; }
+svg { display:block; width:100%; } svg text { fill:var(--muted); font-size:11px; } svg .name { fill:var(--text); }
+button, select { font:inherit; color:inherit; background:var(--raised); border:1px solid var(--line); border-radius:6px; padding:5px 10px; cursor:pointer; } button:hover, select:hover { border-color:var(--muted); }
+:focus-visible { outline:2px solid var(--outrider); outline-offset:1px; }
+
+.stage { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:14px; margin-top:14px; height:max(560px, calc(100vh - 108px)); } .stage > * { margin:0; padding:0; overflow:hidden; display:flex; flex-direction:column; }
+.mapBox { position:relative; background:#121212; flex:1; min-height:0; } #map { position:absolute; inset:0; height:100%; cursor:grab; touch-action:none; user-select:none; }
+.over { position:absolute; display:flex; gap:6px; } .over select, .over button { background:#14181dd9; color:#eceff1; border-color:#ffffff2e; color-scheme:dark; } .over button { min-width:34px; }
+#views { left:12px; top:12px; } #zooms { right:12px; top:12px; } #scale { position:absolute; left:14px; bottom:12px; border-bottom:2px solid #fff; color:#fff; font-size:11px; text-shadow:0 0 3px #000; pointer-events:none; }
+#now { position:absolute; right:12px; bottom:10px; margin:0; max-width:70%; padding:4px 10px; border-radius:6px; background:#14181dd9; color:#eceff1; font-size:13px; pointer-events:none; }
+.player { display:flex; align-items:center; gap:8px; padding:10px 14px; border-top:1px solid var(--line); } #play { min-width:74px; font-weight:650; background:var(--text); color:var(--surface); border-color:var(--text); }
+#track { position:relative; flex:1; min-width:120px; height:34px; } #ticks { position:absolute; inset:0 8px; width:calc(100% - 16px); height:18px; } #time { position:absolute; left:0; bottom:0; width:100%; margin:0; accent-color:var(--outrider); } #clock { font-variant-numeric:tabular-nums; font-weight:600; min-width:92px; text-align:right; }
+.tabs { display:flex; border-bottom:1px solid var(--line); } .tabs button { flex:1; border:0; border-radius:0; background:none; padding:11px 6px 9px; color:var(--muted); border-bottom:2px solid transparent; } .tabs button[aria-selected=true] { color:var(--text); font-weight:650; border-color:var(--text); }
+.panel { flex:1; overflow:auto; padding:10px 12px; } .panel label { display:flex; align-items:center; gap:8px; padding:5px 2px; cursor:pointer; } .panel label select { margin-left:auto; max-width:190px; } .panel h3 { font-size:12px; font-weight:600; color:var(--muted); margin:14px 0 2px; } .panel h3:first-child { margin-top:0; }
+.who { display:flex; width:100%; align-items:center; gap:8px; background:none; border:0; padding:3px 8px 3px 28px; text-align:left; } .who span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .who:hover, .kill:hover { background:var(--raised); } .who.on { background:var(--select); font-weight:600; } .who.gone { opacity:.5; text-decoration:line-through; } .who.absent { opacity:.4; } .who.member { padding-left:42px; }
+#kinds > label { font-weight:650; margin-top:6px; }
+.kill { display:grid; grid-template-columns:44px 1fr; gap:2px 8px; width:100%; background:none; border:0; border-radius:6px; padding:7px 6px; text-align:left; } .kill time { color:var(--muted); font-variant-numeric:tabular-nums; } .kill small { grid-column:2; color:var(--muted); } .kill.later { opacity:.35; } .kill b { font-weight:600; }
+#profile b { font-size:16px; font-weight:650; display:block; } .meter { display:grid; grid-template-columns:92px 1fr 34px; gap:10px; align-items:center; padding:3px 0; } .meter i { position:relative; height:7px; border-radius:4px; background:var(--raised); overflow:hidden; } .meter i::before { content:""; position:absolute; inset:0 auto 0 0; width:var(--part); background:var(--outrider); border-radius:4px; } .meter i::after { content:""; position:absolute; top:0; bottom:0; left:var(--mark,-9px); width:2px; background:var(--text); } .meter em { font-style:normal; text-align:right; font-variant-numeric:tabular-nums; }
+#profile dl { display:grid; grid-template-columns:auto 1fr; gap:3px 14px; margin:0; } #profile dt { color:var(--muted); } #profile dd { margin:0; text-align:right; }
+@media (max-width:980px) { .stage { grid-template-columns:minmax(0,1fr); height:auto; } .mapBox { min-height:62vh; } .stage aside { height:420px; } }
+
+svg text.onMap { fill:#fff; font-size:12px; paint-order:stroke; stroke:#000; stroke-width:3px; pointer-events:none; } .icon { display:inline-block; width:16px; height:16px; vertical-align:-3px; margin-right:5px; } #sideLegend { margin:10px 0 0; }
+.heatBar { display:inline-block; width:90px; height:10px; border-radius:3px; vertical-align:middle; background:linear-gradient(90deg,#5c2400,#e06a10,#ffe9b0); }
+tr.heading td { font-weight:600; padding-top:14px; } .scroll { max-height:440px; overflow:auto; } table { width:100%; border-collapse:collapse; } th,td { text-align:left; padding:5px 10px 5px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+th { color:var(--muted); font-weight:500; position:sticky; top:0; background:var(--surface); } td.n,th.n { text-align:right; font-variant-numeric:tabular-nums; }
+tbody tr[tabindex] { cursor:pointer; } tr.on, tbody tr[tabindex]:hover { background:var(--select); }
+summary { cursor:pointer; color:var(--muted); } details.more > summary { font-size:15px; font-weight:650; color:var(--text); } details.more[open] > summary { margin-bottom:12px; } details details { margin-top:10px; }
+#tip { position:fixed; pointer-events:none; background:var(--text); color:var(--surface); padding:6px 9px; border-radius:6px; font-size:12px; white-space:pre-line; max-width:320px; display:none; z-index:5; }
+</style>
+</head>
+<body>
+<header><div><a id="home" hidden>All raids</a><a id="other" hidden>Watch in 3D</a><h1 id="title"></h1><p id="subtitle"></p></div><div class="tiles" id="tiles"></div></header>
+<div class="stage">
+  <section aria-label="The raid from above">
+    <div class="mapBox"><svg id="map" role="img" aria-label="Bots and players from above"><defs id="mapPens"></defs><g id="mapBack"></g><g id="mapAreas"></g><g id="mapHeat"></g><g id="mapFront"></g></svg>
+      <div class="over" id="views"><span id="floorLabel"><select id="floor" aria-label="Level of the map"><option value="auto">Level of the chosen one</option></select></span><span id="lookLabel"><select id="look" aria-label="Map style"><option value="real">Realistic map</option><option value="paper">Paper map</option></select></span></div>
+      <div class="over" id="zooms"><button id="zoomIn" type="button" aria-label="Zoom in">+</button><button id="zoomOut" type="button" aria-label="Zoom out">&minus;</button><button id="zoomAll" type="button">Whole map</button></div>
+      <div id="scale"></div><p id="now"></p></div>
+    <div class="player"><button id="play" type="button">Play</button><button id="back" type="button" title="Arrow left">&minus;10 s</button><button id="ahead" type="button" title="Arrow right">+10 s</button>
+      <div id="track"><svg id="ticks" aria-hidden="true" preserveAspectRatio="none"></svg><input id="time" type="range" min="0" step="0.5" aria-label="Time"></div><span id="clock"></span>
+      <select id="speed" aria-label="Speed"><option value="1">1x</option><option value="2">2x</option><option value="5">5x</option><option value="10" selected>10x</option><option value="30">30x</option></select></div>
+  </section>
+  <section aria-label="Details" id="side"><div class="tabs" role="tablist"><button type="button" role="tab" data-tab="feed">Kills</button><button type="button" role="tab" data-tab="kinds">Who</button><button type="button" role="tab" data-tab="profile">Profile</button><button type="button" role="tab" data-tab="display">Display</button></div>
+    <div class="panel" id="feed" role="tabpanel"></div>
+    <div class="panel" id="kinds" role="tabpanel"></div>
+    <div class="panel" id="profile" role="tabpanel"></div>
+    <div class="panel" id="display" role="tabpanel">
+      <h3>On the map</h3><label><input type="checkbox" id="follow"> Follow the chosen one</label><label><input type="checkbox" id="shots" checked> Shooting</label><label><input type="checkbox" id="marks" checked> Loot, healing, first shots</label><label><input type="checkbox" id="exits" checked> Exits and hot zones</label><label id="areasLabel"><input type="checkbox" id="areas" checked> Mines and snipers</label><label id="namesLabel">Names <select id="names"><option value="simple">Simple</option><option value="full">With name</option></select></label>
+      <h3>Heatmap of the whole raid</h3><label>Show <select id="heat"><option value="">Off</option><option value="time">Where bots spent time</option><option value="shots">Where they shot from</option><option value="deaths">Where they died</option></select></label><span id="heatScale" hidden>little <span class="heatBar"></span> <span id="heatMost"></span></span>
+      <h3>Signs</h3><div class="legend" id="sideLegend"></div>
+    </div></section>
+</div>
+<section><h2>What each bot was doing</h2><div class="legend" data-states></div><div class="scroll"><svg id="timeline" role="img" aria-label="Timeline of each bot's state"></svg></div></section>
+<details class="more"><summary>All bots</summary><div class="scroll" id="bots"></div></details>
+<details class="more"><summary>Worth a look</summary><div class="scroll" id="problems"></div></details>
+<details class="more" id="technical"><summary>Technical details</summary><p id="build"></p><div class="tiles" id="numbers" style="margin:14px 0 18px"></div>
+  <h2>Bot AI cost per frame, average over 5 s</h2><div class="legend" id="perfLegend"></div><svg id="perf" role="img" aria-label="Cost per frame over time"></svg>
+  <details><summary>Show as a table</summary><div class="scroll" id="perfTable"></div></details></details>
+<div id="tip"></div>
+<script id="data" type="application/json">__REPORT_DATA__</script>
+<script>
+"use strict";
+const data = JSON.parse(document.getElementById("data").textContent);
+// Zeros, false and nulls are left out of recordings.
+const raid = data.raid, end = Math.max(data.end || 0, 1), perf = data.perf || [], problems = data.problems || [];
+const STATES = [["Game AI", "--native"], ["Game AI, fighting", "--combat"], ["Outrider in control", "--outrider"]];
+const MAPS = { bigmap: "Customs", factory4_day: "Factory, day", factory4_night: "Factory, night", rezervbase: "Reserve", laboratory: "The Lab", tarkovstreets: "Streets", sandbox: "Ground Zero", sandbox_high: "Ground Zero, level 21+", sandbox_start: "Ground Zero, first raid" };
+const $ = id => document.getElementById(id);
+const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+const num = (v, d = 0) => (v || 0).toLocaleString("en", { minimumFractionDigits: d, maximumFractionDigits: d });
+const bots = (data.bots || []).map(b => {
+  const p = b.points || [], points = [];
+  for (let i = 0; i < p.length; i += 6) points.push({ t: p[i], x: p[i + 1], z: p[i + 2], y: p[i + 3], state: p[i + 4], text: b.texts[p[i + 5]] });
+  return { ...b, id: b.id || 0, start: b.start || 0, end: b.end || 0, points };
+});
+const KINDS = {
+  Person: ["Players", "--person", "person"], Usec: ["USEC", "--usec", "pmc"], Bear: ["BEAR", "--bear", "pmc"], Boss: ["Bosses", "--boss", "boss"], Guard: ["Guards", "--boss", "guard"],
+  Cultist: ["Cultists", "--cultist", "cultist"], Raider: ["Raiders and Rogues", "--raider", "raider"], Scav: ["Scavs", "--scav", "scav"], Special: ["Special", "--special", "special"],
+};
+const NAMES = { pmcBEAR: "BEAR", pmcUSEC: "USEC", assault: "Scav", assaultGroup: "Scav", marksman: "Sniper scav", pmcBot: "Raider", exUsec: "Rogue", shooterBTR: "BTR gunner", arenaFighterEvent: "Bloodhound",
+  bossBully: "Reshala", followerBully: "Reshala's guard", bossKilla: "Killa", bossKojaniy: "Shturman", followerKojaniy: "Shturman's guard", bossGluhar: "Glukhar", bossSanitar: "Sanitar", followerSanitar: "Sanitar's guard", bossTagilla: "Tagilla",
+  followerGluharAssault: "Glukhar's guard", followerGluharSecurity: "Glukhar's guard", followerGluharScout: "Glukhar's scout", followerGluharSnipe: "Glukhar's sniper", bossKnight: "Knight", followerBigPipe: "Big Pipe", followerBirdEye: "Birdeye",
+  bossZryachiy: "Zryachiy", followerZryachiy: "Zryachiy's guard", bossBoar: "Kaban", followerBoar: "Kaban's guard", followerBoarClose1: "Kaban's guard", followerBoarClose2: "Kaban's guard", bossBoarSniper: "Kaban's sniper",
+  bossKolontay: "Kolontay", followerKolontayAssault: "Kolontay's guard", followerKolontaySecurity: "Kolontay's guard", bossPartisan: "Partisan", sectantPriest: "Cultist priest", sectantWarrior: "Cultist" };
+const kindOf = b => KINDS[b.kind] ? b.kind : "Special";
+const simpleName = b => b.kind === "Person" ? b.label : `${NAMES[b.type] || b.type} ${b.id}`;
+const anyNames = bots.concat(data.players || []).some(b => b.name);
+let withNames = anyNames; try { withNames = anyNames && localStorage.getItem("outrider-names") !== "simple"; } catch { /* Shown then. */ }
+/* The kind and number stay, because two scavs can have the same name. Bosses are called by their name already. */
+const nameOf = b => withNames && b.name && b.kind !== "Boss" ? `${simpleName(b)} · ${b.name}` : simpleName(b);
+/* Numbers of players are below zero, so they never clash with bots. */
+const people = (data.players || []).map((row, i) => {
+  const p = row.points || [], points = [];
+  for (let j = 0; j < p.length; j += 4) points.push({ t: p[j], x: p[j + 1], z: p[j + 2], y: p[j + 3], state: 0, text: "" });
+  return { id: -1 - i, kind: "Person", you: row.you, label: row.you ? "You" : `Player ${i + 1}`, name: row.name, points, start: points[0].t, end: Math.min(points[points.length - 1].t + 6, end) };
+});
+const find = id => id < 0 ? people.find(p => p.id === id) : bots.find(b => b.id === id);
+const leaderOf = new Map((data.squads || []).filter(s => s.leader).map(s => [s.bot, s.leader]));
+/* In a group, members stand under their leader. */
+const groups = Object.keys(KINDS).map(kind => [kind, (kind === "Person" ? people : bots.filter(b => kindOf(b) === kind))
+  .sort((a, b) => (leaderOf.get(a.id) || a.id) - (leaderOf.get(b.id) || b.id) || leaderOf.has(a.id) - leaderOf.has(b.id) || a.id - b.id)]).filter(([, members]) => members.length);
+const hidden = new Set();
+const visible = b => !hidden.has(kindOf(b)) || b.id === selected;
+let selected = people.length ? people[0].id : bots.length ? bots[0].id : null, time = end / 3, timer = null;
+
+function el(tag, attributes = {}, ...content) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  node.append(...content.filter(part => part !== undefined && part !== null));
+  return node;
+}
+function svg(parent, tag, attributes, text) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  if (text !== undefined) node.textContent = text;
+  parent.append(node);
+  return node;
+}
+function tip(node, text) {
+  node.addEventListener("pointermove", e => {
+    const box = $("tip");
+    box.textContent = typeof text === "function" ? text(e) : text;
+    box.style.display = "block";
+    box.style.left = Math.min(e.clientX + 12, innerWidth - box.offsetWidth - 8) + "px";
+    box.style.top = Math.min(e.clientY + 12, innerHeight - box.offsetHeight - 8) + "px";
+  });
+  node.addEventListener("pointerleave", () => { $("tip").style.display = "none"; });
+}
+function table(target, heads, rows, onPick) {
+  if (!rows.length) { target.replaceChildren(el("p", {}, "Nothing found.")); return; }
+  const node = el("table"), head = el("tr"), body = el("tbody");
+  heads.forEach(h => head.append(el("th", h.n ? { class: "n" } : {}, h.name)));
+  rows.forEach(row => {
+    const tr = el("tr");
+    if (row.heading) { tr.className = "heading"; tr.append(el("td", { colspan: heads.length }, row.heading)); body.append(tr); return; }
+    row.cells.forEach((cell, i) => tr.append(el("td", heads[i].n ? { class: "n" } : {}, cell)));
+    if (onPick) {
+      tr.tabIndex = 0;
+      if (row.bot !== undefined) tr.dataset.bot = row.bot;
+      tr.addEventListener("click", () => onPick(row));
+      tr.addEventListener("keydown", e => { if (e.key === "Enter") onPick(row); });
+    }
+    body.append(tr);
+  });
+  const thead = el("thead");
+  thead.append(head);
+  node.append(thead, body);
+  target.replaceChildren(node);
+}
+function ticks(max, count) {
+  const raw = max / count, power = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map(m => m * power).find(s => s >= raw);
+  const out = [];
+  for (let v = 0; v <= max + step * 1e-6; v += step) out.push(v);
+  return out;
+}
+function timeTicks() {
+  const step = [30, 60, 120, 300, 600, 1200].find(s => end / s <= 8) || 3600, out = [];
+  for (let t = 0; t <= end; t += step) out.push(t);
+  return out;
+}
+/** The last point at or before a time, or null when the bot is not in the raid then. */
+function at(bot, t) {
+  if (t < bot.start || t > bot.end || !bot.points.length) return null;
+  let low = 0, high = bot.points.length - 1;
+  while (low < high) { const mid = (low + high + 1) >> 1; if (bot.points[mid].t <= t) low = mid; else high = mid - 1; }
+  return bot.points[low];
+}
+
+const LEFT = anyNames ? 176 : 128;
+function drawTimeline() {
+  const root = $("timeline"), width = Math.max(root.parentNode.clientWidth, 320), left = LEFT, right = 12, row = 20, top = 22;
+  const lines = groups.filter(([kind]) => kind !== "Person").flatMap(([kind, members]) => { const seen = members.filter(visible); return seen.length ? [{ heading: `${KINDS[kind][0]}, ${seen.length}` }, ...seen] : []; });
+  const height = top + lines.length * row + 4, scale = t => left + t / end * (width - left - right);
+  root.replaceChildren();
+  root.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  timeTicks().forEach(t => {
+    svg(root, "line", { x1: scale(t), x2: scale(t), y1: top - 4, y2: height, stroke: "var(--line)" });
+    svg(root, "text", { x: scale(t), y: 12, "text-anchor": "middle" }, clock(t));
+  });
+  lines.forEach((bot, i) => {
+    if (bot.heading) { svg(root, "text", { x: 4, y: top + i * row + 15, class: "name", "font-weight": 600 }, bot.heading); return; }
+    const y = top + i * row, group = svg(root, "g", { style: "cursor:pointer" });
+    if (bot.id === selected) svg(group, "rect", { x: 0, y, width, height: row, fill: "var(--select)" });
+    svg(group, "rect", { x: 0, y, width, height: row, fill: "transparent" });
+    svg(group, "text", { x: 4, y: y + 14, class: "name" }, `${leaderOf.has(bot.id) ? "\u2514 " : ""}${nameOf(bot)}`.slice(0, 26));
+    for (let j = 0; j < bot.points.length;) {
+      const from = bot.points[j];
+      let next = j + 1;
+      while (next < bot.points.length && bot.points[next].state === from.state) next++;
+      const stop = next < bot.points.length ? bot.points[next].t : bot.end;
+      svg(group, "rect", { x: scale(from.t), y: y + 5, width: Math.max(scale(stop) - scale(from.t), 1.5), height: 10, fill: `var(${STATES[from.state][1]})` });
+      j = next;
+    }
+    group.addEventListener("click", e => {
+      const box = root.getBoundingClientRect(), x = (e.clientX - box.left) * width / box.width;
+      selected = bot.id;
+      time = x > left ? Math.min(Math.max((x - left) / (width - left - right) * end, 0), end) : time;
+      update(true);
+    });
+    tip(group, e => {
+      const box = root.getBoundingClientRect(), t = ((e.clientX - box.left) * width / box.width - left) / (width - left - right) * end, p = at(bot, t);
+      return nameOf(bot) + (p ? `\n${clock(t)}: ${STATES[p.state][0]}\n${p.text}` : "");
+    });
+  });
+  svg(root, "line", { id: "cursor", y1: top - 4, y2: height, stroke: "var(--text)", "pointer-events": "none" });
+}
+
+/* Our own icons, drawn around 0,0 in screen pixels. */
+const ICONS = {
+  pmc: "M0,-9 L7,7 L0,3.5 L-7,7 Z", scav: "M0,-6 A6,6 0 1 1 -0.01,-6 Z", boss: "M-8,6 L-9,-5 L-4,-1 L0,-8 L4,-1 L9,-5 L8,6 Z", person: "M0,-11 L8,8 L0,4 L-8,8 Z",
+  guard: "M0,-8 L7,-5 V0 C7,5 3,7 0,9 C-3,7 -7,5 -7,0 V-5 Z", cultist: "M0,-9 L8,6 H-8 Z", raider: "M-6,-6 H6 V6 H-6 Z", special: "M0,-9 L2.5,-3 L9,-3 L4,1.5 L6,8 L0,4 L-6,8 L-4,1.5 L-9,-3 L-2.5,-3 Z",
+  death: "M-5,-5 L5,5 M5,-5 L-5,5", loot: "M-6,-3 H6 V5 H-6 Z M-6,-3 L-4,-6 H4 L6,-3 M0,-3 V0", heal: "M-2,-6 H2 V-2 H6 V2 H2 V6 H-2 V2 H-6 V-2 H-2 Z", shot: "M0,-7 V-3 M0,3 V7 M-7,0 H-3 M3,0 H7",
+  passage: "M-7,-3 H6 M3,-6 L6,-3 L3,0 M7,3 H-6 M-3,0 L-6,3 L-3,6", exit: "M-6,-7 H2 V7 H-6 Z M-1,0 H8 M5,-3 L8,0 L5,3", hot: "M0,-7 L7,0 L0,7 L-7,0 Z",
+};
+let picture = data.picture;
+const areas = data.areas || [], places = data.places || [], kills = data.kills || [], marks = data.marks || [], squads = data.squads || [];
+const shots = [];
+for (let i = 0, s = data.shots || []; i < s.length; i += 6) shots.push({ t: s[i], by: s[i + 1], x: s[i + 2], z: s[i + 3], yaw: s[i + 4] * Math.PI / 180, reach: s[i + 5] });
+let view = null, whole = null, drag = null, floorChoice = "auto";
+
+function look() {
+  try { return data.paper && localStorage.getItem("outrider-look") === "paper" ? "paper" : "real"; } catch { return "real"; }
+}
+if (look() === "paper") picture = data.paper;
+
+function layPictures(all, back) {
+  /* Levels are counted from the one where the bots spent most of their time. */
+  const levels = picture ? picture.images.filter(isFloor).sort((a, b) => a.floor - b.floor) : [];
+  const used = levels.map(l => all.filter(p => p.y !== undefined && Math.abs(p.y - l.floor) < 1.6).length), main = used.indexOf(Math.max(...used));
+  const levelName = image => { const n = levels.indexOf(image) - main; return `${n === 0 ? "Main level" : n < 0 ? `${-n} below` : `${n} above`} (${num(image.floor)} m)`; };
+  if (picture) picture.images.forEach((image, i) => {
+    const area = image.area || picture;
+    svg(back, "image", { href: image.file, x: area.minX, y: -(area.minZ + area.height), width: area.width, height: area.height, preserveAspectRatio: "none", "data-image": i });
+    $("floor").append(el("option", { value: i }, isFloor(image) ? levelName(image) : "Outside"));
+  });
+  else $("floorLabel").style.display = "none";
+  if (!picture) for (let v = 100 * Math.ceil(whole.x / 100); v < whole.x + whole.w; v += 100) svg(back, "line", { x1: v, x2: v, y1: whole.y, y2: whole.y + whole.h, stroke: "#383838", "vector-effect": "non-scaling-stroke" });
+  if (!picture) for (let v = 100 * Math.ceil(whole.y / 100); v < whole.y + whole.h; v += 100) svg(back, "line", { y1: v, y2: v, x1: whole.x, x2: whole.x + whole.w, stroke: "#383838", "vector-effect": "non-scaling-stroke" });
+}
+
+function setUpMap() {
+  const all = bots.flatMap(b => b.points).concat(people.flatMap(p => p.points));
+  if (picture) whole = { x: picture.minX, y: -(picture.minZ + picture.height), w: picture.width, h: picture.height };
+  else if (all.length) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    all.forEach(p => { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); });
+    whole = { x: x0 - 20, y: -z1 - 20, w: x1 - x0 + 40, h: z1 - z0 + 40 };
+  } else whole = { x: 0, y: 0, w: 100, h: 100 };
+  const root = $("map"), back = $("mapBack");
+  back.replaceChildren();
+  [...$("floor").options].slice(1).forEach(option => option.remove());
+  if (view) return layPictures(all, back);
+  view = { ...whole };
+  layPictures(all, back);
+  const zoom = (factor, px, py) => {
+    const w = Math.min(Math.max(view.w * factor, 40), whole.w * 1.5), k = w / view.w;
+    view = { x: px - (px - view.x) * k, y: py - (py - view.y) * k, w, h: view.h * k };
+    drawMap();
+  };
+  const where = e => { const m = root.getScreenCTM(); return { x: (e.clientX - m.e) / m.a, y: (e.clientY - m.f) / m.d }; };
+  root.addEventListener("wheel", e => { e.preventDefault(); const p = where(e); zoom(e.deltaY > 0 ? 1.25 : 0.8, p.x, p.y); }, { passive: false });
+  root.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY, view, moved: false }; });
+  addEventListener("pointermove", e => {
+    if (!drag) return;
+    const k = root.getScreenCTM().a, dx = (e.clientX - drag.x) / k, dy = (e.clientY - drag.y) / k;
+    if (!drag.moved && Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 4) return;
+    drag.moved = true;
+    view = { ...drag.view, x: drag.view.x - dx, y: drag.view.y - dy };
+    drawMap();
+  });
+  addEventListener("pointerup", () => { drag = null; });
+  $("zoomIn").addEventListener("click", () => zoom(0.7, view.x + view.w / 2, view.y + view.h / 2));
+  $("zoomOut").addEventListener("click", () => zoom(1.4, view.x + view.w / 2, view.y + view.h / 2));
+  $("zoomAll").addEventListener("click", () => { view = { ...whole }; drawMap(); });
+  $("look").value = look();
+  $("lookLabel").style.display = data.paper ? "" : "none";
+  $("look").addEventListener("change", e => {
+    const level = picture.images[Number(floorChoice)];
+    try { localStorage.setItem("outrider-look", e.target.value); } catch { /* Not remembered then. */ }
+    picture = e.target.value === "paper" ? data.paper : data.picture;
+    setUpMap();
+    /* The same level again, though it may stand at another place in the list. */
+    const same = floorChoice === "auto" ? -1 : picture.images.findIndex(image => isFloor(image) === isFloor(level) && (!isFloor(image) || Math.abs(image.floor - level.floor) < 1.5));
+    $("floor").value = floorChoice = same < 0 ? "auto" : String(same);
+    drawHeat();
+    drawMap();
+  });
+  $("floor").addEventListener("change", e => { floorChoice = e.target.value; drawMap(); });
+  $("follow").addEventListener("change", drawMap);
+  $("heat").addEventListener("change", drawHeat);
+  $("areasLabel").style.display = areas.length ? "" : "none";
+  ["marks", "exits", "shots", "areas"].forEach(id => $(id).addEventListener("change", drawMap));
+  $("sideLegend").append(...[["Died here", "death"], ["Took loot", "loot"], ["Healed", "heal"], ["First shot", "shot"], ["Exit", "exit"], ["Way to another map", "passage"], ["Hot zone", "hot"]].map(([name, icon]) => iconLegend(name, icon, "var(--text)", true)));
+  groups.forEach(([kind, members]) => {
+    const [name, color, icon] = KINDS[kind], box = el("input", { type: "checkbox", "aria-label": `Show ${name} on the map` }), node = el("label");
+    box.checked = true;
+    box.addEventListener("change", () => { if (box.checked) hidden.delete(kind); else hidden.add(kind); fillBots(); drawHeat(); update(true); });
+    node.append(box, iconLegend(`${name} (${members.length})`, icon, `var(${color})`));
+    $("kinds").append(node);
+    members.forEach(b => {
+      const row = b.row = el("button", { type: "button", class: leaderOf.has(b.id) ? "who member" : "who" });
+      row.append(el("span"));
+      row.addEventListener("click", () => { selected = b.id; if (!at(b, time)) time = b.start; centre(b); update(true); });
+      $("kinds").append(row);
+    });
+  });
+}
+/** Brings somebody into view without changing the zoom. */
+function centre(who) {
+  const p = glide(who, time);
+  if (p && (p.x < view.x + view.w * .1 || p.x > view.x + view.w * .9 || -p.z < view.y + view.h * .1 || -p.z > view.y + view.h * .9)) view = { ...view, x: p.x - view.w / 2, y: -p.z - view.h / 2 };
+}
+function iconLegend(name, icon, color, line) {
+  const node = el("span"), box = svg(node, "svg", { viewBox: "-12 -12 24 24", class: "icon" });
+  svg(box, "path", { d: ICONS[icon], fill: line ? "none" : color, stroke: color, "stroke-width": line ? 2 : 0 });
+  node.append(name);
+  return node;
+}
+const isFloor = image => image.floor !== undefined && image.floor !== null;
+/* The floors of the building at this place: one map of all heights does not fit every building. */
+const stackMaps = new Map();
+function stackAt(x, z) {
+  if (!stackMaps.has(picture)) stackMaps.set(picture, new Map(picture.stacks.map(([cx, cz, ...floors]) => [`${cx},${cz}`, floors])));
+  return stackMaps.get(picture).get(`${Math.floor(x / picture.stackCell)},${Math.floor(z / picture.stackCell)}`);
+}
+function ownFloor(floors, height) {
+  /* Crates and rubble belong to the floor they stand on, so the next one begins only just below its height. */
+  const margin = gap => gap > 6.5 ? 2.5 : gap < 3.3 ? 1 : 0.8;
+  let own = 0;
+  while (own + 1 < floors.length && height >= floors[own + 1] - margin(floors[own + 1] - floors[own])) own++;
+  const storeyAbove = own + 1 < floors.length && floors[own + 1] - floors[own] <= 6.5;
+  return height >= floors[0] - 2.5 && (storeyAbove || height - floors[own] <= 3.5) ? floors[own] : null;
+}
+function floorNow(at) {
+  if (!picture) return null;
+  if (floorChoice !== "auto") return picture.images[Number(floorChoice)];
+  const outside = picture.images.find(i => !isFloor(i));
+  if (!at || at.y === null || at.y === undefined) return outside;
+  const images = picture.images.filter(isFloor).sort((a, b) => a.floor - b.floor);
+  if (!images.length) return outside;
+  if (picture.stacks) {
+    const stack = stackAt(at.x, at.z), floor = stack ? ownFloor(stack, at.y) : null;
+    if (floor === null) return outside;
+    const best = images.reduce((a, b) => Math.abs(b.floor - floor) < Math.abs(a.floor - floor) ? b : a);
+    return Math.abs(best.floor - floor) < 1.5 ? best : outside;
+  }
+  const own = ownFloor(images.map(image => image.floor), at.y);
+  return images.find(image => image.floor === own) || outside;
+}
+function heading(track, t) {
+  const p = track.points;
+  let i = p.findIndex(q => q.t > t);
+  i = i < 0 ? p.length - 1 : i;
+  for (; i > 0; i--) { const dx = p[i].x - p[i - 1].x, dz = p[i].z - p[i - 1].z; if (dx * dx + dz * dz > 0.5) return Math.atan2(dx, dz) * 180 / Math.PI; }
+  return 0;
+}
+/** Between two points the dot glides, except over long silences. */
+function glide(track, t) {
+  const p = at(track, t);
+  if (!p) return null;
+  const next = track.points[track.points.indexOf(p) + 1];
+  if (!next || next.t - p.t > 6) return p;
+  const k = (t - p.t) / Math.max(next.t - p.t, 0.01);
+  return { ...p, x: p.x + (next.x - p.x) * k, z: p.z + (next.z - p.z) * k };
+}
+
+/* Red pencil: hatched both ways where mines lie, one way where snipers shoot. The lines keep their distance on the screen. */
+const AREAS = { snipers: ["Snipers shoot at everybody here", "M0,0 V9"], mines: ["Minefield", "M0,0 V9 M0,0 H9"] };
+function drawAreas(unit) {
+  const layer = $("mapAreas"), on = $("areas").checked && areas.length > 0;
+  layer.style.display = on ? "" : "none";
+  if (!on) return;
+  /* A paper map has a worn border around its frame. */
+  const edge = look() === "paper" ? Math.max(whole.w, whole.h) * 0.0385 : 0;
+  layer.setAttribute("clip-path", "url(#mapInside)");
+  if (!$("mapInside")) svg(svg($("mapPens"), "clipPath", { id: "mapInside" }), "rect", {});
+  Object.entries({ x: whole.x + edge, y: whole.y + edge, width: whole.w - 2 * edge, height: whole.h - 2 * edge }).forEach(([name, value]) => $("mapInside").firstChild.setAttribute(name, value));
+  if (!layer.childElementCount) Object.entries(AREAS).forEach(([kind, [text, lines]]) => {
+    const shape = areas.filter(a => a.kind === kind && a.outline.length >= 6).map(a => "M" + a.outline.map((v, i) => i % 2 ? -v : v).join(" ") + "Z").join("");
+    if (!shape) return;
+    const pen = svg($("mapPens"), "pattern", { id: "pen-" + kind, width: 9, height: 9, patternUnits: "userSpaceOnUse" });
+    svg(pen, "rect", { width: 9, height: 9, fill: "#d8402f", opacity: 0.12 });
+    svg(pen, "path", { d: lines, stroke: "#e0503c", "stroke-width": 1.8, opacity: 0.65 });
+    tip(svg(layer, "path", { d: shape, fill: `url(#pen-${kind})` }), text);
+  });
+  document.querySelectorAll("#mapPens pattern").forEach(pen => pen.setAttribute("patternTransform", `scale(${unit}) rotate(45)`));
+}
+
+/* The whole raid at once, only for the groups that are switched on. People are left out. */
+function drawHeat() {
+  const kind = $("heat").value, layer = $("mapHeat");
+  layer.replaceChildren();
+  $("heatScale").hidden = !kind;
+  if (!kind) return;
+  const cell = Math.max(2, Math.max(whole.w, whole.h) / 400), w = Math.ceil(whole.w / cell), h = Math.ceil(whole.h / cell);
+  let grid = new Float32Array(w * h);
+  const add = (x, z, amount) => { const i = Math.floor((x - whole.x) / cell), j = Math.floor((-z - whole.y) / cell); if (i >= 0 && j >= 0 && i < w && j < h) grid[j * w + i] += amount; };
+  const shown = bots.filter(b => !hidden.has(kindOf(b))), ids = new Set(shown.map(b => b.id));
+  if (kind === "shots") shots.forEach(s => { if (ids.has(s.by)) add(s.x, s.z, 1); });
+  else if (kind === "deaths") kills.forEach(k => { const dead = ids.has(k.bot) && find(k.bot), p = dead && dead.points[dead.points.length - 1]; if (p) add(p.x, p.z, 1); });
+  else shown.forEach(b => b.points.forEach((a, i) => {
+    const n = b.points[i + 1], passed = n ? Math.min(n.t - a.t, 60) : 0;
+    if (!(passed > 0)) return;
+    const steps = Math.max(1, Math.ceil(Math.hypot(n.x - a.x, n.z - a.z) / cell));
+    for (let k = 0; k < steps; k++) add(a.x + (n.x - a.x) * (k + 0.5) / steps, a.z + (n.z - a.z) * (k + 0.5) / steps, passed / steps);
+  }));
+  /* Two passes of an average over about 15 m make soft spots. */
+  const reach = Math.max(1, Math.round(7 / cell)), wide = 2 * reach + 1;
+  const smooth = (from, count, length, step, next) => {
+    const to = new Float32Array(from.length);
+    for (let c = 0; c < count; c++) for (let i = 0, sum = null; i < length; i++) {
+      if (sum === null) { sum = 0; for (let k = 0; k <= reach && k < length; k++) sum += from[c * next + k * step]; }
+      to[c * next + i * step] = sum / wide;
+      if (i + reach + 1 < length) sum += from[c * next + (i + reach + 1) * step];
+      if (i - reach >= 0) sum -= from[c * next + (i - reach) * step];
+    }
+    return to;
+  };
+  for (let pass = 0; pass < 2; pass++) grid = smooth(smooth(grid, h, w, 1, w), w, h, w, 1);
+  const values = [...grid].filter(v => v > 1e-4).sort((a, b) => a - b);
+  if (!values.length) { $("heatMost").textContent = "nothing was recorded for this"; return; }
+  /* One bot that guards a spot all raid must not hide the rest: the brightest two in a hundred look the same, and the square root lifts weak places. */
+  const most = kind === "time" ? values[Math.floor(values.length * 0.98)] : values[values.length - 1];
+  const canvas = el("canvas", { width: w, height: h }), pen = canvas.getContext("2d"), pixels = pen.createImageData(w, h);
+  const colours = [[92, 36, 0], [224, 106, 16], [255, 233, 176]];
+  grid.forEach((v, i) => {
+    const heat = Math.sqrt(Math.min(v / most, 1));
+    if (heat < 0.06) return;
+    const k = heat < 0.5 ? 0 : 1, part = heat * 2 - k;
+    for (let c = 0; c < 3; c++) pixels.data[i * 4 + c] = colours[k][c] + (colours[k + 1][c] - colours[k][c]) * part;
+    pixels.data[i * 4 + 3] = 255 * Math.min(0.85, heat * 1.6);
+  });
+  pen.putImageData(pixels, 0, 0);
+  svg(layer, "image", { href: canvas.toDataURL(), x: whole.x, y: whole.y, width: w * cell, height: h * cell, preserveAspectRatio: "none" });
+  $("heatMost").textContent = "much";
+}
+function drawMap() {
+  const root = $("map"), front = $("mapFront"), bot = find(selected), chosen = bot && glide(bot, time);
+  if (chosen && $("follow").checked) view = { ...view, x: chosen.x - view.w / 2, y: -chosen.z - view.h / 2 };
+  root.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`);
+  const matrix = root.getScreenCTM(), unit = matrix ? 1 / matrix.a : 1;
+  const image = floorNow(chosen), floor = image && image.floor !== undefined ? image.floor : null;
+  if (picture) root.querySelectorAll("[data-image]").forEach(node => { 
+    /* Where a level has nothing to show, the picture from outside shines through darkly. */
+    const own = picture.images[node.dataset.image], below = !picture.shaded && image && isFloor(image) && !isFloor(own);
+    node.style.display = own === image || below ? "" : "none";
+    node.style.opacity = below ? 0.35 : 1;
+    node.style.mixBlendMode = isFloor(own) && !picture.shaded ? "lighten" : "normal";
+  });
+  drawAreas(unit);
+  front.replaceChildren();
+  /* A bot on another level is faint, and its tip says whether it is above or below. */
+  const away = p => floor === null || p.y === undefined || Math.abs(p.y - floor) <= 3 ? "" : p.y > floor ? "\nAbove this level" : "\nBelow this level";
+  const put = (icon, p, attributes, turn = 0, size = 1) => {
+    const group = svg(front, "g", { transform: `translate(${p.x} ${-p.z}) scale(${unit * size})`, opacity: attributes.opacity ?? 1 });
+    if (attributes.fill) svg(group, "path", { d: ICONS[icon], transform: `rotate(${turn})`, stroke: "#000", "stroke-width": 1.5, "stroke-linejoin": "round", ...attributes, opacity: 1 });
+    else { svg(group, "path", { d: ICONS[icon], fill: "none", stroke: "#000", "stroke-width": 5, "stroke-linecap": "round" }); svg(group, "path", { d: ICONS[icon], fill: "none", stroke: "#fff", "stroke-width": 2, "stroke-linecap": "round", ...attributes, opacity: 1 }); }
+    return group;
+  };
+  const label = (group, text, y = 4) => svg(group, "text", { x: 13, y, class: "onMap" }, text);
+  if ($("exits").checked) places.forEach(place => {
+    const forPlayers = place.kind === "player exit", exit = forPlayers || place.kind === "exit", passage = place.kind === "passage";
+    const group = put(exit ? "exit" : passage ? "passage" : "hot", place.position || { x: 0, z: 0 }, { stroke: forPlayers ? "#d8d8d8" : exit ? "#7fe08a" : passage ? "#9cc9ff" : "#ffb35c" });
+    label(group, place.name);
+    if (passage) tip(group, `${place.name}\nWay to another map`);
+    if (forPlayers) tip(group, `${place.name}\nOnly for players`);
+  });
+  const trail = (track, color) => {
+    for (let i = 1; i < track.points.length && track.points[i].t <= time; i++) {
+      const a = track.points[i - 1], b = track.points[i];
+      if (time - b.t < 300) svg(front, "line", { x1: a.x, y1: -a.z, x2: b.x, y2: -b.z, stroke: color, "stroke-width": 2.5, "vector-effect": "non-scaling-stroke", "stroke-linecap": "round", opacity: 1 - (time - b.t) / 400 });
+    }
+  };
+  if (bot) trail(bot, "#fff");
+  /* A thin line shows how far the shot could go, a thick one where it came from. The chosen one's shots stay longer. */
+  if ($("shots").checked) for (let i = shots.length - 1; i >= 0 && time - shots[i].t < 6; i--) {
+    const s = shots[i], age = time - s.t, shooter = find(s.by), stay = s.by === selected ? 6 : 2;
+    if (age < 0 || age >= stay || !shooter || !visible(shooter)) continue;
+    const line = (length, width, opacity) => svg(front, "line", { x1: s.x, y1: -s.z, x2: s.x + Math.sin(s.yaw) * length, y2: -(s.z + Math.cos(s.yaw) * length), stroke: `var(${KINDS[kindOf(shooter)][1]})`, "stroke-width": width, "stroke-linecap": "round", "vector-effect": "non-scaling-stroke", opacity: opacity * (1 - age / stay) });
+    line(s.reach, 1.5, 0.8);
+    line(Math.min(s.reach, 28 * unit), 4, 1);
+  }
+  kills.filter(k => k.time <= time).forEach(k => {
+    const dead = bots.find(b => b.id === k.bot && visible(b)), p = dead && dead.points[dead.points.length - 1];
+    if (!p) return;
+    const group = put("death", p, { stroke: `var(${KINDS[kindOf(dead)][1]})`, opacity: time - k.time < 30 ? 1 : 0.55 });
+    tip(group, killText(k));
+    group.addEventListener("click", () => { selected = k.bot; update(true); });
+  });
+  const leaders = new Map();
+  squads.filter(s => (s.time || 0) <= time).forEach(s => leaders.set(s.bot, s.leader || 0));
+  leaders.forEach((leader, member) => {
+    const a = bots.find(b => b.id === member), b = bots.find(x => x.id === leader), p = a && glide(a, time), q = b && glide(b, time);
+    if (p && q && visible(a) && visible(b)) svg(front, "line", { x1: p.x, y1: -p.z, x2: q.x, y2: -q.z, stroke: "#fff", "stroke-width": 1.5, "stroke-dasharray": "3 4", "vector-effect": "non-scaling-stroke", opacity: 0.7 });
+  });
+  bots.filter(visible).forEach(b => {
+    const p = glide(b, time);
+    if (!p) return;
+    const [, color, icon] = KINDS[kindOf(b)], on = b.id === selected, group = put(icon, p, { fill: `var(${color})`, opacity: on || !away(p) ? 1 : 0.5 }, icon === "pmc" ? heading(b, time) : 0);
+    if (on) svg(group, "circle", { r: 14, fill: "none", stroke: "#fff", "stroke-width": 2 });
+    if (p.state === 1) svg(group, "circle", { r: 11, fill: "none", stroke: "var(--combat)", "stroke-width": 2 });
+    if (on) label(group, nameOf(b), -10);
+    group.style.cursor = "pointer";
+    group.addEventListener("click", () => { selected = b.id; update(true); });
+    tip(group, `${nameOf(b)}\n${STATES[p.state][0]}\n${p.text}${away(p)}`);
+  });
+  if ($("marks").checked) marks.filter(m => m.time <= time && time - m.time < 20).forEach(m => {
+    const owner = bots.find(b => b.id === m.bot && visible(b)), p = owner && at(owner, m.time);
+    if (p) tip(put(m.kind, { ...p, x: p.x + 16 * unit, z: p.z + 12 * unit }, {}, 0, 0.9), `${nameOf(owner)}: ${m.text}`);
+  });
+  people.filter(visible).forEach(person => {
+    const p = glide(person, time);
+    if (!p) return;
+    const group = put("person", p, { fill: "var(--person)" }, heading(person, time));
+    if (person.id === selected) svg(group, "circle", { r: 14, fill: "none", stroke: "#fff", "stroke-width": 2 });
+    label(group, nameOf(person), 4 + 14 * (-1 - person.id));
+    group.style.cursor = "pointer";
+    group.addEventListener("click", () => { selected = person.id; update(true); });
+  });
+  const bar = [5, 10, 20, 50, 100, 200, 500].find(m => m / unit >= 60) || 1000;
+  $("scale").style.width = `${bar / unit}px`;
+  $("scale").textContent = `${bar} m`;
+}
+/** Who killed whom, in parts. */
+function killParts(k) {
+  const dead = bots.find(b => b.id === k.bot), by = find(k.by), [how, rest = ""] = k.cause.split(" by "), comma = rest.indexOf(","), who = comma < 0 ? rest : rest.slice(0, comma), part = comma < 0 ? "" : rest.slice(comma + 1).trim().replace(/([a-z])([A-Z])/g, "$1 $2");
+  return { by, dead, killer: by ? nameOf(by) : who.trim() === "a human" ? "A player" : NAMES[who.trim()] || who || "Unknown", victim: dead ? nameOf(dead) : String(k.bot), how: [part.toLowerCase(), how && how !== "Bullet" ? how.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase() : ""].filter(Boolean).join(", ") };
+}
+function killText(k) { const p = killParts(k); if (p.by && p.by === p.dead) return `${p.victim} died by their own hand${p.how ? ` (${p.how})` : ""}`; return `${p.killer} killed ${p.victim}${p.how ? ` (${p.how})` : ""}`; }
+function drawFeed() {
+  document.querySelectorAll("#feed .kill").forEach(row => row.classList.toggle("later", Number(row.dataset.time) > time));
+}
+
+function drawPerf() {
+  const root = $("perf"), width = Math.max(root.parentNode.clientWidth - 32, 320), height = 190, left = 48, right = 12, top = 8, bottom = 22;
+  const series = [["All native bot brains", "brainsMs", "--native"], ["Outrider", "outriderMs", "--outrider"]];
+  $("perfLegend").replaceChildren(...series.map(([name, , color]) => legend(name, color)));
+  table($("perfTable"), [{ name: "Time" }, ...["Bots", "Frame ms", "Brains ms", "Outrider ms", "High", "Medium", "Low", "Dormant", "Waiting", "Path searches", "Failed", "Skipped", "Search ms"].map(name => ({ name, n: true }))],
+    perf.map(p => ({ cells: [clock(p.time || 0), num(p.bots), num(p.frameMs, 2), num(p.brainsMs, 3), num(p.outriderMs, 3), num(p.high), num(p.medium), num(p.low), num(p.dormant), num(p.backlog), num(p.paths), num(p.failedPaths), num(p.skippedPaths), num(p.pathsMs, 1)] })));
+  root.replaceChildren();
+  root.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  if (!perf.length) return;
+  const marks = ticks(Math.max(...perf.flatMap(p => series.map(s => p[s[1]] || 0)), 0.01), 4), max = Math.max(...marks, ...perf.flatMap(p => series.map(s => p[s[1]] || 0)));
+  const sx = t => left + t / end * (width - left - right), sy = v => height - bottom - v / max * (height - top - bottom);
+  marks.forEach(v => {
+    svg(root, "line", { x1: left, x2: width - right, y1: sy(v), y2: sy(v), stroke: "var(--line)" });
+    svg(root, "text", { x: left - 6, y: sy(v) + 4, "text-anchor": "end" }, `${+v.toPrecision(3)} ms`);
+  });
+  timeTicks().forEach(t => svg(root, "text", { x: sx(t), y: height - 6, "text-anchor": "middle" }, clock(t)));
+  series.forEach(([, key, color]) => svg(root, "polyline", { points: perf.map(p => `${sx(p.time || 0)},${sy(p[key] || 0)}`).join(" "), fill: "none", stroke: `var(${color})`, "stroke-width": 2, "stroke-linejoin": "round" }));
+  const cross = svg(root, "line", { y1: top, y2: height - bottom, stroke: "var(--muted)", visibility: "hidden" });
+  const cover = svg(root, "rect", { x: left, y: 0, width: width - left - right, height, fill: "transparent" });
+  tip(cover, e => {
+    const box = root.getBoundingClientRect(), t = ((e.clientX - box.left) * width / box.width - left) / (width - left - right) * end;
+    const p = perf.reduce((a, b) => Math.abs((b.time || 0) - t) < Math.abs((a.time || 0) - t) ? b : a);
+    cross.setAttribute("x1", sx(p.time || 0)); cross.setAttribute("x2", sx(p.time || 0)); cross.setAttribute("visibility", "visible");
+    return `${clock(p.time || 0)}, ${num(p.bots)} bots\nBrains ${num(p.brainsMs, 3)} ms\nOutrider ${num(p.outriderMs, 3)} ms\nWhole frame ${num(p.frameMs, 1)} ms`;
+  });
+  cover.addEventListener("pointerleave", () => cross.setAttribute("visibility", "hidden"));
+}
+
+function legend(name, color) {
+  const node = el("span"), mark = el("i");
+  mark.style.background = `var(${color})`;
+  node.append(mark, name);
+  return node;
+}
+
+function update(redraw) {
+  if (redraw) drawTimeline();
+  const root = $("timeline"), width = root.viewBox.baseVal.width, x = LEFT + time / end * (width - LEFT - 12);
+  const cursor = $("cursor");
+  cursor.setAttribute("x1", x); cursor.setAttribute("x2", x);
+  $("time").value = time;
+  $("clock").textContent = `${clock(time)} / ${clock(end)}`;
+  groups.forEach(([, members]) => members.forEach(b => { b.row.classList.toggle("on", b.id === selected); b.row.classList.toggle("gone", time > b.end && (b.fate || "").startsWith("died")); b.row.classList.toggle("absent", !at(b, time) && !(time > b.end && (b.fate || "").startsWith("died"))); }));
+  const bot = find(selected), p = bot && at(bot, time);
+  $("now").textContent = !bot ? "No bots were recorded." : !p ? `${nameOf(bot)}: not in the raid at this time.` : bot.id < 0 ? `${nameOf(bot)}: in the raid.` : `${nameOf(bot)}. ${STATES[p.state][0]}: ${p.text}`;
+  document.querySelectorAll("tr[data-bot]").forEach(tr => tr.classList.toggle("on", Number(tr.dataset.bot) === selected && tr.closest("#bots") !== null));
+  drawMap();
+  drawProfile();
+  drawFeed();
+}
+
+function average(key) { return perf.length ? perf.reduce((sum, p) => sum + (p[key] || 0), 0) / perf.length : 0; }
+function fillBots() {
+  table($("bots"), [{ name: "Bot", n: true }, { name: "Type" }, { name: "Left to game AI" }, { name: "Joined" }, { name: "Left" }, { name: "Fate" }, { name: "Walked, m", n: true }, { name: "Takeovers", n: true }],
+    groups.filter(([kind]) => kind !== "Person" && !hidden.has(kind)).flatMap(([kind, members]) => [{ heading: `${KINDS[kind][0]}, ${members.length}` }, ...members.map(b => ({ cells: [b.id, (leaderOf.has(b.id) ? "\u2514 " : "") + nameOf(b).replace(` ${b.id}`, ""), b.protected ? "yes" : "", clock(b.start), clock(b.end), b.fate, num(b.distance), num(b.leases)], bot: b.id, time: b.start }))]),
+    row => { selected = row.bot; time = row.time; update(true); });
+}
+/* Everything that is written once and holds names. */
+function fillNames() {
+  groups.forEach(([, members]) => members.forEach(b => { b.row.firstChild.textContent = b.row.title = nameOf(b); }));
+  fillBots();
+  const dye = (who, name) => { const node = el("b", {}, name); if (who) node.style.color = `color-mix(in oklab, var(${KINDS[kindOf(who)][1]}) 72%, var(--text))`; return node; };
+  $("feed").replaceChildren(...kills.map(k => {
+    const parts = killParts(k), row = el("button", { type: "button", class: "kill", "data-time": k.time }), text = el("span");
+    if (parts.by && parts.by === parts.dead) text.append(dye(parts.dead, parts.victim), " died by their own hand");
+    else text.append(dye(parts.by, parts.killer), " killed ", dye(parts.dead, parts.victim));
+    row.append(el("time", {}, clock(k.time)), text);
+    if (parts.how) row.append(el("small", {}, parts.how));
+    row.addEventListener("click", () => { selected = k.bot; time = Math.max(k.time - 5, 0); centre(parts.dead); update(true); });
+    return row;
+  }));
+  if (!kills.length) $("feed").append(el("p", {}, "Nobody died."));
+}
+
+/* ---- Who somebody is */
+const SKILLS = [["Reaction", "reaction"], ["Aim speed", "aimSpeed"], ["Accuracy", "accuracy"], ["Sight", "sight"], ["Hearing", "hearing"]], NATURE = [["Aggression", "aggression"], ["Courage", "courage"], ["Composure", "composure"], ["Persistence", "persistence"]];
+const SLOTS = { FirstPrimaryWeapon: "Weapon", SecondPrimaryWeapon: "Second weapon", Holster: "Pistol", ArmorVest: "Armour", TacticalVest: "Rig", Headwear: "Head", Earpiece: "Headset", FaceCover: "Face", Eyewear: "Eyes", Backpack: "Backpack" };
+const spaced = text => (text || "").replace(/([a-z])([A-Z])/g, "$1 $2");
+/** A bar from 0 to "most". The mark shows what the unchanged game has. */
+function meter(name, value, most, mark) {
+  const bar = el("i"), node = el("div", { class: "meter" }, el("span", {}, name), bar, el("em", {}, String(Math.round(value || 0))));
+  bar.style.setProperty("--part", `${Math.min(100, (value || 0) / most * 100)}%`);
+  if (mark) { bar.style.setProperty("--mark", `${mark / most * 100}%`); bar.title = `The game's own value is ${mark}.`; }
+  return node;
+}
+const facts = rows => el("dl", {}, ...rows.filter(([, value]) => value).flatMap(([name, value]) => [el("dt", {}, name), el("dd", {}, String(value))]));
+let profiled = null;
+function drawProfile() {
+  const who = find(selected), key = who && `${who.id} ${withNames}`;
+  if (key === profiled) return;
+  profiled = key;
+  if (!who) { $("profile").replaceChildren(el("p", {}, "Choose somebody on the map or under Who.")); return; }
+  const c = who.character, p = who.profile, parts = [el("b", {}, nameOf(who))];
+  if (who.id < 0) { $("profile").replaceChildren(...parts, el("p", {}, "Skills and gear are recorded for bots only.")); return; }
+  const leader = find(leaderOf.get(who.id));
+  parts.push(facts([["Kind", KINDS[kindOf(who)][0]], ["Level", p && p.level], ["Skill", c && c.level && spaced(c.level)], ["Difficulty of the game", p && p.difficulty], ["Character", c && c.profile], ["Follows", leader && nameOf(leader)], ["Fate", spaced(who.fate).replace(/ ?\(player \d+\)/, "")]]));
+  if (c && c.skill) parts.push(el("h3", {}, "Skills"), ...SKILLS.map(([name, field]) => meter(name, c.skill[field], 150, 50)));
+  else parts.push(el("h3", {}, "Skills"), el("p", {}, c ? "Left as the game made them." : "Not recorded."));
+  if (c) parts.push(facts([["Reacts in", c.skill && c.skill.reactionTime && `${c.skill.reactionTime} s`], ["Sees up to", c.after && c.after.sightRange && `${Math.round(c.after.sightRange)} m`], ["Hearing", c.after && c.after.hearingRange && `${c.after.hearingRange.toFixed(1)} times`], ["Scope", c.zoom > 1 && `${c.zoom}x`]]),
+    el("h3", {}, "Character"), ...NATURE.map(([name, field]) => meter(name, c[field], 100)));
+  if (p) parts.push(el("h3", {}, "Gear at the start"), facts((p.gear || []).map(item => [SLOTS[item.slot] || item.slot, item.name])));
+  else parts.push(el("h3", {}, "Gear"), el("p", {}, "Raids before Outrider 0.34.0 did not record level and gear."));
+  if (p && p.skills && p.skills.length) parts.push(el("h3", {}, "Skills in the game"), facts(p.skills.map(skill => [spaced(skill.name), skill.level])));
+  $("profile").replaceChildren(...parts);
+}
+function openTab(name) {
+  document.querySelectorAll("[data-tab]").forEach(tab => { const on = tab.dataset.tab === name; tab.setAttribute("aria-selected", on); $(tab.dataset.tab).hidden = !on; });
+}
+/* Kills on the line of time. */
+function drawTicks() {
+  $("ticks").setAttribute("viewBox", `0 0 ${end} 10`);
+  $("ticks").replaceChildren();
+  timeTicks().forEach(t => svg($("ticks"), "line", { x1: t, x2: t, y1: 7, y2: 10, stroke: "var(--muted)", "vector-effect": "non-scaling-stroke" }));
+  kills.forEach(k => svg($("ticks"), "line", { x1: k.time, x2: k.time, y1: 0, y2: 9, stroke: `var(${k.by < 0 ? "--person" : "--bear"})`, "stroke-width": 2, "vector-effect": "non-scaling-stroke" }));
+}
+function play(on) {
+  $("play").textContent = on ? "Pause" : "Play";
+  clearInterval(timer);
+  timer = null;
+  if (!on) return;
+  if (time >= end) time = 0;
+  let before = performance.now();
+  timer = setInterval(() => {
+    const now = performance.now();
+    time = Math.min(time + (now - before) / 1000 * Number($("speed").value), end);
+    before = now;
+    update(false);
+    if (time >= end) play(false);
+  }, 80);
+}
+function jump(seconds) { time = Math.min(Math.max(time + seconds, 0), end); update(false); }
+function start() {
+  if (data.home) { $("home").href = data.home; $("home").hidden = false; }
+  if (data.other) { $("other").href = data.other; $("other").hidden = false; }
+  const mapName = MAPS[raid.map.toLowerCase()] || raid.map, you = people.find(p => p.you), died = kind => kills.filter(k => { const b = find(k.bot); return b && kindOf(b) === kind; }).length;
+  document.title = `Raid on ${mapName}`;
+  $("title").textContent = mapName;
+  $("subtitle").textContent = `${new Date(raid.started).toLocaleString([], { dateStyle: "full", timeStyle: "short" })}${raid.role && raid.role !== "Solo" ? `, ${raid.role.toLowerCase()}` : ""}`;
+  $("build").textContent = `Outrider ${raid.version}, game ${raid.gameBuild}. Modules: ${raid.modules.replaceAll("+", ", ")}. Ended: ${data.endReason}.`;
+  const total = Math.max(data.tiers.reduce((a, b) => a + b, 0), 1), share = i => `${Math.round(data.tiers[i] / total * 100)}%`;
+  const tiles = (target, all) => all.forEach(([value, name]) => {
+    const tile = el("div", { class: "tile" });
+    tile.append(el("b", {}, value), el("span", {}, name));
+    $(target).append(tile);
+  });
+  tiles("tiles", [[clock(end), "length"], [num(bots.length), "bots"], ...(you ? [[num(kills.filter(k => k.by === you.id).length), "killed by you"]] : []), [num(died("Usec") + died("Bear")), "PMCs died"], [num(died("Scav")), "scavs died"]]);
+  tiles("numbers", [[num(bots.reduce((s, b) => s + (b.leases || 0), 0)), "takeovers by Outrider"], [`${num(average("outriderMs"), 3)} ms`, "Outrider per frame"], [`${num(average("brainsMs"), 3)} ms`, "native brains per frame"],
+    [[0, 1, 2, 3].map(share).join(" / "), "bot time in high / medium / low / dormant rate"], [num(data.replayDifferences), "decisions that replay differently"]]);
+  document.querySelectorAll("[data-states]").forEach(node => node.append(...STATES.map(s => legend(...s))));
+  $("namesLabel").style.display = anyNames ? "" : "none";
+  $("names").value = withNames ? "full" : "simple";
+  $("names").addEventListener("change", e => {
+    withNames = e.target.value === "full";
+    try { localStorage.setItem("outrider-names", e.target.value); } catch { /* Not remembered then. */ }
+    fillNames();
+    update(true);
+  });
+  setUpMap();
+  fillNames();
+  table($("problems"), [{ name: "Time" }, { name: "Bot" }, { name: "What" }, { name: "Detail" }],
+    problems.map(p => ({ cells: [clock(p.time || 0), p.bot ? String(p.bot) : "", p.kind, p.detail], bot: p.bot || undefined, time: p.time || 0 })),
+    row => { selected = row.bot ?? selected; time = row.time; update(true); });
+  $("time").max = end;
+  $("time").addEventListener("input", e => { time = Number(e.target.value); update(false); });
+  $("play").addEventListener("click", () => play(!timer));
+  $("back").addEventListener("click", () => jump(-10));
+  $("ahead").addEventListener("click", () => jump(10));
+  document.querySelectorAll("[data-tab]").forEach(tab => tab.addEventListener("click", () => openTab(tab.dataset.tab)));
+  openTab("feed");
+  addEventListener("keydown", e => {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.target.matches("select, input")) return;
+    if (e.code === "Space" && !e.target.matches("button, summary, tr")) { e.preventDefault(); play(!timer); }
+    if (e.code === "ArrowLeft" || e.code === "ArrowRight") { e.preventDefault(); jump(e.code === "ArrowLeft" ? -10 : 10); }
+  });
+  drawTicks();
+  $("technical").addEventListener("toggle", drawPerf);
+  const draw = () => { drawPerf(); update(true); };
+  addEventListener("resize", draw);
+  draw();
+}
+start();
+</script>
+</body>
+</html>

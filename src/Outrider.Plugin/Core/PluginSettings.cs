@@ -84,7 +84,7 @@ internal sealed class PluginSettings
         RecordingSize = config.Bind("Blackbox", "Largest recording, MB", 96,
             new ConfigDescription("Recording stops for that raid at this size.", new AcceptableValueRange<int>(1, 256)));
         RecordingsKept = config.Bind("Blackbox", "Recordings to keep", 10,
-            new ConfigDescription("Older recordings are deleted when a raid starts.", new AcceptableValueRange<int>(1, 100)));
+            new ConfigDescription("Older recordings are deleted when a raid starts. One takes about 2 to 5 MB. You can look at raids and delete them in your browser: the SPT server shows the address when it starts.", new AcceptableValueRange<int>(1, 100)));
 
         Module(ModuleId.Developer, false,
             "Takes over idle bots one after another, moves them and gives them back. For testing only: bots will walk to random places.",
@@ -95,6 +95,12 @@ internal sealed class PluginSettings
             new ConfigDescription("How many bots may be under test together.", new AcceptableValueRange<int>(1, 10)));
         Practice = config.Bind("Developer", "Practice mode", false,
             "For testing: you take no damage and your stamina does not run out. Bots still see you and shoot. Works at once, in solo or as host only. The raid report says that it was on.");
+        Unseen = config.Bind("Developer", "Bots ignore you", false,
+            "For testing: no bot counts you as an enemy, so you can watch them. Works at once, in solo or as host only. The raid report says that it was on.");
+        StagedFights = config.Bind("Developer", "Start the staged fights",
+            new KeyboardShortcut(KeyCode.F2, KeyCode.LeftControl), "Removes the ordinary bots of this raid and lets four USEC fight four BEAR, one fight after another, while you watch. Bots ignore you and you take no damage until you leave the raid. Press again to stop. Made for Factory. Solo or host only.");
+        FightList = config.Bind("Developer", "Staged fights", FightPlan.Default,
+            "USEC against BEAR, separated by semicolons. Skill: Easy, Normal, Hard, VeryHard, Deadly. Style: Raiders, Operators, Ghosts, Rookies, Regulars. Takes effect in the next raid.");
         ShowSenses = config.Bind("Developer", "Show senses", false,
             "For testing: draws around bots near you what they can see, green to red as they notice you, and how far they hear your last step (blue) and shot (violet), with a text over each bot. Shows bots through walls and costs frame time. Works at once, in solo or as host only. The raid report says that it was on.");
         SenseRange = config.Bind("Developer", "Show senses within, metres", 100,
@@ -109,6 +115,8 @@ internal sealed class PluginSettings
             "Parts of wave names, separated by commas, such as: Peek, Retreat. Empty: all waves. Takes effect in the next raid.");
         BodyCost = config.Bind("Developer", "Start the body cost test",
             new KeyboardShortcut(KeyCode.F3, KeyCode.LeftControl), "Removes the ordinary bots of this raid, brings 20 distant scavs and measures how much frame time their bodies cost. Stand still for about six minutes. Press again to stop. Solo or host only.");
+        Photograph = config.Bind("Developer", "Photograph the map",
+            new KeyboardShortcut(KeyCode.F11, KeyCode.LeftControl), "Takes pictures of the whole map from above, one from outside and one per floor, for the raid page. They are saved in BepInEx/Outrider/maps. Stand still in a safe place for about a minute; the game stutters meanwhile. Press again to stop. Needed once per map. Solo or host only.");
         TakeNearest = config.Bind("Developer", "Send nearest bot to aim point",
             new KeyboardShortcut(KeyCode.F5, KeyCode.LeftControl), "Needs the takeover test to be on. Solo or host only.");
         ReleaseAll = config.Bind("Developer", "Release all bots",
@@ -233,6 +241,12 @@ internal sealed class PluginSettings
 
     public ConfigEntry<bool> Practice { get; }
 
+    public ConfigEntry<bool> Unseen { get; }
+
+    public ConfigEntry<KeyboardShortcut> StagedFights { get; }
+
+    public ConfigEntry<string> FightList { get; }
+
     public ConfigEntry<bool> ShowSenses { get; }
 
     public ConfigEntry<int> SenseRange { get; }
@@ -256,6 +270,8 @@ internal sealed class PluginSettings
     public ConfigEntry<int> TestCount { get; }
 
     public ConfigEntry<int> TestConcurrency { get; }
+
+    public ConfigEntry<KeyboardShortcut> Photograph { get; }
 
     public ConfigEntry<KeyboardShortcut> TakeNearest { get; }
 

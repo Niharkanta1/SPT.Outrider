@@ -86,6 +86,31 @@ public static class HealRules
         : HealStep.Done;
 }
 
+/// <summary>
+/// Surgery that begins while the hands still put the first aid away is wasted: the kit is used up, the body part stays destroyed and
+/// the game goes on waiting for the end. So it has to wait until the weapon is back in the hands for a moment.
+/// </summary>
+public sealed class HandsWatch
+{
+    /// <summary>Seconds with the weapon in the hands before surgery.</summary>
+    public const float Rest = 1.5f;
+
+    /// <summary>A bot without any weapon must not wait forever.</summary>
+    public const float Longest = 8;
+    private float? _readySince;
+    private float? _idleSince;
+
+    /// <param name="treating">First aid, surgery or an injector is in use.</param>
+    /// <param name="armed">The weapon is ready.</param>
+    /// <returns>True when surgery may begin.</returns>
+    public bool See(bool treating, bool armed, float now)
+    {
+        _idleSince = treating ? null : _idleSince ?? now;
+        _readySince = treating || !armed ? null : _readySince ?? now;
+        return now - _readySince >= Rest || now - _idleSince >= Longest;
+    }
+}
+
 /// <summary>When a calm bot stops to treat itself.</summary>
 public static class TendRules
 {
@@ -121,8 +146,8 @@ public sealed class StuckWatch(float patience)
     /// <summary>Measured: every first aid that worked took 5.7 to 6.0 s.</summary>
     public const float FirstAidPatience = 9;
 
-    /// <summary>Measured: the longest surgery that worked took 35 s. One that hung took 281 s.</summary>
-    public const float SurgeryPatience = 50;
+    /// <summary>Measured: every surgery that worked took 18 to 20 s. One that hung took 281 s.</summary>
+    public const float SurgeryPatience = 24;
     private readonly Dictionary<int, float> _since = [];
 
     /// <returns>True when it is time to end the treatment. Starts counting again afterwards.</returns>
@@ -154,6 +179,9 @@ public sealed class StuckWatch(float patience)
 
 public static class ShelterRules
 {
+    /// <summary>Seconds under fire after which a bot checks whether its cover really hides it.</summary>
+    public const float TrustsCover = 0.5f;
+
     /// <summary>Already going to or using cover, or doing something that is more urgent.</summary>
     private static readonly string[] NoCover = ["cover", "run", "grenade", "gas", "stationary", "melee", "axe", "dogFight"];
     private static readonly string[] NoRetreat = ["runAway", "runToCover", "runGas", "grenade", "stationary", "melee", "axe", "heal"];

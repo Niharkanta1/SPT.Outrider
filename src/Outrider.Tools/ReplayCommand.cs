@@ -14,7 +14,7 @@ internal static class ReplayCommand
     /// <returns>1 when decisions differ although no setting was changed.</returns>
     public static int Run(string file, IReadOnlyList<string> overrides)
     {
-        List<BlackboxRecord> records = Recordings.Load(file);
+        List<BlackboxRecord> records = RecordingFile.Load(file);
         EngineSettings settings = Apply(((HeaderRecord)records[0]).Settings, overrides);
         ReplayResult result = Replay.Run(records, settings);
         Console.WriteLine($"{result.Decisions} decisions replayed, {result.Differences.Count} different.");

@@ -41,6 +41,11 @@ internal sealed class Departures(float raidLength, DangerMap dangers, bool on, I
     /// <summary>Exits that bots can use at all, whether open now or not.</summary>
     public int Count => _exits.Count;
 
+    /// <summary>Every exit for the raid page: with its name in the game, where it really is, and whether bots use it.</summary>
+    public List<(string Name, Vec3 Position, bool ForBots)> OnMap { get; } = [];
+
+    public IEnumerable<ErrandPlace> Places => _exits.Select(entry => entry.Place);
+
     public int Failed { get; private set; }
 
     /// <summary>Exits that bots do not use, and why.</summary>
@@ -150,6 +155,7 @@ internal sealed class Departures(float raidLength, DangerMap dangers, bool on, I
             }
 
             string name = settings.Name ?? "exit";
+            int usable = _exits.Count;
             if (exit.HasRequirements || settings.ExfiltrationType != EExfiltrationType.Individual)
             {
                 Refused.Add($"{name}: only for players");
@@ -170,9 +176,24 @@ internal sealed class Departures(float raidLength, DangerMap dangers, bool on, I
             {
                 Refused.Add($"{name}: no safe ground around it");
             }
+
+            OnMap.Add((NameInGame(name), BotHandle.ToCore(exit.transform.position), _exits.Count > usable));
         }
 
         note($"Errand: {_exits.Count} of {all?.Length ?? 0} exits suit bots: {string.Join(", ", _exits.Select(entry => FormattableString.Invariant($"{entry.Place.Name} ({entry.Exit.Status}{(_far.Contains(entry.Place) ? $", bots can walk up to {Vector3.Distance(entry.Exit.transform.position, BotHandle.ToUnity(entry.Place.Position)):F0} m from it" : "")})")))}; not: {string.Join(", ", Refused)}");
+    }
+
+    /// <summary>In the language of the game, such as "Emercom Checkpoint" for "Unity_free_exit".</summary>
+    private static string NameInGame(string name)
+    {
+        try
+        {
+            return LocalizationExtensions.Localized(name, (string)null!) is { Length: > 0 } known ? known : name;
+        }
+        catch (Exception)
+        {
+            return name;
+        }
     }
 
     private ErrandPlace Add(int index, string name, Vector3 ground, ExfiltrationPoint exit)

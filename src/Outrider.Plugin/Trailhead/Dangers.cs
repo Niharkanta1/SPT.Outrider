@@ -24,7 +24,8 @@ internal static class Dangers
             Vector3 size = box.size;
             boxes.Add(new DangerBox(
                 BotHandle.ToCore(place.TransformPoint(box.center)), BotHandle.ToCore(place.right), BotHandle.ToCore(place.up), BotHandle.ToCore(place.forward),
-                new Vec3(Mathf.Abs(size.x * scale.x) / 2, Mathf.Abs(size.y * scale.y) / 2, Mathf.Abs(size.z * scale.z) / 2)));
+                new Vec3(Mathf.Abs(size.x * scale.x) / 2, Mathf.Abs(size.y * scale.y) / 2, Mathf.Abs(size.z * scale.z) / 2),
+                zone.TryCast<SniperFiringZone>() is not null ? "snipers" : "mines"));
         }
 
         return new DangerMap(boxes);

@@ -36,6 +36,9 @@ internal sealed class Magpie(Navigator navigator, LootPace pace) : IBotModule
     /// <summary>Times a bot was freed from a body whose search did not end.</summary>
     public int Freed { get; private set; }
 
+    /// <summary>Times a bot left a body because it was shot at.</summary>
+    public int Dropped { get; private set; }
+
     /// <summary>Bodies of others that bots saw and decided about, and those they went to.</summary>
     public (int Seen, int Wanted) Others { get; private set; }
 
@@ -71,6 +74,13 @@ internal sealed class Magpie(Navigator navigator, LootPace pace) : IBotModule
 
         if (snapshot.HasEnemy || snapshot.UnderFire)
         {
+            if (snapshot.UnderFire && snapshot.NativeDecision == "deadBody")
+            {
+                // The game goes on searching until the bot knows who shoots.
+                bot.LeaveBody();
+                Dropped++;
+            }
+
             state.CalmSince = null;
             return null;
         }

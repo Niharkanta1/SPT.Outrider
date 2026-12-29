@@ -65,5 +65,15 @@
   "largerPmcGroups": true,
 
   // Fika: whose level counts on a headless. Average or Highest of the players in the raid.
-  "headlessLevel": "Average"
+  "headlessLevel": "Average",
+
+  // The list of your raids in the browser shows the raids of this game. Add other game folders here, such as a headless:
+  // ["D:\\SPT-headless"]
+  "moreGameFolders": [],
+
+  // false: raids can be deleted only in a browser on the computer of the server.
+  "deleteRaidsFromOtherComputers": false,
+
+  // true: Terminal can be chosen on the map screen without its tasks. An experiment: SPT keeps this map switched off.
+  "openTerminal": false
 }

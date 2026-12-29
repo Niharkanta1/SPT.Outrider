@@ -50,6 +50,7 @@ Most urgent first. A bot runs at most one. All of them end at once when the targ
   - It starts 5 s after the last hit and the last enemy, also while the game would search a body or check a noise. Looting and trips wait. Contact with an enemy ends it.
   - Outrider chooses the body part. The game treats only parts between 5% and 65%, so parts just after surgery stay at almost nothing. Its surgery takes the first destroyed part, also the head, which cannot be operated, and then never reaches the arms and legs.
   - A part on which two treatments did nothing is left out. The effect can come up to 2.5 s after the end, and the game may refuse new treatments for some seconds; Outrider waits for both. Bots on their way to an exit stop only when badly hurt.
+- **Surgery waits for free hands (built in 0.29.5, not tested in a raid):** surgery that begins the moment first aid ends uses up the kit, repairs nothing and never reports its end. It now waits until the weapon was ready for 1.5 s, at most 8 s, for bots of the game and of Outrider. One that still hangs is ended after 24 s.
 - **Forgotten healing mark (built in 0.9.5, not tested):** after a hit cancels first aid, the game can clear the mark of the first aid but not that of the bot, which then counts as healing for 7 to 10 s with its weapon ready. Seen in 2 recorded cases and likely in a third. Outrider clears it within a second.
 - **To check with recordings:** other healing faults players report: body parts under 5% health are not healed, a bleeding costs more than the item has left, and surgery is tried on parts that cannot have it.
 
@@ -81,6 +82,13 @@ The game's own holding after a sound already looks like this.
 
 - **Starts:** a careful bot heard somebody come near and was not seen.
 - **Does:** stays still behind cover with its weapon on the most likely way in, up to 40 s.
+
+### Cover a friend who heals (built in 0.29.0, not tested in a raid)
+
+- The nearest healthy member of the same squad within 30 m takes it; one guard per friend. It breaks off hunting, pushing and flanking.
+- It goes to cover within 12 m of the friend with a view to the place where it believes the enemy to be, rather in front of the friend than behind. Glass counts as view.
+- It watches that side until 6 s after the last treatment, because bots pause 5 s between two wounds, and at most 60 s. When it sees the enemy or is shot at, it fights as usual.
+- Not when it sees the enemy already, is under fire, is below 40% health, or treats itself or reloads.
 
 ### 7. Peek (built in 0.8.0; 41 of 177 in normal raids saw the target)
 
@@ -137,3 +145,10 @@ At most 0.1 ms per frame on average and 2 ms for one choice of a place. The firs
 - [ ] Of retreats that reach their place and are not disturbed, at least 70% end with more health.
 - [ ] No bot runs in sight of its enemy at walking pace.
 - [ ] At most six changes of behaviour per minute of fighting.
+
+## Shots at calm bots (0.36.0)
+
+- **Why:** the game tells a bot only about hits and some near misses. A bot on its way to loot walked on for 8 s under fire.
+- **Notices:** a PMC or scav without an enemy, when a shot of one of its enemies passes within 2 m plus 2% of the distance, or hits a wall up to 4 m in front of it. Bosses and guards keep the game's own ways.
+- **Does:** counts as under fire, so errands and looting end and the game sends it to cover. It remembers the rough place of the shooter (wrong by up to 12% of the distance), then searches it or watches it, by character. What it saw itself in the last 4 s is not replaced.
+- **Squad:** members within 35 m without an enemy learn the place too.

@@ -4,7 +4,6 @@
     <AssemblyName>outrider</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="report.html" LogicalName="report.html" />
     <ProjectReference Include="..\Outrider.Core\Outrider.Core.csproj" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,40 @@
+<Project DefaultTargets="Package">
+  <!-- Builds both parts and makes dist\Outrider-<version>.zip, which extracts straight into the SPT folder. -->
+  <Import Project="Directory.Build.props" />
+  <PropertyGroup>
+    <Configuration>Release</Configuration>
+    <Root>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\'))</Root>
+    <PackageDirectory>$(Root)dist\Outrider</PackageDirectory>
+    <PackageArchive>$(Root)dist\Outrider-$(Version).zip</PackageArchive>
+    <PluginFolder>$(PackageDirectory)\BepInEx\plugins\Outrider</PluginFolder>
+    <ServerFolder>$(PackageDirectory)\SPT_Runtime\user\mods\Outrider</ServerFolder>
+    <PluginOutput>$(MSBuildThisFileDirectory)Outrider.Plugin\bin\Release\net10.0\</PluginOutput>
+    <ServerOutput>$(MSBuildThisFileDirectory)Outrider.Server\bin\Release\net10.0\</ServerOutput>
+  </PropertyGroup>
+
+  <Target Name="Package">
+    <PropertyGroup>
+      <CodeVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)Outrider.Core\Core\ModInfo.cs')), 'Version = "([^"]+)"').Groups[1].Value)</CodeVersion>
+    </PropertyGroup>
+    <Error Condition="'$(CodeVersion)' != '$(Version)'" Text="ModInfo.cs says version '$(CodeVersion)', Directory.Build.props says '$(Version)'." />
+
+    <MSBuild Projects="Outrider.Plugin\Outrider.Plugin.csproj;Outrider.Server\Outrider.Server.csproj" Targets="Restore" Properties="Configuration=Release;RestoreRun=1" />
+    <MSBuild Projects="Outrider.Plugin\Outrider.Plugin.csproj;Outrider.Server\Outrider.Server.csproj" Targets="Build" Properties="Configuration=Release" />
+
+    <RemoveDir Directories="$(PackageDirectory)" />
+    <Copy SourceFiles="$(PluginOutput)Outrider.dll;$(PluginOutput)Outrider.Core.dll;$(Root)README.md" DestinationFolder="$(PluginFolder)" />
+    <Copy SourceFiles="$(ServerOutput)Outrider.Server.dll;$(ServerOutput)Outrider.Core.dll;$(ServerOutput)config.json" DestinationFolder="$(ServerFolder)" />
+    <ItemGroup>
+      <ReadyMap Include="$(MSBuildThisFileDirectory)Outrider.Server\maps\**\*" />
+      <PaperMap Include="$(MSBuildThisFileDirectory)Outrider.Server\maps-paper\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ReadyMap)" DestinationFolder="$(ServerFolder)\maps\%(RecursiveDir)" />
+    <Copy SourceFiles="@(PaperMap)" DestinationFolder="$(ServerFolder)\maps-paper\%(RecursiveDir)" />
+    <Copy Condition="Exists('$(Root)LICENSE')" SourceFiles="$(Root)LICENSE" DestinationFolder="$(PluginFolder)" />
+    <Copy Condition="Exists('$(Root)LICENSE')" SourceFiles="$(Root)LICENSE" DestinationFolder="$(ServerFolder)" />
+    <Warning Condition="!Exists('$(Root)LICENSE')" Text="There is no LICENSE file in the project. The Forge wants one in the archive." />
+
+    <ZipDirectory SourceDirectory="$(PackageDirectory)" DestinationFile="$(PackageArchive)" Overwrite="true" />
+    <Message Importance="high" Text="Created $(PackageArchive)" />
+  </Target>
+</Project>

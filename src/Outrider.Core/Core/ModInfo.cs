@@ -5,6 +5,9 @@ public static class ModInfo
 {
     public const string Guid = "com.deadwolf.outrider";
     public const string Name = "Outrider";
-    public const string Version = "0.23.0";
+
+    /// <summary>The name of the client part; the Forge asks for "Author-Mod".</summary>
+    public const string PluginName = "DeadW0Lf-Outrider";
+    public const string Version = "0.38.1";
     public const string TestedGameBuild = "1.3.5.1-48982";
 }

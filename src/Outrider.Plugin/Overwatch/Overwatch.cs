@@ -12,22 +12,25 @@ internal sealed class Overwatch : IBotModule
     private readonly ICombatBehaviour[] _behaviours;
     private readonly ICombatBehaviour[] _calm;
     private readonly Func<int, bool> _isAlive;
+    private readonly IReadOnlyDictionary<int, BotHandle> _bots;
     private readonly Dictionary<int, State> _states = [];
 
     public Overwatch(Navigator navigator, Characters characters, Squads squads, CoverMap covers, IReadOnlyDictionary<int, BotHandle> bots, bool peeks, bool flanks, bool pushes, Func<int, bool> isAlive)
     {
         _isAlive = isAlive;
+        _bots = bots;
         Characters = characters;
         Squads = squads;
         Flank = new FlankBehaviour(navigator, bots);
+        Cover = new GuardBehaviour(navigator, covers, bots);
         Push = new PushBehaviour(navigator, covers, bots);
         Search = new SearchBehaviour(navigator);
         Standoff = new StandoffBehaviour(navigator);
         Shelter = new ShelterBehaviour(navigator, covers);
 
         // Most urgent first.
-        _behaviours = [Shelter, Standoff, Snap, .. pushes ? [Push] : Array.Empty<ICombatBehaviour>(), .. flanks ? [Flank] : Array.Empty<ICombatBehaviour>(), Search, .. peeks ? [Peek] : Array.Empty<ICombatBehaviour>()];
-        _calm = [Tend, Search, Watch];
+        _behaviours = [Shelter, Standoff, Snap, Cover, .. pushes ? [Push] : Array.Empty<ICombatBehaviour>(), .. flanks ? [Flank] : Array.Empty<ICombatBehaviour>(), Search, .. peeks ? [Peek] : Array.Empty<ICombatBehaviour>()];
+        _calm = [Tend, Cover, Search, Watch];
     }
 
     public ModuleId Id => ModuleId.Overwatch;
@@ -37,6 +40,9 @@ internal sealed class Overwatch : IBotModule
     public Squads Squads { get; }
 
     public FlankBehaviour Flank { get; }
+
+    /// <summary>Watches while a friend treats itself.</summary>
+    public GuardBehaviour Cover { get; }
 
     public PushBehaviour Push { get; }
 
@@ -62,6 +68,7 @@ internal sealed class Overwatch : IBotModule
             Characters.Create(bot, snapshot.Time);
         }
 
+        state.Place = snapshot.Position;
         Characters.SeeDanger(bot, snapshot.UnderFire, snapshot.Time);
 
         Remember(bot, state, snapshot);
@@ -69,7 +76,8 @@ internal sealed class Overwatch : IBotModule
         if (state.Active is { } active)
         {
             // Without a request the engine ends the lease, and Stop gets this reason.
-            state.Ended ??= active.Interruption(bot, snapshot);
+            state.Ended ??= active.Interruption(bot, snapshot)
+                ?? (active is SearchBehaviour or PushBehaviour or FlankBehaviour or WatchBehaviour && Cover.IsNeeded(bot, snapshot) ? "a friend needs cover" : null);
             return state.Ended is null ? Request(state.Reason, active == Tend) : null;
         }
 
@@ -162,7 +170,11 @@ internal sealed class Overwatch : IBotModule
 
     public void BotRemoved(BotHandle bot, bool died, float now)
     {
-        _states.Remove(bot.Id);
+        if (_states.Remove(bot.Id, out State? state) && died && state.Place is { } place)
+        {
+            Shelter.Died(place, _bots.Values.Where(other => other.Id != bot.Id), now);
+        }
+
         Characters.Remove(bot);
         foreach (ICombatBehaviour behaviour in _behaviours)
         {
@@ -188,5 +200,8 @@ internal sealed class Overwatch : IBotModule
         public string Reason = "";
         public string? Ended;
         public float NextMemoryCheck;
+
+        /// <summary>Where the bot was last. Its body may be gone when the game reports the death.</summary>
+        public Vec3? Place;
     }
 }

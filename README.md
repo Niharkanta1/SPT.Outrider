@@ -2,7 +2,7 @@
 
 A bot AI mod for SPT 5.0. One download covers combat, navigation, looting, objectives, bot placement and loadouts, and every part can be switched off.
 
-> **Status: 0.23.0, in development, no release yet.** 78 raids so far. What came with 0.13.0 and later has run in one normal raid at most; it is marked **new** below. Expect rough edges.
+> **Status: 0.38.1, in development.** Much of what came with 0.13.0 and later has run in few raids; it is marked **new** below. Expect rough edges.
 
 - [How the game's bots behave](#how-the-games-bots-behave)
 - [The approach](#the-approach)
@@ -62,7 +62,7 @@ These are the gaps:
 | **Muster**, placement | Brings new PMC and scav groups during the raid, far from you and out of sight. Decides how often PMCs and scavs are enemies. **New:** some scavs behave like player scavs |
 | **Muster**, limit (**new**) | At most 25 bots at once, bosses included. Distant scavs leave the raid or are switched off until somebody comes near |
 | **Quartermaster**, loadouts (**new**) | A server part. 80% of PMCs are at your level or up to 10 above, 15% up to 10 below, 5% 11 to 20 above. They carry what traders sell at their level; scavs carry cheap gear. PMCs carry one gun, one in ten also a pistol. Bots carry at least three spare magazines per gun and 20 to 30 loose rounds |
-| **Blackbox**, recorder | Records what every bot did and why, as a report and a web page. Changes no behaviour |
+| **Blackbox**, recorder | Records what every bot did and why. The SPT server shows your raids at `https://127.0.0.1:6969/outrider`, on maps with floors. Changes no behaviour |
 
 **Skill levels.** With the default setting every bot draws its own:
 
@@ -142,7 +142,7 @@ These mods defined what good bots in SPT look like. Outrider shares no code or d
 
 You need SPT 5.0.0 with EFT 1.3.5.1-48982. Fika is optional.
 
-There is no ready download yet. To build it yourself you need the .NET 10 SDK, and SPT must have been started once so that its interop files exist. Close the game and the server, then run in the project folder:
+Extract the release archive into your SPT folder, with the game and the server closed. To build it yourself you need the .NET 10 SDK, and SPT must have been started once so that its interop files exist. Close the game and the server, then run in the project folder:
 
 ```powershell
 # One installation: name its folder twice
@@ -182,11 +182,13 @@ To see what bots notice, switch on "Show senses" with Ctrl+F10: it draws their f
 
 | Key | Action |
 |---|---|
+| Ctrl+F2 | Start or stop staged fights: four USEC against four BEAR while bots ignore you (made for Factory) |
 | Ctrl+F6 | Give all bots back to the game's AI |
 | Ctrl+F7 | Mark this moment in the recording |
 | Ctrl+F8 | Start or stop the scripted test |
 | Ctrl+F9 | Mark a hot zone where you stand |
 | Ctrl+F10 | Show or hide what bots near you see and hear |
+| Ctrl+F11 | Scan the map for the raid page (only Labyrinth still needs it) |
 
 **Found a bot that behaves oddly?** Press Ctrl+F7 next to it. After the raid, the report is in `BepInEx\Outrider\reports`.
 
@@ -195,3 +197,7 @@ To see what bots notice, switch on "Show senses" with Ctrl+F10: it draws their f
 - [Test results](doc/tests/RESULTS.md) and [how to test](doc/tests/TEST_SESSION.md)
 - [What each module does in detail](doc/spec/README.md)
 - [Plan and open work](doc/IMPLEMENTATION_PLAN.md)
+
+## Licence
+
+[MIT](LICENSE)

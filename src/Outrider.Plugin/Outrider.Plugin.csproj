@@ -9,7 +9,7 @@
   </ItemGroup>
   <ItemGroup>
     <LoaderReference Include="0Harmony;BepInEx.Core;BepInEx.Unity.IL2CPP;Il2CppInterop.Runtime;Il2CppInterop.Common" />
-    <GameReference Include="Assembly-CSharp;Comfort;Diz.Binding;Il2Cppmscorlib;Il2CppSystem.Core;PlayerEnums;Sirenix.Serialization;UnityEngine.CoreModule;UnityEngine.AIModule;UnityEngine.AnimationModule;UnityEngine.PhysicsModule;UnityEngine.InputLegacyModule;UnityEngine.IMGUIModule;UnityEngine.TextRenderingModule" />
+    <GameReference Include="Assembly-CSharp;PerfectCulling.Runtime;Comfort;Diz.Binding;Il2Cppmscorlib;Il2CppSystem.Core;PlayerEnums;Sirenix.Serialization;UnityEngine.CoreModule;UnityEngine.AIModule;UnityEngine.AnimationModule;UnityEngine.PhysicsModule;UnityEngine.InputLegacyModule;UnityEngine.IMGUIModule;UnityEngine.ImageConversionModule;UnityEngine.TextRenderingModule;UnityEngine.TerrainModule" />
     <Reference Include="@(LoaderReference)">
       <HintPath>$(BepInExCore)\%(Identity).dll</HintPath>
       <Private>false</Private>

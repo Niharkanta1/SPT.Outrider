@@ -22,6 +22,9 @@ internal sealed class BotHandle(BotOwner owner, int id)
     private BotSettingsInGameModif? _panic;
     private BotSettingsInGameModif? _senses;
     private const float LeastPause = 1.5f;
+
+    /// <summary>Longer than the time between two looks at the hands.</summary>
+    private const float SurgeryWait = 0.5f;
     private ShootFromPlace? _shooter;
     private float _ownPause = -1;
     private float _gamePause;
@@ -56,6 +59,15 @@ internal sealed class BotHandle(BotOwner owner, int id)
 
     public float NextKnowledge { get; set; }
 
+    private const int MostSkills = 12;
+
+    /// <summary>In the order in which the raid page shows them.</summary>
+    private static readonly EquipmentSlot[] ShownSlots =
+    [
+        EquipmentSlot.FirstPrimaryWeapon, EquipmentSlot.SecondPrimaryWeapon, EquipmentSlot.Holster, EquipmentSlot.ArmorVest, EquipmentSlot.TacticalVest,
+        EquipmentSlot.Headwear, EquipmentSlot.Earpiece, EquipmentSlot.FaceCover, EquipmentSlot.Eyewear, EquipmentSlot.Backpack,
+    ];
+
     public string BotType { get; } = owner.Role.ToString();
 
     public BotGroup Group { get; } = BotTypes.GroupOf(owner.Role.ToString());
@@ -71,6 +83,9 @@ internal sealed class BotHandle(BotOwner owner, int id)
 
     /// <summary>Switched off by <see cref="Sleepers"/>.</summary>
     public bool Asleep { get; private set; }
+
+    /// <summary>Stands still for a staged fight; no module may take it.</summary>
+    public bool Waits { get; set; }
 
     /// <summary>Character of its group; null while it is alone.</summary>
     public Squad? Squad { get; set; }
@@ -279,7 +294,7 @@ internal sealed class BotHandle(BotOwner owner, int id)
             Player body = owner.GetPlayer;
             string killer = body.LastAggressor is not { } other ? "nobody known"
                 : other.IsAI ? $"{other.Profile?.Info?.Settings?.Role} (player {other.Id})"
-                : "a human";
+                : $"a human (player {other.Id})";
             return $"{body.LastDamageType} by {killer}, {body.LastDamagedBodyPart}";
         }
         catch (Exception error)
@@ -296,6 +311,9 @@ internal sealed class BotHandle(BotOwner owner, int id)
 
     /// <summary>The game keeps one copy of every cover place per bot.</summary>
     public CustomNavigationPoint? OwnView(GroupPoint place) => place._childs is { } copies && copies.ContainsKey(owner.Id) ? place.GetById(owner.Id) : null;
+
+    /// <summary>The cover place that the game chose for the bot.</summary>
+    public Vec3? ChosenCover() => owner.Memory?.CurCustomCoverPoint is { } point ? ToCore(point.Position) : null;
 
     /// <summary>Not blocked, and not taken by another bot. The game knows bots by its own numbers, not by <see cref="Id"/>.</summary>
     public bool CanUse(CustomNavigationPoint point) => !point.IsSpotted && point.IsFreeById(owner.Id);
@@ -410,6 +428,28 @@ internal sealed class BotHandle(BotOwner owner, int id)
         owner.Memory?.DeleteInfoAboutEnemy(person);
     }
 
+    /// <summary>Makes sure that this person is nobody's enemy here.</summary>
+    /// <returns>True when the bot or its group had to forget them.</returns>
+    public bool Ignore(Player you)
+    {
+        IPlayer person = you.Cast<IPlayer>();
+        bool known = owner.BotsGroup?.IsEnemy(person) ?? false;
+        if (!known && !(owner.EnemiesController?.EnemyInfos?.ContainsKey(person) ?? false))
+        {
+            return false;
+        }
+
+        if (owner.BotsGroup?.BotGroupHostility?.InnerHostilityData is { } reasons)
+        {
+            reasons.EnemiesByPairLogic?.Remove(you.Id);
+            reasons.EnemiesByHit?.Remove(you.Id);
+            reasons.NeutralsByFollow?.Add(you.Id);
+        }
+
+        Forget(person);
+        return true;
+    }
+
     /// <summary>Takes the bot out of the raid without a body, as when a bot leaves the map.</summary>
     /// <param name="all">Everybody in the raid. The game tells nobody that a bot left, so the others would hunt it for ever.</param>
     public void Leave(IEnumerable<BotHandle> all)
@@ -513,6 +553,9 @@ internal sealed class BotHandle(BotOwner owner, int id)
 
     /// <summary>The bot and its group have heard something there. The game then decides whether they listen, hide or go and look.</summary>
     public void Suspect(Vector3 place, float power) => owner.BotsGroup?.AddPointToSearch(place, power, owner, true, true);
+
+    /// <summary>Somebody shoots at the bot. The game then lets it take cover, as after a near miss of its own reckoning.</summary>
+    public void TakeFire(Player shooter) => owner.Memory?.SetUnderFire(shooter.Cast<IPlayer>());
 
     public bool CountsAsEnemy(BotHandle other) => owner.BotsGroup?.IsEnemy(other.Body.Cast<IPlayer>()) ?? false;
 
@@ -761,6 +804,32 @@ internal sealed class BotHandle(BotOwner owner, int id)
     /// <summary>Until then it does not set out on an errand, because it killed a PMC and wants its gear. In raid time.</summary>
     public float LootsUntil { get; set; }
 
+    private readonly HandsWatch _hands = new();
+
+    /// <summary>Surgery may begin; see <see cref="HandsWatch"/>.</summary>
+    private bool _handsFree = true;
+    private float _handsSeenAt;
+
+    /// <summary>About ten times a second. Keeps the game from operating too early, by lengthening its own pause before surgery.</summary>
+    /// <returns>True when a surgery that the bot needs has to wait.</returns>
+    public bool WatchHands(float now)
+    {
+        if (owner.Medecine is not { SurgicalKit: { } surgery } medicine)
+        {
+            return false;
+        }
+
+        _handsSeenAt = Time.time;
+        _handsFree = _hands.See(medicine.Using || medicine.FirstAid.Using || surgery.Using, IsWeaponReady(), now);
+        if (_handsFree || surgery.Using)
+        {
+            return false;
+        }
+
+        surgery._nextPosibleUseTime = Math.Max(surgery._nextPosibleUseTime, Time.time + SurgeryWait);
+        return surgery.Damaged;
+    }
+
     public PartHealth[] ReadParts()
     {
         var parts = new PartHealth[(int)EBodyPart.Common];
@@ -794,6 +863,11 @@ internal sealed class BotHandle(BotOwner owner, int id)
         Meds? tools = medicine.SurgicalKit.CurUsingMeds;
         int? broken = tools is null ? null : PartRules.ForSurgery(parts, part => CanTreat(tools, part));
         HealStep step = HealRules.Next(wound is not null, medicine.FirstAid.CanUseByTime(), broken is not null);
+        if (step == HealStep.Surgery && !_handsFree && Time.time - _handsSeenAt < 2)
+        {
+            step = HealStep.Wait;
+        }
+
         return (step, (EBodyPart)((step == HealStep.Surgery ? broken : wound) ?? (int)EBodyPart.Common));
 
         bool CanTreat(Meds item, int part) => given?.Contains((EBodyPart)part) != true && health.CanApplyItem(item, (EBodyPart)part);
@@ -987,7 +1061,7 @@ internal sealed class BotHandle(BotOwner owner, int id)
         BotMedecine medicine = owner.Medecine;
         bool surgery = medicine.SurgicalKit.Using;
         Meds? item = surgery ? medicine.SurgicalKit.CurUsingMeds : medicine.FirstAid.CurUsingMeds;
-        return (item?.Pointer ?? 1, medicine.FirstAid.LastEndTime, surgery);
+        return (item?.Pointer ?? 1, surgery ? 0 : medicine.FirstAid.LastEndTime, surgery);
     }
 
     /// <summary>State of the wounds and of the item in use, or of the same item and body part as before.</summary>
@@ -1072,6 +1146,37 @@ internal sealed class BotHandle(BotOwner owner, int id)
             _senses = new BotSettingsInGameModif { VisibleDistCoef = sight, HearingDistCoef = hearing };
             owner.Settings.Current.Apply(_senses, 0);
         }
+    }
+
+    /// <summary>Level, gear and character skills, for the raid page.</summary>
+    public ProfileRecord? ReadProfile(float now)
+    {
+        if (owner.GetPlayer?.Profile is not { } profile)
+        {
+            return null;
+        }
+
+        var gear = new List<GearItem>();
+        foreach (EquipmentSlot slot in ShownSlots)
+        {
+            if (profile.Inventory?.Equipment?.GetSlot(slot)?.ContainedItem is { } item)
+            {
+                string key = item.Name;
+                gear.Add(new GearItem(slot.ToString(), LocalizationExtensions.Localized(key, (string)null!) is { Length: > 0 } known ? known : key));
+            }
+        }
+
+        var skills = new List<GameSkill>();
+        var all = profile.Skills?.Skills;
+        for (int i = 0; i < (all?.Length ?? 0); i++)
+        {
+            if (all![i] is { Level: > 0 and var level } skill)
+            {
+                skills.Add(new GameSkill(skill.Id.ToString(), level));
+            }
+        }
+
+        return new ProfileRecord(now, Id, profile.Info?.Level ?? 0, profile.Info?.Settings?.BotDifficulty.ToString(), gear, [.. skills.OrderByDescending(skill => skill.Level).Take(MostSkills)]);
     }
 
     /// <summary>Headset in the ear slot or on the helmet, and the strongest scope on the weapon in use.</summary>

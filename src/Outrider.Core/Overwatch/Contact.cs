@@ -32,6 +32,19 @@ public sealed class ContactMemory
         }
     }
 
+    /// <summary>Somebody shoots at the bot or its friends from about there.</summary>
+    /// <returns>False when the bot knows more already.</returns>
+    public bool Suspect(int enemy, bool human, Vec3 place, float now)
+    {
+        if (IsOpen && now - Since < AlarmRules.KnowsBetterFor)
+        {
+            return false;
+        }
+
+        (Enemy, Human, Place, Since, IsOpen) = (enemy, human, place, now, true);
+        return true;
+    }
+
     public void Settle() => IsOpen = false;
 }
 

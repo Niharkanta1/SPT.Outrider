@@ -36,12 +36,17 @@ internal sealed class CoverMap
 
     public int Count => _positions.Count;
 
+    public IEnumerable<Vec3> Positions => _positions;
+
     public void Near(Vec3 centre, float distance, List<int> found) => _grid.Near(centre, distance, found);
 
     public Vec3 PositionOf(int place) => _positions[place];
 
     /// <summary>A bot can lean out of it to at least one side.</summary>
     public bool HasEdge(int place) => _edges[place];
+
+    /// <summary>Tells the game that this bot must not choose the place for a while.</summary>
+    public void Avoid(BotHandle bot, int place, float seconds) => bot.OwnView(_points![_index[place]])?.Spotted(seconds);
 
     /// <returns>The place as this bot's game code knows it, or null when the bot cannot use it now.</returns>
     public CustomNavigationPoint? For(BotHandle bot, int place) => bot.OwnView(_points![_index[place]]) is { } own && bot.CanUse(own) ? own : null;

@@ -10,6 +10,11 @@
   <ItemGroup>
     <ProjectReference Include="..\Outrider.Core\Outrider.Core.csproj" />
     <None Include="config.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="maps\**;maps-paper\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
   <ItemGroup>
@@ -17,6 +22,7 @@
     <Reference Include="SPTarkov.DI" HintPath="$(ServerPath)\SPTarkov.DI.dll" Private="false" />
     <Reference Include="SPTarkov.Reflection" HintPath="$(ServerPath)\SPTarkov.Reflection.dll" Private="false" />
     <Reference Include="SPTarkov.Server.Core" HintPath="$(ServerPath)\SPTarkov.Server.Core.dll" Private="false" />
+    <Reference Include="SPTarkov.Server.Web" HintPath="$(ServerPath)\SPTarkov.Server.Web.dll" Private="false" />
     <Reference Include="SemanticVersioning" HintPath="$(ServerPath)\SemanticVersioning.dll" Private="false" />
     <Reference Include="0Harmony" HintPath="$(ServerPath)\0Harmony.dll" Private="false" />
   </ItemGroup>

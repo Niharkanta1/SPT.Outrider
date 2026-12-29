@@ -1,15 +1,16 @@
 using Outrider.Core;
 using SPTarkov.Server.Core.Models.Spt.Mod;
+using SPTarkov.Server.Web;
 
 namespace Outrider.Server;
 
-public sealed record ModMetadata : IModMetadata
+public sealed record ModMetadata : IModMetadata, IModBlazorMetadata
 {
     public string ModGuid { get; init; } = ModInfo.Guid;
 
     public string Name { get; init; } = ModInfo.Name;
 
-    public string Author { get; init; } = "DeadW0lf";
+    public string Author { get; init; } = "DeadW0Lf";
 
     public List<string>? Contributors { get; init; }
 
@@ -23,7 +24,14 @@ public sealed record ModMetadata : IModMetadata
 
     public string? Url { get; init; } = "https://github.com/Niharkanta1/SPT.Outrider";
 
-    public string License { get; init; } = "See repository";
+    public string License { get; init; } = "MIT";
 
     public bool HasPrepatcher { get; init; }
+
+    public string? WWWRootUrl { get; init; }
+
+    /// <summary>SIC, the control page of the server, shows a card with this link.</summary>
+    public string? HomePage { get; init; } = RaidPages.Root;
+
+    public string? HomePageDescription { get; init; } = "Your raids on a map: what every bot did and why. Open or delete recordings.";
 }

@@ -12,7 +12,7 @@ internal sealed record SummaryData(
     RaidStats Stats, FrameMeter Meter, PathMonitor? Paths, int MaxBacklog, long Dropped,
     IReadOnlyDictionary<string, long> Hits, TakeoverTest? Test, Overwatch? Overwatch, Navigator Navigator, DoorMap? Doors, DoorWatch? DoorWatch, FightWatch? Fights, HealRescue? Rescue,
     FallGuard? Falls, Errand? Errand, bool Practice, Magpie? Magpie, LootWatch? Loot, ScriptedTest? Script, Muster? Muster,
-    IReadOnlyList<string> TurnedOff, bool Truncated, Sleepers? Sleepers, (long Frames, double MsPerFrame) Senses, WoundWatch? Wounds, StepWatch? Steps);
+    IReadOnlyList<string> TurnedOff, bool Truncated, Sleepers? Sleepers, (long Frames, double MsPerFrame) Senses, WoundWatch? Wounds, StepWatch? Steps, ShotAlarm? Alarm, StagedFights? Staged, int? Unseen);
 
 /// <summary>Writes a short Markdown summary per raid and adds one line to the benchmark table.</summary>
 internal static class RaidSummary
@@ -32,6 +32,22 @@ internal static class RaidSummary
         catch (Exception error)
         {
             log.LogError($"[Report] Could not write the summary: {error.Message}");
+        }
+    }
+
+    private static void WriteStaged(StagedFights staged, Action<FormattableString> line)
+    {
+        line($"");
+        line($"## Staged fights");
+        line($"");
+        line($"- Bots were spawned face to face and removed. Do not compare the other numbers of this raid with normal raids.");
+        line($"");
+        line($"| Fight | Began at, s | USEC | BEAR | Distance, m | Winner | USEC left | BEAR left | First death after, s | Took, s | Remark |");
+        line($"|---:|---:|---|---|---:|---|---:|---:|---:|---:|---|");
+        foreach (FightResult result in staged.Results)
+        {
+            string first = result.FirstDeath is { } seconds ? seconds.ToString("F0", CultureInfo.InvariantCulture) : "-";
+            line($"| {result.Fight.Usec.Fight} | {result.Start:F0} | {result.Fight.Usec.Level}, {result.Fight.Usec.Style} | {result.Fight.Bear.Level}, {result.Fight.Bear.Style} | {result.Distance:F0} | {result.Winner} | {result.UsecLeft} of {result.UsecCame} | {result.BearLeft} of {result.BearCame} | {first} | {result.End - result.Start:F0} | {result.Problem ?? "-"} |");
         }
     }
 
@@ -135,12 +151,15 @@ internal static class RaidSummary
             Row("Search", searches.Count, searches.Count(search => search.Ended == "saw the target"), "good: saw the target");
             var cover = fights.Shelter.Runs.Where(run => run.Kind == ShelterKind.Cover).ToArray();
             Row("Run to cover", cover.Length, cover.Count(run => run.Ended == "reached cover"), "good: reached cover");
+            Row("Avoid cover where another bot just died", fights.Shelter.Redirected, fights.Shelter.Redirected, "bots that were on their way there");
+            Row("Leave cover that hides nothing", fights.Shelter.LeftOpenCover, fights.Shelter.LeftOpenCover, "under fire, with nothing solid in the way; glass does not count as cover");
             var retreats = fights.Shelter.Runs.Where(run => run.Kind == ShelterKind.Retreat).ToArray();
             Row("Retreat", retreats.Length, retreats.Count(run => run.Helped > 0 || run.Reloaded), $"good: healed or reloaded; fought on because there was nothing to treat or reload: {fights.Shelter.NothingToDo}");
             Row("Shoot at once", fights.Snap.Started, fights.Snap.Fired, $"good: fired; instead of {List(fights.Snap.Before)}; ended: {List(fights.Snap.Ends)}");
             PushBehaviour push = fights.Push;
             Row("Push a weak enemy", push.Started, push.Good, $"good: saw the target or got close; used: {List(push.Chances)}; left alone {push.Declined}; ended: {List(push.Ends)}");
             Row("Player scavs with the skills of PMCs", fights.Characters.PlayerScavs, fights.Characters.PlayerScavs, "");
+            Row("Cover a friend who heals", fights.Cover.Started, fights.Cover.Good, $"good: the friend finished, or the guard saw the enemy; no place with a view {fights.Cover.NoPlace}; ended: {List(fights.Cover.Ends)}");
             FlankBehaviour flank = fights.Flank;
             Row("Go round the side", flank.Started, flank.Good, $"good: got there or saw the target; ended: {List(flank.Ends)}");
             StandoffBehaviour standoff = fights.Standoff;
@@ -152,6 +171,11 @@ internal static class RaidSummary
             var calm = raid.Stats.CalmPmc;
             Row("Calm PMCs are healthy, s", (int)calm.All, (int)calm.Healthy, $"good: at least 95 % health; below 75 %: {calm.Hurt} s");
             Row("Calm bot treats its wounds", fights.Tend.Started, fights.Tend.Helped, string.Join(", ", fights.Tend.Ends.Select(pair => $"{pair.Key} {pair.Value}")) + (fights.Tend.Refusals.Count == 0 ? "" : $"; refused, state of surgery: {string.Join(" / ", fights.Tend.Refusals)}"));
+        }
+
+        if (raid.Alarm is { } alarm)
+        {
+            Row("Calm bots notice that they are shot at", alarm.Noticed, alarm.Noticed, $"{alarm.Bots} bots; friends warned {alarm.Warned} times");
         }
 
         if (raid.Steps is { } steps)
@@ -166,7 +190,8 @@ internal static class RaidSummary
 
         if (raid.Rescue is { } rescue)
         {
-            Row("Stuck treatment ended", rescue.Rescued, rescue.Rescued, "each one is a bot that could not fight or heal");
+            Row("Stuck treatment ended", rescue.Rescued, rescue.Rescued, $"each one is a bot that could not fight or heal; surgeries among them: {rescue.Hung}");
+            Row("Surgery waits for free hands", rescue.Waited, rescue.Waited, "begun right after first aid, it would be wasted");
         }
 
         if (raid.Errand is { } errand)
@@ -195,6 +220,7 @@ internal static class RaidSummary
             Row("Time added at containers and items, s", (int)magpie.Pace.Points.Count, (int)magpie.Pace.Points.Count, FormattableString.Invariant($"{magpie.Pace.Points.Average:F1} on average; the game itself adds 3 to 10"));
             Row("Time at bodies, s", (int)magpie.Pace.Bodies.Count, (int)magpie.Pace.Bodies.Count, FormattableString.Invariant($"{magpie.Pace.Bodies.Average:F1} on average, before anything is taken"));
             Row("Freed from a body", magpie.Freed, magpie.Freed, "the game's own search did not end");
+            Row("Left a body because of shots", magpie.Dropped, magpie.Dropped, "");
             Row("PMCs loot PMCs they killed", magpie.Prizes.Kills, magpie.Prizes.Searched, $"good: searched to the end; trips {magpie.Prizes.Visits}");
             Row("Loot its own kill or a body it saw", magpie.Started, magpie.Finished, $"good: searched to the end; kills by bots {magpie.Kills}; {string.Join(", ", magpie.Ends.Select(pair => $"{pair.Key} {pair.Value}"))}");
         }
@@ -440,6 +466,17 @@ internal static class RaidSummary
                 float[] times = group.Select(visit => visit.Seconds).Order().ToArray();
                 Line($"| {(group.Key.Held ? "Outrider" : "Game")} | {group.Key.Kind} | {times.Length} | {group.Count(visit => visit.Took)} | {group.Sum(visit => visit.ItemsAfter - visit.Items)} | {group.Sum(visit => visit.ValueAfter - visit.Value):F0} | {group.Count(visit => visit.NewWeapon)} | {times[times.Length / 2]:F1} | {times[^1]:F1} |");
             }
+        }
+
+        if (raid.Unseen is { } forgotten)
+        {
+            Line($"");
+            Line($"- Bots ignored you for at least a part of this raid; they had to forget you {forgotten} times.");
+        }
+
+        if (raid.Staged is { WasUsed: true } staged)
+        {
+            WriteStaged(staged, Line);
         }
 
         if (raid.Script is { WasUsed: true } script)

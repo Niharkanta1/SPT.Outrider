@@ -14,6 +14,8 @@ internal sealed class HealRescue(Action<BlackboxRecord> record)
     private readonly StuckWatch _slow = new(StuckWatch.FirstAidPatience);
     private readonly StuckWatch _surgery = new(StuckWatch.SurgeryPatience);
 
+    private readonly HashSet<int> _waiting = [];
+
     public int Rescued { get; private set; }
 
     /// <summary>Cancelled treatments that were over but still counted as healing.</summary>
@@ -21,6 +23,25 @@ internal sealed class HealRescue(Action<BlackboxRecord> record)
 
     /// <summary>Rescued bots that had no weapon ready, so they could not fight.</summary>
     public int Unarmed { get; private set; }
+
+    /// <summary>Surgeries that went on without an end.</summary>
+    public int Hung { get; private set; }
+
+    /// <summary>Times a surgery had to wait until the hands were free. Begun too early, it is wasted.</summary>
+    public int Waited { get; private set; }
+
+    /// <summary>About ten times a second for every bot.</summary>
+    public void SeeHands(BotHandle bot, float now)
+    {
+        if (!bot.WatchHands(now))
+        {
+            _waiting.Remove(bot.Id);
+        }
+        else if (_waiting.Add(bot.Id))
+        {
+            Waited++;
+        }
+    }
 
     /// <summary>About once a second for every bot.</summary>
     public void See(BotHandle bot, float now)
@@ -55,6 +76,7 @@ internal sealed class HealRescue(Action<BlackboxRecord> record)
         }
 
         Rescued++;
+        Hung += surgery && !cancelled ? 1 : 0;
         Unarmed += armed ? 0 : 1;
         record(new NoteRecord(now, $"Bot {bot.Id}: ended a treatment that {(cancelled ? "was cancelled but still running" : "took too long")} ({flags}); weapon ready before: {armed}; still healing after: {bot.IsHealing()}"));
     }
@@ -64,5 +86,6 @@ internal sealed class HealRescue(Action<BlackboxRecord> record)
         _watch.Remove(bot);
         _slow.Remove(bot);
         _surgery.Remove(bot);
+        _waiting.Remove(bot);
     }
 }

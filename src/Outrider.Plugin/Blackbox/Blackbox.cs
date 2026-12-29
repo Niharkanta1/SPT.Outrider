@@ -6,7 +6,6 @@ namespace Outrider.Plugin;
 /// <summary>Writes one raid to a file. All methods return at once; the file is written on another thread.</summary>
 internal sealed class Blackbox
 {
-    private const string Extension = ".jsonl";
     private readonly BackgroundRecorder _recorder;
 
     private Blackbox(BackgroundRecorder recorder, string file)
@@ -26,14 +25,14 @@ internal sealed class Blackbox
         try
         {
             string folder = OutputFolder.Reports;
-            foreach (FileInfo old in new DirectoryInfo(folder).GetFiles("*" + Extension)
+            foreach (FileInfo old in new DirectoryInfo(folder).GetFiles("*" + RecordingFile.Plain + "*")
                 .OrderByDescending(file => file.LastWriteTimeUtc).Skip(keep - 1))
             {
                 old.Delete();
             }
 
-            string path = Path.Combine(folder, name + Extension);
-            var box = new Blackbox(new BackgroundRecorder(System.IO.File.Create(path), maxBytes), path);
+            string path = Path.Combine(folder, name + RecordingFile.Plain);
+            var box = new Blackbox(new BackgroundRecorder(System.IO.File.Create(path), maxBytes, () => RecordingFile.Pack(path)), path);
             box.Add(header);
             return box;
         }

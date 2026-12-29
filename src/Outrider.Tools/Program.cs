@@ -17,7 +17,7 @@ try
         case ["replay", var file, .. var overrides]:
             return ReplayCommand.Run(file, overrides);
         case ["report", var file]:
-            return ReportCommand.Run(file, Path.ChangeExtension(file, ".html"));
+            return ReportCommand.Run(file, ReportCommand.PageFor(file));
         case ["report", var file, var output]:
             return ReportCommand.Run(file, output);
         case ["gaps", _, ..]:

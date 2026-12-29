@@ -49,6 +49,14 @@ public class ShelterTests
     }
 
     [Fact]
+    public void ABotDoesNotTreatItselfInCoverThatHidesNothing()
+    {
+        Danger healing = Shot(decision: "heal") with { InCover = true };
+        Assert.Equal(ShelterKind.None, ShelterRules.Choose(healing, Settings));
+        Assert.Equal(ShelterKind.Cover, ShelterRules.Choose(healing with { InCover = false }, Settings));
+    }
+
+    [Fact]
     public void CoverIsNearAndNotTowardsTheThreat()
     {
         Vec3 threat = new(40, 0, 0);
@@ -153,12 +161,25 @@ public class ShelterTests
     public void SurgeryThatWorksIsNeverCutShort()
     {
         var watch = new StuckWatch(StuckWatch.SurgeryPatience);
-        for (float time = 0; time <= 36; time++)
+        for (float time = 0; time <= 22; time++)
         {
             Assert.False(watch.IsStuck(1, true, time));
         }
 
-        Assert.True(watch.IsStuck(1, true, 51));
+        Assert.True(watch.IsStuck(1, true, 24));
+    }
+
+    [Fact]
+    public void SurgeryWaitsUntilTheWeaponIsBack()
+    {
+        var hands = new HandsWatch();
+        Assert.False(hands.See(true, false, 0)); // First aid.
+        Assert.False(hands.See(false, false, 6)); // It just ended.
+        Assert.False(hands.See(false, true, 7));
+        Assert.True(hands.See(false, true, 8.5f));
+        Assert.False(hands.See(true, false, 9));
+        Assert.False(hands.See(false, false, 10));
+        Assert.True(hands.See(false, false, 18)); // No weapon at all.
     }
 
     [Fact]

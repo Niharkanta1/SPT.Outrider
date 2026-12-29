@@ -1,1 +1,6 @@
-<Project Sdk="Microsoft.NET.Sdk" />
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <EmbeddedResource Include="Blackbox\raid.html" LogicalName="raid.html" />
+    <EmbeddedResource Include="Blackbox\raids.html" LogicalName="raids.html" />
+  </ItemGroup>
+</Project>

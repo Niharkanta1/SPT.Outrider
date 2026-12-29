@@ -23,8 +23,7 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
     private readonly List<(float Score, int Place)> _ranked = [];
     private readonly List<int> _near = [];
     private readonly List<Vec3> _failed = [];
-
-    private static int Walls => LayersMaskController.HighPolyWithTerrainMask.value;
+    private readonly DeathGround _deaths = new();
 
     public List<Run> Runs { get; } = [];
 
@@ -43,6 +42,12 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
     /// <summary>Times a badly hurt bot had neither medicine nor a reason to reload, so it fought on.</summary>
     public int NothingToDo { get; private set; }
 
+    /// <summary>Times a bot was on its way to cover where another one had just died.</summary>
+    public int Redirected { get; private set; }
+
+    /// <summary>Times a bot under fire left a cover place that hid nothing.</summary>
+    public int LeftOpenCover { get; private set; }
+
     public double SlowestChoiceMs { get; private set; }
 
     public int KnownPlaces => covers.Count;
@@ -58,10 +63,12 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
         }
 
         bool justHit = bot.SinceHit() < HitMemory;
+        bool deadly = snapshot.HasEnemy && DeathGround.IsOnItsWay(snapshot.NativeDecision)
+            && bot.ChosenCover() is { } chosen && _deaths.IsNear(chosen, snapshot.Time);
         if (!snapshot.UnderFire && !justHit)
         {
             state.ExposedSince = null;
-            if (!snapshot.EnemyVisible)
+            if (!snapshot.EnemyVisible && !deadly)
             {
                 return null;
             }
@@ -80,9 +87,21 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
         float exposed = state.ExposedSince is { } since ? snapshot.Time - since + 0.01f : 0;
         float health = bot.Health();
         float distance = snapshot.Position.DistanceTo(known.Believed);
-        var danger = new Danger(bot.Personality.Courage / 100, exposed, justHit, health, bot.InCover(), snapshot.Moving, snapshot.EnemyVisible, distance, snapshot.NativeDecision);
+        bool open = false;
+        bool covered = bot.InCover();
+        if (covered && exposed > ShelterRules.TrustsCover
+            && !Walls.Block(BotHandle.ToUnity(known.Believed) + (Vector3.up * EyeHeight), bot.HeadPoint()))
+        {
+            // The game calls it cover, but shots come in and nothing solid is in the way.
+            covered = false;
+            open = true;
+        }
+
+        var danger = new Danger(bot.Personality.Courage / 100, exposed, justHit, health, covered, snapshot.Moving, snapshot.EnemyVisible, distance, snapshot.NativeDecision);
         ShelterKind kind = ShelterRules.Choose(danger, Settings);
         bool canRun = bot.CanRun();
+        bool redirects = kind == ShelterKind.None && deadly && distance >= Settings.TooClose;
+        kind = redirects ? ShelterKind.Cover : kind;
         if (kind == ShelterKind.Cover && !canRun)
         {
             CannotRun++;
@@ -104,7 +123,7 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
         }
 
         long start = Stopwatch.GetTimestamp();
-        CustomNavigationPoint? place = FindPlace(bot, kind, snapshot.Position, known.Believed, canRun);
+        CustomNavigationPoint? place = FindPlace(bot, kind, snapshot.Position, known.Believed, canRun, snapshot.Time);
         SlowestChoiceMs = Math.Max(SlowestChoiceMs, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
         if (place is null)
         {
@@ -114,6 +133,8 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
             return null;
         }
 
+        Redirected += redirects ? 1 : 0;
+        LeftOpenCover += open && kind == ShelterKind.Cover ? 1 : 0;
         state.Kind = kind;
         state.Place = place;
         state.Wanted = new Run(bot.Id, bot.BotType, kind, snapshot.Time, health, distance,
@@ -227,6 +248,25 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
         }
     }
 
+    /// <summary>Whoever killed this bot can shoot at the place, so the others near it take other cover for a while.</summary>
+    public void Died(Vec3 place, IEnumerable<BotHandle> others, float now)
+    {
+        _deaths.Add(place, now);
+        covers.Near(place, DeathGround.Around, _near);
+        foreach (BotHandle other in others)
+        {
+            if (!other.IsAlive() || BotHandle.ToCore(other.Position()).DistanceTo(place) > DeathGround.Warns)
+            {
+                continue;
+            }
+
+            foreach (int cover in _near)
+            {
+                covers.Avoid(other, cover, DeathGround.Lasts);
+            }
+        }
+    }
+
     public void EndAll(float now)
     {
         foreach (State state in _states.Values)
@@ -261,7 +301,7 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
         }
     }
 
-    private CustomNavigationPoint? FindPlace(BotHandle bot, ShelterKind kind, Vec3 position, Vec3 threat, bool canRun)
+    private CustomNavigationPoint? FindPlace(BotHandle bot, ShelterKind kind, Vec3 position, Vec3 threat, bool canRun, float now)
     {
         _ranked.Clear();
         _failed.Clear();
@@ -289,7 +329,7 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
             }
 
             Vec3 position3 = covers.PositionOf(place);
-            if (_failed.Exists(other => other.DistanceTo(position3) < Spacing) || covers.For(bot, place) is not { } point)
+            if (_deaths.IsNear(position3, now) || _failed.Exists(other => other.DistanceTo(position3) < Spacing) || covers.For(bot, place) is not { } point)
             {
                 continue;
             }
@@ -329,7 +369,7 @@ internal sealed class ShelterBehaviour(Navigator navigator, CoverMap covers) : I
         };
         Vector3 line = place - threat;
         Vector3 side = new Vector3(line.z, 0, -line.x).normalized * aside;
-        return Physics.Linecast(threat + (Vector3.up * EyeHeight), place + (Vector3.up * height) + side, Walls);
+        return Walls.Block(threat + (Vector3.up * EyeHeight), place + (Vector3.up * height) + side);
     }
 
     internal sealed class PlaceCounts

@@ -14,10 +14,13 @@ public sealed class BackgroundRecorder
         new BoundedChannelOptions(QueueSize) { SingleReader = true, SingleWriter = true });
     private readonly RecordingWriter _writer;
     private readonly Thread _thread;
+    private readonly Action? _closed;
     private long _dropped;
 
-    public BackgroundRecorder(Stream stream, long maxBytes)
+    /// <param name="closed">Runs on the thread of the recorder once the file is closed.</param>
+    public BackgroundRecorder(Stream stream, long maxBytes, Action? closed = null)
     {
+        _closed = closed;
         _writer = new RecordingWriter(stream, maxBytes);
         _thread = new Thread(Run) { IsBackground = true, Name = "Outrider Blackbox", Priority = ThreadPriority.BelowNormal };
         _thread.Start();
@@ -81,6 +84,15 @@ public sealed class BackgroundRecorder
         finally
         {
             _writer.Dispose();
+        }
+
+        try
+        {
+            _closed?.Invoke();
+        }
+        catch (Exception error)
+        {
+            Error ??= error;
         }
     }
 }

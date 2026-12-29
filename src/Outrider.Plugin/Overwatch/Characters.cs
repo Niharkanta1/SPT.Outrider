@@ -7,7 +7,7 @@ namespace Outrider.Plugin;
 /// Gives every bot its personality and skill. Skill uses the game's own multipliers, which belong to one bot;
 /// the detailed settings behind them are shared by all bots of a type and are never changed.
 /// </summary>
-internal sealed class Characters(PluginSettings settings, Action<BlackboxRecord> record)
+internal sealed class Characters(PluginSettings settings, IReadOnlyDictionary<string, FightTeam> casting, Action<BlackboxRecord> record)
 {
     private const float CheckInterval = 10;
     private readonly int _seed = Random.Shared.Next();
@@ -53,10 +53,11 @@ internal sealed class Characters(PluginSettings settings, Action<BlackboxRecord>
     {
         _now = now;
         Personality personality = Personality.Draw(_personality, bot.MindType, die => Dice.Roll(_seed, bot.Id, die));
-        bot.Personality = personality;
+        bot.Personality = bot.Squad?.Shape(personality) ?? personality;
         PlayerScavs += bot.MindType != bot.BotType ? 1 : 0;
         Profiles[personality.Profile] = Profiles.GetValueOrDefault(personality.Profile) + 1;
         SkillLevel? level = DifficultyRules.LevelFor(_preset, _shares, bot.MindType, _deadlyBosses, Dice.Roll(_seed, bot.Id, 10));
+        level = casting.TryGetValue(bot.ProfileId, out FightTeam? team) ? team.Level : level;
         if (level is { } drawn)
         {
             Levels[(bot.Group, drawn)] = Levels.GetValueOrDefault((bot.Group, drawn)) + 1;

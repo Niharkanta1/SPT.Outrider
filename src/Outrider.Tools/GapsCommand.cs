@@ -20,7 +20,7 @@ internal static class GapsCommand
         int tooOld = 0;
         foreach (string file in files)
         {
-            List<BlackboxRecord> records = Recordings.Load(file);
+            List<BlackboxRecord> records = RecordingFile.Load(file);
             var header = (HeaderRecord)records[0];
             if (!Version.TryParse(header.Version, out Version? version) || version < FirstUseful)
             {

@@ -33,6 +33,17 @@ Ctrl+F8 again stops the test early. It takes about 10 to 25 minutes.
 
 The raid report has a table "Scripted test" with the place, the result, the longest frame and the reason for every bot. "Not tested" means that the scene could not be set up, for example because the place has no fitting cover. That says nothing about the feature. During and after a scripted test Muster brings nobody by itself, so its refills need a normal raid of 15 minutes or more: see "Bot placement" in the report.
 
+# Staged fights
+
+Since 0.38.0. Four USEC fight four BEAR face to face, three times, with other skills and styles each time. You watch.
+
+1. Start a raid on **Factory**, alone or as Fika host, not through the headless. Start early in the raid.
+2. Press **Ctrl+F2**. All other bots leave; bosses are switched off. Bots ignore you and you take no damage until you leave the raid.
+3. The bots wait in place until all eight are there. You are moved to a spot with a view of both sides, and the fight begins 8 s later. Stay out of the line of fire: your body still stops bullets.
+4. After "Staged fights over", leave the raid. The report has a table "Staged fights"; the raid page and the 3D replay show the fights.
+
+A fight ends when one side is dead, or after 4 minutes. Change the fights in F12, "Staged fights", such as `VeryHard Ghosts vs Hard Raiders; Easy Rookies vs Easy Rookies`.
+
 # Normal raids
 
 They still show what no script can: whether bots seem human, whether fights are fair, and rare problems.

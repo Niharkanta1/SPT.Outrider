@@ -2,10 +2,108 @@
 
 Everything measured so far, up to 2026-12-28. **Normal raids cover builds up to 0.14.2. 0.17.0 has run in one scripted test only, 0.17.1 in three, 0.18.0 in a cost test, two short raids without a moving player and one normal raid in which combat was off after two minutes, 0.18.1 in two scripted tests, 0.19.0 in three raids of ten minutes without a moving player.**
 
-- 78 raids, about thirteen hours, on Factory, Customs, Woods, Interchange and Shoreline. All on one computer, two of them on a Fika headless.
+- 79 raids, about thirteen hours, on Factory, Customs, Woods, Interchange and Shoreline. All on one computer, two of them on a Fika headless.
 - Two raids had an Outrider error. With 0.12.1 the objectives module failed and switched itself off, as it should; fixed in 0.12.2. With 0.18.0 the combat module switched itself off, see "Bots hunting somebody who left"; fixed in 0.18.1.
 - Most raids since 0.8.0 ran in practice mode: the player takes no damage. They say nothing about how hard fights are.
 - No raid was a clean repeat of another. Differences between two raids are hints; only large ones prove something.
+
+## 0.36.0 on Shoreline, Factory and Customs (2026-12-30, played by the user)
+
+| Map | Outrider errors | Whole frame, average ms | Frames over 50 ms (because of Outrider) | Calm bots noticed shots | Friends warned |
+|---|---:|---:|---:|---:|---:|
+| Shoreline | 0 | 6.62 | 104 (79) | 8 times, 4 bots | 2 |
+| Factory | 0 | 4.98 | 15 (0) | never | 0 |
+| Customs | 0 | 8.74 | 16 (0) | 8 times, 3 bots | 3 |
+
+The map was scanned during the raid on Shoreline, which very probably caused the 79 frames. What the bots did after they noticed the shots is not checked yet.
+
+## 0.35.0 on Woods (2026-12-30, 558 s)
+
+- 32 bots, no error of Outrider, 0.028 ms per frame on average (whole frame 6.07 ms). 39 sniper zones, 25 minefields and 4 passages recorded.
+- An aggressive PMC (bot 3) kept walking to its loot while a guard of Shturman shot at it from 36 to 40 m: shots at 342.9, 345.7 and 351.2 s. The game reported "under fire" only at 351.3 s, never named an enemy, and the bot went on to its loot at 363.4 s. It never shot back.
+- Fixed in 0.36.0. Checked on 12 recordings only (from above, without heights): the new rule notices the first shot, and stops 0 to 6 errands per raid. Not yet tested in a raid.
+
+## The Lab and Terminal (0.34.0, 2026-12-29 and 30)
+
+- The Lab, 301 s: 8 of 8 PMCs, no raiders. The map file of the server has none at the start: the first group may come after 300 s (60%), one after 900 s (60%), the others when a player uses an exit. The raid was over before the first could come.
+- Terminal, 307 s, opened with `openTerminal`: loads, 55 bots of the map's own story came, at most 29 at once, no Outrider error. No exits were found for bots.
+- Ctrl+F11 on Woods, Customs, Reserve and Shoreline: the ground has its colours again.
+
+## Starts on eight maps (0.33.0, 2026-12-29, the short raids of the map scans, 64 to 257 s)
+
+| Map | PMCs drawn and came | Closest two squads after placement, m | Nearest PMC to the player, m | Bosses and others that came |
+|---|---:|---:|---:|---|
+| Ground Zero 21+ | 9 of 9 | 72 | 108 | Kolontay with 2 guards |
+| Factory, day | 6 of 6 | 52 | 45 | none |
+| Streets | 9 of 9 | 206 | 232 | Kaban with 6 guards, 2 snipers |
+| Woods | 11 of 11 | 360 | 468 | Goons |
+| Customs | 10 of 10 | 185 | 258 | none |
+| Reserve | 8 of 8 | 327 | 170 | none |
+| Lighthouse | 10 of 10 | 390 | 387 | Zryachiy, 7 Rogues |
+| Shoreline | 10 of 10 | 494 | 534 | 2 of the type `sentry` |
+
+All PMCs were there within 13 s, whole squads close to their leader (at most 27 m). Icebreaker has its own 8 Rogues; Outrider leaves it alone. No later groups in raids this short. Not covered: the Lab, Labyrinth, Terminal, Factory at night, Ground Zero for beginners.
+
+## 0.33.0 on Ground Zero (2026-12-29, 257 s, practice mode on)
+
+| Question | Result |
+|---|---|
+| Errors | None of Outrider, PaperMaps 0.1.1 or Outrider 3D Replay 0.3.0 |
+| Names | All 25 bots and the player recorded, all in Latin letters |
+| Cost | Outrider 0.03 ms of 6.3 ms per frame |
+| Error of the game | 147 times within 1.2 s in `ForcedForHelpAssaultLayer.RecheckCoverData` (empty cover place): scav 22 (`HelpExtended`, `runToCover`, no module held it) stood still for that time |
+| Retreats | 0 of 4 healed or reloaded; three were found by the enemy, one bot was removed at the end of the raid |
+| Surgery | 4 under the game, 2 helped, 2 interrupted by a hit |
+| Hitches | 19 frames of about 65 ms with a memory clean-up of the mods' runtime, every 4 s from 81 to 110 s and from 153 to 206 s. The raid on Interchange with 0.29.3 had 101, also in spells, before PaperMaps existed. Outrider allocates 0.6 KB per frame, too little to explain them. ModProfiler and Satellite were installed; not proven which mod it is |
+
+## 0.32.0 with the map scans (2026-12-29, Ground Zero and Interchange, short)
+
+| Question | Result |
+|---|---|
+| Ctrl+F11 with the search for water | Works: 27 s on Ground Zero, 82 s on Interchange. Ground Zero has one pond; everything else on both maps is puddles painted on the ground |
+| Pictures from outside | The ground was up to 7 m out of place near the edges of the photo tiles, because the camera aimed 200 m above the roofs. Fixed in 0.33.0, not tested in the game; the maps that come with the mod are corrected |
+| Paper map (PaperMaps 0.1.0) | Opened, then switched itself off with an error when the whole sheet was in view. Fixed in 0.1.1 |
+| Recorder of Outrider 3D Replay 0.2.0 | Stayed off while Blackbox recorded, as it should |
+
+## 0.31.1 on Ground Zero (2026-12-29, 1465 s of a raid of 1800 s, practice mode on for a part)
+
+- No Outrider error. 6.61 ms per frame, Outrider 0.03 ms. 52 bots, at most 16 at once.
+- Surgery that waits for free hands (0.29.5): partly better. 5 of 9 operations restored the part: 5 of 6 under the control of the game (the sixth was broken off by a hit; 54 of 165 before), but 0 of 3 while Outrider held the bot: 23.8 s, 18.6 s and 0.4 s long. The report calls 7 of 9 helpful, because it also counts a used-up part of the kit. It waited 32 times; no surgery had to be ended as stuck.
+- The scan with Ctrl+F11 (0.31.1) took 30 s and caused 77 long frames in the first minute. Without it 50 frames over 50 ms were left in 24 minutes, none because of Outrider; the two longest (198 and 283 ms) lie in the last 6 s.
+- PMCs: 9 at the start, 3 came at 330 s and 2 at 541 s; all 14 died, the last at 1263 s. At least 3 were alive in 46 % of the time after 5 minutes. After 900 s none come any more, because everybody goes home 15 minutes before the end; on a map of 30 minutes that is half of the raid.
+- 2 player scavs left by the Nakatani stairs. 7 trips of PMCs to exits, none arrived.
+- Stuck first aid ended 3 times (bots 7 and 4 among them); cancelled first aid that still counted cleared 5 times.
+- "Avoid cover where another bot just died" and "Left a body because of shots" never came up.
+
+## 0.29.3 on Interchange (2026-12-29, 2102 s, practice mode on for a part)
+
+- No Outrider error. 6.63 ms per frame, Outrider 0.03 ms. 58 bots, at most 25 at once. Longest frame of Outrider 609 ms, from the map photos.
+- "Cover a friend who heals" for the first time: 6 times by 4 bots; 5 ended because the guard saw the enemy, 1 because the friend was ready; 3 times no place with a view. Whether the friends survived because of it is not recorded.
+- "Leave cover that hides nothing": 5 of 5. "Avoid cover where another bot just died" and "Left a body because of shots" never came up.
+- Exits have their names of the game (Emercom Checkpoint, Railway Exfil and four only for players). Three bots left by exits: 2 USEC by Emercom, 1 player scav by the railway.
+- Map pictures: 13.8 MB in JPEG quality 65, so not half the size as expected. The ground of the south-east quarter is missing, because the game does not draw far ground; changed in 0.29.4.
+- Glass: 71 samples of near bots that did not see the player, glass alone in none.
+- Surgery: bot 35 had seven operations on its left arm between 658 and 850 s, and the arm was still destroyed. In all recordings 111 of 165 operations under the control of the game left the part destroyed, but only 10 of 44 under that of Outrider. Cause found: surgery that begins the moment first aid ends hangs. Of the operations without a hit, 39 of 42 begun at once after first aid failed, but only 1 of 16 without any treatment in the minute before. Good ones took 18 to 20 s and one use of the kit. Changed in 0.29.5, not tested.
+
+## 0.29.1 on Ground Zero (2026-12-29, 645 s, practice mode on for a part)
+
+- No Outrider error. 6.54 ms per frame, Outrider 0.11 ms. 36 bots, at most 16 at once. The user saw nothing wrong with the scavs.
+- The new map camera works: right colours, six pictures in 5 s, 12.3 MB. Two rounds of photos caused most of the 61 long frames of Outrider (longest 422 ms); they came in bursts at 70 and 210 s.
+- Glass: in 342 samples a bot within 50 m knew the player and did not see them. Something stood between them in 309; glass alone in 1. So glass did not blind bots in this raid; no scene with a glass door was recorded for certain.
+- "Cover a friend who heals", "Leave cover that hides nothing", "Avoid cover where another bot just died" and "Left a body because of shots" never came up. Only 5 treatments in the whole raid.
+- The raid page drew bots on other levels at 40%, hard to see, and used the inner names of exits. Changed in 0.29.2.
+
+## 0.26.0 on Ground Zero (2026-12-29, 598 s, practice mode on for a part)
+
+- No Outrider error, no freeze. 6.76 ms per frame, Outrider 0.07 ms. 44 bots, at most 16 at once.
+- The raid page has everything new: path of the player, 164 shots (21 of the player), 17 squad records, 3 exits, 27 kills. The recording was compressed to 0.7 MB.
+- The map camera ran for the first time: 6 pictures in 5 s. The ground was plain blue and the rest too dark, because an orthographic camera is drawn forward. New way in 0.26.1, not tested.
+- One frame of 5.4 s came from the user's Mod Profiler (it instrumented 667 methods in 5.34 s), not from Outrider. The camera ran 29 s later; its longest frame took 0.4 s.
+- **A bot that seemed to loot in a fight** (user): BEAR 7 ran to the place where its partner had been shot 12 s before, and healed there, 21 m from the player. Not looting. In ten recordings, 23 times a PMC with an enemy came within 2.5 m of a fresh death of its own side, and 11 of 103 dead PMCs died that way. One other PMC (2026-12-28) searched a body under fire for 0.4 s. Both are addressed in 0.27.0, not tested.
+- The same bot knew the player's place within 2 m and was under fire, but did not see them for 11 s, while the player saw it clearly. The user suspects a glass door; the recording cannot tell. In ten recordings bots began to heal under fire 21 times, and 9 of them were dead within 15 s (without fire: 4 of 34). Addressed in 0.28.0, not tested.
+- Shots of 0.26.0 and 0.27.0 are recorded from the feet of the shooter, so their length is wrong.
+- All 4 pairs of PMC squads of one side were enemies. Two scavs heard steps, 11 m away.
+- 4 of 5 PMC groups of the start had to be moved; the closest two were 108 m apart, less than the 200 m wanted. The map is small.
 
 ## 0.22.0 on Interchange (2026-12-29, 2480 s, practice mode on for a part, player level 4)
 

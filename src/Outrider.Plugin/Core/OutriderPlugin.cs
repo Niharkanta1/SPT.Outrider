@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Outrider.Plugin;
 
-[BepInPlugin(ModInfo.Guid, ModInfo.Name, ModInfo.Version)]
+[BepInPlugin(ModInfo.Guid, ModInfo.PluginName, ModInfo.Version)]
 public sealed class OutriderPlugin : BasePlugin
 {
     internal static ManualLogSource Logger { get; private set; } = null!;

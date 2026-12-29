@@ -1,8 +1,43 @@
 namespace Outrider.Core;
 
 /// <summary>A box on the map, turned by its three directions, each of length 1.</summary>
-public sealed record DangerBox(Vec3 Centre, Vec3 Right, Vec3 Up, Vec3 Forward, Vec3 Half)
+/// <param name="Kind">"mines" or "snipers".</param>
+public sealed record DangerBox(Vec3 Centre, Vec3 Right, Vec3 Up, Vec3 Forward, Vec3 Half, string Kind = "mines")
 {
+    /// <summary>Its corners seen from above, as x and z one after another, always in the same direction of turn.</summary>
+    public float[] Outline()
+    {
+        var corners = new List<(float X, float Z)>();
+        for (int i = 0; i < 8; i++)
+        {
+            float r = (i & 1) == 0 ? -Half.X : Half.X, u = (i & 2) == 0 ? -Half.Y : Half.Y, f = (i & 4) == 0 ? -Half.Z : Half.Z;
+            corners.Add((MathF.Round(Centre.X + Right.X * r + Up.X * u + Forward.X * f, 1), MathF.Round(Centre.Z + Right.Z * r + Up.Z * u + Forward.Z * f, 1)));
+        }
+
+        // From the leftmost corner always on to the one that has all others on its left.
+        corners = [.. corners.Distinct().Order()];
+        var outline = new List<(float X, float Z)>();
+        (float X, float Z) at = corners[0];
+        do
+        {
+            outline.Add(at);
+            (float X, float Z) next = corners.First(corner => corner != at || corners.Count == 1);
+            foreach ((float X, float Z) other in corners)
+            {
+                float turn = (next.X - at.X) * (other.Z - at.Z) - (next.Z - at.Z) * (other.X - at.X);
+                if (turn < 0 || (turn == 0 && Far(other) > Far(next)))
+                {
+                    next = other;
+                }
+            }
+
+            at = next;
+            float Far((float X, float Z) corner) => (corner.X - outline[^1].X) * (corner.X - outline[^1].X) + (corner.Z - outline[^1].Z) * (corner.Z - outline[^1].Z);
+        }
+        while (at != corners[0] && outline.Count < corners.Count);
+        return outline.Count < 3 ? [] : [.. outline.SelectMany(corner => new[] { corner.X, corner.Z })];
+    }
+
     /// <summary>True when any part of the way from one point to the other is in the box or closer to it than <paramref name="margin"/>.</summary>
     public bool Meets(Vec3 from, Vec3 to, float margin)
     {
@@ -49,6 +84,8 @@ public sealed class DangerMap(IReadOnlyList<DangerBox> boxes)
     public static DangerMap None { get; } = new([]);
 
     public int Count => boxes.Count;
+
+    public IReadOnlyList<DangerBox> Boxes => boxes;
 
     public bool IsNear(Vec3 place, float margin) => Meets(place, place, margin);
 
