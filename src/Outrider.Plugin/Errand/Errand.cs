@@ -61,6 +61,9 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     private readonly Dictionary<ErrandPlace, AILootPointsCluster> _clusters = [];
     private readonly Dictionary<IntPtr, (Vector3 Place, bool Known)> _airdrops = [];
     private readonly List<(ErrandPlace Place, float Until)> _shortLived = [];
+
+    /// <summary>Airdrops and when they came to lie.</summary>
+    private readonly List<(ErrandPlace Place, float Since)> _landed = [];
     private readonly PostSettings _post = new(settings.ScavLeash.Value);
     private readonly GoalShares _goals = settings.ReadGoals();
     private readonly DutyShares _duties = settings.ReadDuties();
@@ -126,6 +129,9 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
     /// <summary>Airdrops that came down, and how bots' visits to their containers ended.</summary>
     public int Airdrops { get; private set; }
+
+    /// <summary>Groups and single PMCs that set out for an airdrop because they saw it come down.</summary>
+    public int SentToAirdrops { get; private set; }
 
     public Dictionary<string, int> CrateEnds { get; } = [];
 
@@ -206,7 +212,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     }
 
     /// <summary>Sets off at once, to this place or back to its post.</summary>
-    public void SendNow(BotHandle bot, ErrandPlace? place, float now)
+    public void SendNow(BotHandle bot, ErrandPlace? place, float now, Goal goal = Goal.Quest)
     {
         if (!_states.TryGetValue(bot.Id, out State? state))
         {
@@ -215,7 +221,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
         LeavePlace(state, now);
         state.Place = place;
-        state.Goal = place?.Kind == PlaceKind.Exit ? Goal.Leave : Goal.Quest;
+        state.Goal = place?.Kind == PlaceKind.Exit ? Goal.Leave : goal;
         state.Duty = Duty.Guard;
         state.DutyUntil = now + KeepPlaceFor;
         state.PlaceUntil = now + KeepPlaceFor;
@@ -259,7 +265,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
         WatchNoise(bot, state, snapshot);
         bool sent = NativeLayers.IsSent(snapshot.NativeLayer) && bot.Wanders && bot.HasLeader();
-        if (!(NativeLayers.IsPatrol(snapshot.NativeLayer) || sent || state.BreaksOff) || snapshot.Time < bot.CareUntil)
+        if (!(NativeLayers.IsPatrol(snapshot.NativeLayer) || sent || state.BreaksOff) || snapshot.Time < bot.CareUntil || (snapshot.Time < bot.LootsUntil && !leaving))
         {
             return null;
         }
@@ -452,6 +458,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         }
 
         WatchAirdrops(now);
+        SendToAirdrops(now);
         SendVisitors(now);
     }
 
@@ -470,7 +477,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     }
 
     private bool IsLeaving(BotHandle bot, State state, float now) => state.Place is { Kind: PlaceKind.Exit }
-        || (state.ClosedExits.Count < ExitRules.MostTries && now >= state.NextExit && departures.IsTime(bot, state.Arrived, now));
+        || (!(state.Place is { Kind: PlaceKind.Airdrop, Gone: false } && !departures.IsLastCall(now)) && state.ClosedExits.Count < ExitRules.MostTries && now >= state.NextExit && departures.IsTime(bot, state.Arrived, now));
 
     /// <summary>A bot that goes home does not wait for an enemy that it lost.</summary>
     private static bool BreaksOff(BotHandle bot, in BotSnapshot snapshot)
@@ -848,12 +855,65 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
                     }
 
                     _shortLived.Add((place, now + AirdropLasts));
+                    _landed.Add((place, now));
                     note(FormattableString.Invariant($"Errand: an airdrop lies at {here.x:F0}, {here.z:F0}; its container was {(_crates.ContainsKey(place) ? "" : "not ")}found"));
                 }
 
                 _airdrops[thing.Pointer] = (here, lies);
             }
         }
+    }
+
+    /// <summary>The nearest free PMCs go to an airdrop at once, whatever they were out for. Members follow their leader.</summary>
+    private void SendToAirdrops(float now)
+    {
+        foreach ((ErrandPlace place, float since) in _landed)
+        {
+            int wanted = departures.IsLastCall(now) || place.Failures >= AirdropRules.Groups ? 0 : AirdropRules.Wanted(now - since, place.Heading, place.Visits, place.Gone);
+            if (wanted == 0)
+            {
+                continue;
+            }
+
+            State[] free = _states.Values
+                .Where(state => state is { Calm: true, Place: not { Kind: PlaceKind.Exit or PlaceKind.Airdrop }, Following: false, Crate: null } && state.Bot.Wanders && state.Bot.IsAlive()
+                    && state.Bot.Mind.Lease is null or { Owner: ModuleId.Errand } && !state.Bot.HasLeader() && !state.Bot.IsAsleep() && now >= state.Bot.CareUntil && now >= state.Bot.LootsUntil)
+                .Select(state => (State: state, Distance: BotHandle.ToCore(state.Bot.Position()).DistanceTo(place.Position)))
+                .Where(entry => entry.Distance <= AirdropRules.Within)
+                .OrderBy(entry => entry.Distance).Take(wanted).Select(entry => entry.State).ToArray();
+            foreach (State state in free)
+            {
+                SendNow(state.Bot, place, now, Goal.Hunt);
+                place.Heading++;
+                SentToAirdrops++;
+                if (state.Active)
+                {
+                    Redirect(state, place, now);
+                }
+            }
+
+            if (free.Length > 0)
+            {
+                note($"Errand: {string.Join(", ", free.Select(state => $"{state.Bot.Id} {state.Bot.BotType}"))} set out for the airdrop");
+            }
+        }
+    }
+
+    /// <summary>A bot that is held now changes its goal in its next step.</summary>
+    private void Redirect(State state, ErrandPlace goal, float now)
+    {
+        Trips++;
+        Tally(state, 1, 0);
+        state.There = false;
+        state.Walking = true;
+        state.WaitingSince = null;
+        if (state.Crouched)
+        {
+            state.Crouched = false;
+            state.Bot.StandUp();
+        }
+
+        navigator.Go(state.Bot, ToUnity(goal.Position), now);
     }
 
     /// <summary>One or two bots go to a place of the player's tasks from time to time, whether the player is there or not.</summary>
@@ -875,17 +935,12 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             .Take(_visits.Size()).Select(entry => entry.State).ToArray();
         foreach (State state in free)
         {
-            // A guard that is held now changes its goal in its next step.
             SendNow(state.Bot, goal, now);
             goal.Heading++;
             VisitsSent++;
             if (state.Active)
             {
-                Trips++;
-                Tally(state, 1, 0);
-                state.There = false;
-                state.Walking = true;
-                navigator.Go(state.Bot, ToUnity(goal.Position), now);
+                Redirect(state, goal, now);
             }
         }
 
@@ -1140,8 +1195,8 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         public bool FollowsHome;
         public float NextExit;
 
-        /// <summary>On its way to the busy places after it came, or on its way home.</summary>
-        public bool Hurried => Inwards || Late || Place is { Kind: PlaceKind.Exit };
+        /// <summary>On its way to the busy places after it came, to an airdrop, or on its way home.</summary>
+        public bool Hurried => Inwards || Late || Place is { Kind: PlaceKind.Exit or PlaceKind.Airdrop };
 
         /// <summary>Null while a scav guards its post.</summary>
         public ErrandPlace? Place;

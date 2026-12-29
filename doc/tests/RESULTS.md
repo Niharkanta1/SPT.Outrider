@@ -2,10 +2,45 @@
 
 Everything measured so far, up to 2026-12-28. **Normal raids cover builds up to 0.14.2. 0.17.0 has run in one scripted test only, 0.17.1 in three, 0.18.0 in a cost test, two short raids without a moving player and one normal raid in which combat was off after two minutes, 0.18.1 in two scripted tests, 0.19.0 in three raids of ten minutes without a moving player.**
 
-- 71 raids, about ten and a half hours, on Factory, Customs, Woods, Interchange and Shoreline. All on one computer, two of them on a Fika headless.
+- 78 raids, about thirteen hours, on Factory, Customs, Woods, Interchange and Shoreline. All on one computer, two of them on a Fika headless.
 - Two raids had an Outrider error. With 0.12.1 the objectives module failed and switched itself off, as it should; fixed in 0.12.2. With 0.18.0 the combat module switched itself off, see "Bots hunting somebody who left"; fixed in 0.18.1.
 - Most raids since 0.8.0 ran in practice mode: the player takes no damage. They say nothing about how hard fights are.
 - No raid was a clean repeat of another. Differences between two raids are hints; only large ones prove something.
+
+## 0.22.0 on Interchange (2026-12-29, 2480 s, practice mode on for a part, player level 4)
+
+- No Outrider error, no freeze. 6.64 ms per frame, Outrider 0.03 ms. 63 bots, at most 25 at once.
+- **Scavs come early:** first ordered at 14 s, all on their way at 60 s. 39 groups: 26 near a hot place, none at the edge.
+- 11 PMCs in 4 groups, the closest two 223 m apart. No new ones in the last 15 minutes, as planned; 1 was left at the end.
+- 2 PMCs left by an exit, the first ones since 0.19.9.
+- Hearing steps came up once (40 m).
+- **Gear was far too good for the level** (user: silenced MPX, good rounds, class 4 and 5). Cause and new way: `doc/spec/quartermaster.md`, section 7.
+
+| PMC level (0.23.0, test server, both sides) | Penetration, median | Class of armour | Silencer |
+|---|---:|---|---:|
+| 1 to 4 | 14 | none 43%, 2 57% | 0% |
+| 5 to 9 | 14 | none 54%, 2 30%, 3 16% | 0% |
+| 10 to 14 | 15 | none 29%, 2 33%, 3 38% | 0% |
+| 15 to 24 | 18 | none 15%, 2 25%, 3 56%, 4 4% | 11% |
+| 25 to 34 | 23 | none 4%, 3 63%, 4 33% | 31% |
+| 35 to 49 | 30 | 3 17%, 4 64%, 5 13%, 6 7% | 30% |
+| 50 and up | 32 | 4 44%, 5 46%, 6 11% | 38% |
+
+## 0.21.0 on Interchange (2026-12-28, 1701 s, practice mode on, player level 4)
+
+- No Outrider error, no freeze. 6.98 ms per frame, Outrider 0.03 ms.
+- **PMC placement works:** 9 PMCs in 6 groups, all moved, the closest two 202 m apart. All 5 later groups came in at starts of players.
+- **Scavs came late:** PMCs at 12 s, the first 3 scavs at 73 s, 16 more until 209 s. Some groups appeared at the edge.
+- **Levels were wrong:** the user met PMCs of about level 20 and 70. By design 10% of PMCs were drawn from all levels. In 0.22.0 all are 5 below to 10 above (560 bots on a test copy, 0 failures: 1 to 14 for a player of level 4).
+- **Scavs were easy to sneak up on:** one did not notice the player creeping from 45 to 13 m within a minute; another one stood listening to an older noise while the player came from 49 to 12 m.
+- PMCs alive after 5 minutes: 5.9 on average, scavs 18.6. Three bots set off for exits, none got out before the raid was left.
+
+## 0.20.0 on Interchange (2026-12-28, 842 s, the game froze)
+
+- **PMC starts: failed.** All groups that were moved landed on the south side, 113 to 320 m apart; one found no start and stayed in the middle of the map. A later pair came in at a start of player scavs. Changed in 0.20.1, not tested in a raid.
+- **Freeze: cause unknown.** The game stopped responding 74 s after the last player was gone, and Windows closed it. There is no crash dump and no Outrider error, and Outrider took 0.01 to 0.03 ms per frame on average until then. That does not clear it. The game logged 20 errors of bots that failed to change weapons, the last one some 12 s before. Older logs of that kind are gone, so there is nothing to compare with. Since 0.20.1 a second thread writes a note and a small memory dump when no frame comes for 20 s.
+- Bots set out for the airdrop, and PMCs searched PMCs they had killed.
+- The raid before it was the tutorial (423 s, no error). It does not count for tuning.
 
 ## Milestones
 
@@ -354,6 +389,22 @@ Interchange, 35 minutes, played by the user with practice mode on, left about 5 
 - **PMC squads of the same side never fought each other**, here and in nine earlier recordings. Changed in 0.19.8, not tested in a raid.
 - **PMCs:** 6.4 alive on average, at least 5 for 64 % of the time after minute 5. Hot zones: 5 of 7.
 - **Slow frames, cause unknown:** 14.2 ms on average and about 4,360 frames over 50 ms, against 7.6 ms and 82 in the raid before on the same map. Outrider took 0.07 ms on average. Recording is an unlikely cause: it runs on its own thread, and frames were faster while more was recorded. They also do not follow the number of bots, the player's place or movement. Large Java builds ran on the same PC during 93 % of the raid, but frames were as slow in the gaps between them, and one earlier raid with builds was smooth. So the builds are a suspect, not a proven cause. A raid with nothing else running would tell.
+
+## Leaving works, and what the user saw (0.19.9, 2026-12-28)
+
+Interchange, 37 minutes, played by the user with practice mode on. 78 bots, no Outrider error, no native error.
+
+- **Leaving works:** 4 bots left the raid, three PMCs and a player scav, between minute 32 and 34, by two exits. Bots left a lost enemy behind 5 times.
+- **PMC squads of the same side** are enemies: 6 of 6 pairs, in 100% of 266 checks. PMCs killed PMCs 7 times, 3 of them of their own side.
+- **PMCs alive:** 4.6 on average after minute 5, at least 5 for 65% of the time, fewest 0.
+- **Frames:** 7.3 ms on average, 216 over 50 ms, one of them Outrider's; the longest 1,774 ms. No Java build ran this time. That makes builds a stronger suspect for the slow raid before (14.2 ms), but it is one raid each. Recording was on in both.
+- **PMCs appeared inside the map.** SPT puts its PMCs at starts of player scavs: one group of the start stood in the middle of the mall, 220 m from the next start of a PMC player, two others 50 and 79 m from one. Later groups came in at places that ordinary scavs use, one of them inside the mall.
+- **Loot of killed PMCs:** of 7, the killer searched 2 and took something from both. The others: one killer turned back 6 m before the body because of a noise, one searched another body and then followed its leader, one walked on to its errand before its waiting time was over, one went home, one was killed 10 s later.
+- **Airdrop:** one landed, nobody went. Only PMCs out to hunt chose it, one in ten.
+- **Guns:** every PMC carries a pistol besides its gun, and 15% have a third gun in the backpack. Both are the server's own numbers.
+- **Scavs:** half of them shoot within 1.6 s of a clear line of fire, but one in ten needs 10 s or more. Their shots spread about 1.6 times as wide as those of PMCs. The levels were still the old ones, 20% hard.
+
+All of these were changed in 0.20.0, **not tested in a raid**. Checked offline: loadouts of 420 test PMCs (91% one gun, 9% with a pistol, none with three), and the starts in the map files: 7 to 36 areas for PMC players and 7 to 26 for player scavs on every map.
 
 ## Cost, raid by raid
 

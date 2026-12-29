@@ -12,6 +12,9 @@ internal sealed class Magpie(Navigator navigator, LootPace pace) : IBotModule
 {
     private const float ScanInterval = 1;
     private const float LookInterval = 3;
+
+    /// <summary>Distant bots are asked only every few seconds.</summary>
+    private const float HoldFor = 6;
     public const string OwnKill = "loot its kill";
     public const string FoundBody = "check a body";
 
@@ -34,7 +37,10 @@ internal sealed class Magpie(Navigator navigator, LootPace pace) : IBotModule
     public int Freed { get; private set; }
 
     /// <summary>Bodies of others that bots saw and decided about, and those they went to.</summary>
-    public (int Seen, int Wanted) Found { get; private set; }
+    public (int Seen, int Wanted) Others { get; private set; }
+
+    /// <summary>PMCs killed by PMCs and player scavs, trips of the killers to them, and searches to the end.</summary>
+    public (int Kills, int Visits, int Searched) Prizes { get; private set; }
 
     public int Started { get; private set; }
 
@@ -71,6 +77,7 @@ internal sealed class Magpie(Navigator navigator, LootPace pace) : IBotModule
 
         state.CalmSince ??= snapshot.Time;
         state.Personality = bot.Personality;
+        state.IsPmc = bot.Wanders;
         ScanBodies(bot, snapshot.Time);
         if (state.Active)
         {
@@ -82,41 +89,62 @@ internal sealed class Magpie(Navigator navigator, LootPace pace) : IBotModule
             return null;
         }
 
+        // The game loots by itself. Whatever it takes, that body is dealt with; others still wait.
+        if (snapshot.NativeDecision == "deadBody" && bot.BodyAtWork() is var searched and not 0)
+        {
+            state.Bodies.RemoveAll(entry => entry.Body.Pointer == searched);
+        }
+
         LookForBody(bot, state, snapshot);
-        if (state.Kill is not { } kill || snapshot.Time < state.NextTry)
+        if (state.Bodies.Count == 0 || snapshot.Time < state.NextTry)
         {
             return null;
         }
 
         state.NextTry = snapshot.Time + ScanInterval;
-        if (LootRules.IsBusy(snapshot.NativeDecision))
+        float now = snapshot.Time;
+        state.Bodies.RemoveAll(entry => now - entry.Since > LootRules.Memory(entry.Prize, Settings) || entry.Tries >= Settings.MostTries);
+        float calm = snapshot.Time - state.CalmSince.Value;
+        (Found Body, KillView View)? best = null;
+        foreach (Found entry in state.Bodies)
         {
-            // The game loots by itself. Whatever it takes, this kill is dealt with.
-            state.Kill = snapshot.NativeDecision == "deadBody" ? null : state.Kill;
+            var view = new KillView(now - entry.Since, calm, Vector3.Distance(bot.Position(), entry.Body.Position), bot.Health(), bot.CanSearch(entry.Body), entry.Tries, entry.Prize);
+            if (LootRules.IsPossible(view, Settings) && (best is not { } other || (entry.Prize, -view.Distance).CompareTo((other.Body.Prize, -other.View.Distance)) > 0))
+            {
+                best = (entry, view);
+            }
+        }
+
+        if (best is not { } choice)
+        {
             return null;
         }
 
-        var view = new KillView(snapshot.Time - state.KilledAt, snapshot.Time - state.CalmSince.Value,
-            Vector3.Distance(bot.Position(), kill.Position), bot.Health(), bot.CanSearch(kill), state.Tries);
-        if (view.Age > Settings.Memory)
+        if (LootRules.HoldsErrand(choice.View, choice.Body.Wait, Settings))
         {
-            state.Kill = null;
+            bot.LootsUntil = snapshot.Time + HoldFor;
+        }
+
+        if (LootRules.IsBusy(snapshot.NativeDecision) || !LootRules.ShouldGo(choice.View, choice.Body.Wait, Settings))
+        {
             return null;
         }
 
-        return LootRules.ShouldGo(view, state.Wait, Settings) ? Request(state) : null;
+        state.Kill = choice.Body;
+        return Request(state);
     }
 
     public void Start(BotHandle bot, float now)
     {
         State state = _states[bot.Id];
         Started++;
-        state.Tries++;
+        state.Kill!.Tries++;
+        Prizes = state.Kill.Prize ? Prizes with { Visits = Prizes.Visits + 1 } : Prizes;
         state.Active = true;
         state.Ended = null;
         state.Searching = false;
         state.Deadline = now + Settings.LongestWalk;
-        navigator.Go(bot, state.Kill!.Position, now);
+        navigator.Go(bot, state.Kill.Body.Position, now);
     }
 
     public string? Tick(BotHandle bot, float now)
@@ -138,18 +166,18 @@ internal sealed class Magpie(Navigator navigator, LootPace pace) : IBotModule
 
             if (trip != JourneyResult.Arrived)
             {
-                state.Tries = Settings.MostTries;
+                state.Kill!.Tries = Settings.MostTries;
                 return state.Ended = "no way there";
             }
 
-            if (!bot.CanSearch(state.Kill!))
+            if (!bot.CanSearch(state.Kill!.Body))
             {
                 return state.Ended = "somebody else is there";
             }
 
             state.Searching = true;
             state.Deadline = now + Settings.LongestSearch;
-            bot.BeginSearch(state.Kill!);
+            bot.BeginSearch(state.Kill!.Body);
             return null;
         }
 
@@ -172,12 +200,14 @@ internal sealed class Magpie(Navigator navigator, LootPace pace) : IBotModule
         if (end == "looted" || handedOver)
         {
             Finished++;
-            state.Kill = null;
+            Prizes = state.Kill is { Prize: true } ? Prizes with { Searched = Prizes.Searched + 1 } : Prizes;
+            state.Bodies.Remove(state.Kill!);
         }
 
         state.Active = false;
         state.Searching = false;
-        state.NextTry = now + Settings.RetryAfter;
+        state.NextTry = now + (state.Kill is { Prize: true } ? Settings.PrizeRetryAfter : Settings.RetryAfter);
+        state.Kill = null;
     }
 
     public void Update(float now)
@@ -190,12 +220,14 @@ internal sealed class Magpie(Navigator navigator, LootPace pace) : IBotModule
     {
     }
 
-    private static ActivityRequest Request(State state) => new(ModuleId.Magpie, Activity.Looting, state.IsFound ? FoundBody : OwnKill);
+    /// <summary>The noise of its own fight, or the game's looting elsewhere, does not call a bot away from a PMC it killed. An enemy or a shot at it does.</summary>
+    private static ActivityRequest Request(State state) =>
+        new(ModuleId.Magpie, Activity.Looting, state.Kill is { ByOther: true } ? FoundBody : OwnKill, state.Kill is { Prize: true });
 
     /// <summary>A calm bot that comes past a body decides once whether it cares.</summary>
     private void LookForBody(BotHandle bot, State state, in BotSnapshot snapshot)
     {
-        if (state.Kill is not null || snapshot.Time < state.NextLook || !NativeLayers.IsPatrol(snapshot.NativeLayer) || bot.Bodies() is not { } bodies)
+        if (state.Bodies.Count > 0 || snapshot.Time < state.NextLook || !NativeLayers.IsPatrol(snapshot.NativeLayer) || bot.Bodies() is not { } bodies)
         {
             return;
         }
@@ -213,22 +245,13 @@ internal sealed class Magpie(Navigator navigator, LootPace pace) : IBotModule
 
             state.Judged.Add(body.Pointer);
             bool wanted = LootRules.WantsToCheck(state.Personality, bot.Group == BotGroup.Scav, UnityEngine.Random.value);
-            Found = (Found.Seen + 1, Found.Wanted + (wanted ? 1 : 0));
+            Others = (Others.Seen + 1, Others.Wanted + (wanted ? 1 : 0));
             if (wanted)
             {
-                Remember(state, body, snapshot.Time, found: true);
+                state.Bodies.Add(new Found(body, snapshot.Time, LootRules.Wait(state.Personality, UnityEngine.Random.value), byOther: true, prize: false));
                 return;
             }
         }
-    }
-
-    private static void Remember(State state, DeadBody body, float now, bool found)
-    {
-        state.Kill = body;
-        state.IsFound = found;
-        state.KilledAt = now;
-        state.Tries = 0;
-        state.Wait = LootRules.Wait(state.Personality, UnityEngine.Random.value);
     }
 
     /// <summary>Looks for new bodies once a second, in the game's own list, and remembers who did it.</summary>
@@ -254,13 +277,30 @@ internal sealed class Magpie(Navigator navigator, LootPace pace) : IBotModule
                 {
                     Kills++;
                     state.Judged.Add(body.Pointer);
-                    if (!state.Active)
-                    {
-                        Remember(state, body, now, found: false);
-                    }
+                    bool prize = state.IsPmc && dead.Side != EPlayerSide.Savage;
+                    Prizes = prize ? Prizes with { Kills = Prizes.Kills + 1 } : Prizes;
+                    state.Bodies.Add(new Found(body, now, LootRules.WaitAtKill(state.Personality, UnityEngine.Random.value), byOther: false, prize));
                 }
             }
         }
+    }
+
+    /// <param name="byOther">Somebody else killed this one.</param>
+    /// <param name="prize">A PMC that the bot killed itself.</param>
+    private sealed class Found(DeadBody body, float since, float wait, bool byOther, bool prize)
+    {
+        public DeadBody Body { get; } = body;
+
+        public float Since { get; } = since;
+
+        /// <summary>Calm seconds before it goes there.</summary>
+        public float Wait { get; } = wait;
+
+        public bool ByOther { get; } = byOther;
+
+        public bool Prize { get; } = prize;
+
+        public int Tries { get; set; }
     }
 
     private sealed class State
@@ -268,16 +308,16 @@ internal sealed class Magpie(Navigator navigator, LootPace pace) : IBotModule
         /// <summary>The game's number for the bot as a player.</summary>
         public int PlayerId;
         public Personality Personality = new(PersonalityProfile.Tactical, 50, 50, 50, 50);
-        public DeadBody? Kill;
+        public bool IsPmc;
 
-        /// <summary>Somebody else killed this one.</summary>
-        public bool IsFound;
+        /// <summary>Bodies it wants to search.</summary>
+        public List<Found> Bodies { get; } = [];
+
+        /// <summary>The one it goes to now.</summary>
+        public Found? Kill;
         public HashSet<IntPtr> Judged { get; } = [];
         public float NextLook;
-        public float KilledAt;
         public float? CalmSince;
-        public float Wait;
-        public int Tries;
         public float NextTry;
         public bool Active;
         public bool Searching;

@@ -15,10 +15,12 @@ internal sealed class BotWaves(Func<BotsController?> controller, Action<string> 
     private const float TryAgain = 20;
     private const int MostTries = 5;
     private readonly List<Group> _loading = [];
-    private (List<BotZone> Zones, List<IReadOnlyList<Vec3>> Points)? _areas;
+    private const float AreaRadius = 40;
+    private PlaceSet? _ordinary;
+    private (PlaceSet Starts, PlaceSet Latecomers)? _players;
 
     /// <summary>Where the game lets ordinary bots appear. All of these places can be walked to.</summary>
-    public IEnumerable<Vec3> SpawnPoints => controller()?.BotSpawner is { } spawner ? Areas(spawner).Points.SelectMany(points => points) : [];
+    public IEnumerable<Vec3> SpawnPoints => controller()?.BotSpawner is { } spawner ? Areas(spawner).Areas.SelectMany(points => points) : [];
 
     /// <summary>Keeps the game itself from bringing more ordinary bots than this. Its bosses and PMCs come anyway.</summary>
     public void Limit(int most)
@@ -30,15 +32,21 @@ internal sealed class BotWaves(Func<BotsController?> controller, Action<string> 
     }
 
     /// <summary>Places where bots may appear, by area.</summary>
-    public IReadOnlyList<IReadOnlyList<Vec3>> AreaPoints => controller()?.BotSpawner is { } spawner ? Areas(spawner).Points : [];
+    public PlaceSet Ordinary => controller()?.BotSpawner is { } spawner ? Areas(spawner) : PlaceSet.None;
+
+    /// <summary>Where players start a raid as PMCs. Empty until the game knows its areas.</summary>
+    public PlaceSet Starts => PlayerPlaces().Starts;
+
+    /// <summary>Where player scavs come into a running raid, without the places that ordinary scavs share with them.</summary>
+    public PlaceSet Latecomers => PlayerPlaces().Latecomers;
 
     /// <summary>Asks for bots. They appear some seconds later, because the server has to equip them.</summary>
     /// <param name="closest">No bot appears closer to the place than this, if possible.</param>
     public Group Order(WildSpawnType type, int count, Vector3 near, float? closest = null) =>
-        Order(type, count, areas => SpawnChoice.Pick(areas, BotHandle.ToCore(near), count, closest ?? ClosestToPlace));
+        Order(type, count, _ => (Ordinary, SpawnChoice.Pick(Ordinary.Areas, BotHandle.ToCore(near), count, closest ?? ClosestToPlace)));
 
-    /// <param name="choose">Asked when the bots are ready: an area and one of its points per bot, or null to try again later.</param>
-    public Group Order(WildSpawnType type, int count, Func<IReadOnlyList<IReadOnlyList<Vec3>>, (int Area, int[] Points)?> choose)
+    /// <param name="choose">Asked when the bots are ready, with the number of earlier tries: an area and one of its points per bot, or null to try again later.</param>
+    public Group Order(WildSpawnType type, int count, Func<int, (PlaceSet Places, (int Area, int[] Points)? Spot)> choose)
     {
         var group = new Group(type, count, choose);
         if (controller()?.BotSpawner is not { } spawner || spawner._botCreator is not { } creator)
@@ -115,7 +123,7 @@ internal sealed class BotWaves(Func<BotsController?> controller, Action<string> 
             }
         }
 
-        group.Spot = group.Choose(Areas(controller()!.BotSpawner).Points);
+        (group.Places, group.Spot) = group.Choose(group.Tries);
         group.ChooseMs += System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         if (group.Spot is null)
         {
@@ -134,21 +142,20 @@ internal sealed class BotWaves(Func<BotsController?> controller, Action<string> 
         ProfileInfo info = data.Profiles[0].Info;
         data._profileData = new GetProfileDataParams(info.Side, info.Settings.Role, info.Settings.BotDifficulty, 0, new BotSpawnParams(), false).Cast<IGetProfileData>();
         BotSpawner spawner = controller()!.BotSpawner;
-        (List<BotZone> zones, List<IReadOnlyList<Vec3>> areas) = Areas(spawner);
-        BotZone area = zones[index];
+        (BotZone area, ISpawnPoint point) = group.Places.Get(index, points[group.Placed % points.Length]);
         var chosen = new Il2CppSystem.Collections.Generic.List<ISpawnPoint>();
-        chosen.Add(area.SpawnPoints[points[group.Placed % points.Length]]);
+        chosen.Add(point);
         group.Zone = area.NameZone ?? "a zone";
-        group.Place = areas[index][points[0]];
+        group.Place = group.Places.Areas[index][points[0]];
         group.Placed++;
         spawner.SpawnBotsInZoneOnPositions(chosen, area, data, null, new BotSpawnBossAndGroupParams(false, false));
         group.OrderMs = Math.Max(group.OrderMs, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
     }
 
     /// <summary>Zones do not change during a raid, so they are read once.</summary>
-    private (List<BotZone> Zones, List<IReadOnlyList<Vec3>> Points) Areas(BotSpawner spawner)
+    private PlaceSet Areas(BotSpawner spawner)
     {
-        if (_areas is { } known)
+        if (_ordinary is { } known)
         {
             return known;
         }
@@ -165,21 +172,95 @@ internal sealed class BotWaves(Func<BotsController?> controller, Action<string> 
             }
         }
 
+        var places = new PlaceSet(areas, (area, point) => (zones[area], zones[area].SpawnPoints[point]));
         if (zones.Count > 0)
         {
-            _areas = (zones, areas);
+            _ordinary = places;
         }
 
-        return (zones, areas);
+        return places;
     }
 
-    internal sealed class Group(WildSpawnType type, int count, Func<IReadOnlyList<IReadOnlyList<Vec3>>, (int Area, int[] Points)?> choose)
+    /// <summary>Searches the whole map, once.</summary>
+    private (PlaceSet Starts, PlaceSet Latecomers) PlayerPlaces()
+    {
+        if (_players is { } known)
+        {
+            return known;
+        }
+
+        if (Ordinary.Areas.Count == 0)
+        {
+            return (PlaceSet.None, PlaceSet.None);
+        }
+
+        var starts = new List<(BotZone? Zone, ISpawnPoint Point)>();
+        var late = new List<(BotZone? Zone, ISpawnPoint Point)>();
+        try
+        {
+            foreach (SpawnPointMarker marker in PlaceFinder.All<SpawnPointMarker>())
+            {
+                if (marker.SpawnPoint is not { } point || (point.Categories & ESpawnCategoryMask.Player) == 0)
+                {
+                    continue;
+                }
+
+                if ((point.Sides & EPlayerSideMask.Pmc) != 0)
+                {
+                    starts.Add((null, point));
+                }
+                else if ((point.Categories & ESpawnCategoryMask.BotPmc) != 0 && marker.BotZone is { } zone && zone != null)
+                {
+                    late.Add((zone, point));
+                }
+            }
+        }
+        catch (Exception error)
+        {
+            note($"Muster: the starts of players could not be read: {error.Message}");
+        }
+
+        note($"Muster: {starts.Count} points where players start as PMCs and {late.Count} where player scavs come later");
+        _players = (Set(starts), Set(late));
+        return _players.Value;
+
+        static PlaceSet Set(List<(BotZone? Zone, ISpawnPoint Point)> points)
+        {
+            Vec3[] places = points.Select(entry => BotHandle.ToCore(entry.Point.Position)).ToArray();
+            List<List<int>> areas = MusterPlaces.Cluster(places, AreaRadius);
+            return new PlaceSet(areas.Select(area => (IReadOnlyList<Vec3>)area.Select(i => places[i]).ToArray()).ToArray(),
+                (area, point) => (points[areas[area][point]].Zone!, points[areas[area][point]].Point));
+        }
+    }
+
+    /// <summary>Places of one kind, by area.</summary>
+    internal sealed class PlaceSet(IReadOnlyList<IReadOnlyList<Vec3>> areas, Func<int, int, (BotZone Zone, ISpawnPoint Point)> get)
+    {
+        public static readonly PlaceSet None = new([], (_, _) => throw new InvalidOperationException("there are no places"));
+
+        public IReadOnlyList<IReadOnlyList<Vec3>> Areas { get; } = areas;
+
+        public Func<int, int, (BotZone Zone, ISpawnPoint Point)> Get { get; } = get;
+
+        /// <summary>When each point was last used.</summary>
+        public Dictionary<(int Area, int Point), float> Used { get; } = [];
+
+        /// <summary>Points at the edge of the map; null until somebody looked.</summary>
+        public HashSet<(int Area, int Point)>? Edge { get; set; }
+
+        /// <summary>Groups that each area got.</summary>
+        public Dictionary<int, int> Uses { get; } = [];
+    }
+
+    internal sealed class Group(WildSpawnType type, int count, Func<int, (PlaceSet Places, (int Area, int[] Points)? Spot)> choose)
     {
         public WildSpawnType Type { get; } = type;
 
         public int Count { get; } = count;
 
-        public Func<IReadOnlyList<IReadOnlyList<Vec3>>, (int Area, int[] Points)?> Choose { get; } = choose;
+        public Func<int, (PlaceSet Places, (int Area, int[] Points)? Spot)> Choose { get; } = choose;
+
+        public PlaceSet Places { get; set; } = PlaceSet.None;
 
         public (int Area, int[] Points)? Spot { get; set; }
 
@@ -200,6 +281,9 @@ internal sealed class BotWaves(Func<BotsController?> controller, Action<string> 
         public bool PlayerScavs { get; set; }
 
         public int Arrived { get; set; }
+
+        /// <summary>PMCs were brought to a start of players, or there was none.</summary>
+        public bool Settled { get; set; }
 
         /// <summary>Members that follow the first one; null until everybody is there.</summary>
         public int? Following { get; set; }

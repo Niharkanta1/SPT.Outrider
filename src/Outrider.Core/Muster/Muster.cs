@@ -54,7 +54,8 @@ public sealed record MusterSettings(int LeastPmcs = 5, int LeastScavs = 20, int 
 
 /// <summary>Who is in the raid now. Bots on their way count as living.</summary>
 /// <param name="Slow">The game has been too slow for a while.</param>
-public readonly record struct MusterView(float Time, int Pmcs, int Scavs, int All, bool Slow);
+/// <param name="PmcsPlaced">The PMCs of the start are where they begin, so scavs can come.</param>
+public readonly record struct MusterView(float Time, int Pmcs, int Scavs, int All, bool Slow, bool PmcsPlaced = false);
 
 /// <param name="PlayerScavs">Scavs that stand for players: they go where they like instead of guarding a post.</param>
 public readonly record struct MusterOrder(BotGroup Kind, int Size, string Reason, bool PlayerScavs = false);
@@ -66,8 +67,11 @@ public readonly record struct MusterOrder(BotGroup Kind, int Size, string Reason
 /// <param name="playerScavs">How many of the later scav groups are player scavs, in percent.</param>
 public sealed class MusterPlanner(MapPlan map, float raidLength, Func<float> dice, int playerScavs = 0)
 {
-    /// <summary>The game itself fills the map first.</summary>
+    /// <summary>The game itself brings the PMCs of the start.</summary>
     private const float Start = 60;
+
+    /// <summary>Seconds after which losses count as such and are replaced one by one.</summary>
+    private const float OpeningEnds = 180;
     private const float LastBeforeEnd = 300;
 
     /// <summary>Player scavs join from this part of the raid on, alone or in pairs.</summary>
@@ -75,22 +79,44 @@ public sealed class MusterPlanner(MapPlan map, float raidLength, Func<float> dic
     private const int MostPlayerScavs = 2;
     private static readonly float[] ScavSizes = [0.35f, 0.35f, 0.30f];
 
+    /// <summary>Smaller groups at the start, so that scavs are scattered over the whole map.</summary>
+    private static readonly float[] OpeningSizes = [0.6f, 0.4f];
+
     /// <summary>From here on PMCs go to the exits, so new ones would turn round at once.</summary>
     private readonly float _goingHome = ExitRules.Begin(raidLength, new ExitSettings());
     private readonly Refill _pmcs = new(BotGroup.Pmc, map.KeptPmcs, PmcGroups.Shares, 30, 60, "too few PMCs", whole: true);
     private readonly Refill _scavs = new(BotGroup.Scav, map.LeastScavs, ScavSizes, 15, 30, "too few scavs");
 
+    /// <summary>The map still gets its first scavs, without pauses between the groups.</summary>
+    public bool Opening { get; private set; } = true;
+
     /// <returns>One group to bring now, or null.</returns>
     public MusterOrder? Next(in MusterView view)
     {
-        if (view.Slow || view.Time < Start || view.Time > raidLength - LastBeforeEnd)
+        bool started = view.Time >= Start;
+        if (view.Slow || !(started || view.PmcsPlaced) || view.Time > raidLength - LastBeforeEnd)
         {
             return null;
         }
 
         int free = map.MostBots - view.All;
-        return (view.Time < _goingHome ? _pmcs.Next(view.Time, view.Pmcs, free, dice) : null)
-            ?? (_scavs.Next(view.Time, view.Scavs, free - Math.Max(MissingPmcs(view), WantedPmcs(view)), dice) is { } scavs ? AsPlayers(scavs, view.Time) : null);
+        if (started && view.Time < _goingHome && _pmcs.Next(view.Time, view.Pmcs, free, dice) is { } pmcs)
+        {
+            return pmcs;
+        }
+
+        int room = free - Math.Max(MissingPmcs(view), WantedPmcs(view));
+        if (Opening)
+        {
+            int missing = Math.Min(map.LeastScavs - view.Scavs, room);
+            Opening = missing > 0 && view.Time < OpeningEnds;
+            if (Opening)
+            {
+                return new MusterOrder(BotGroup.Scav, Math.Min(missing, Refill.Draw(OpeningSizes, dice())), "start of the raid");
+            }
+        }
+
+        return _scavs.Next(view.Time, view.Scavs, room, dice) is { } scavs ? AsPlayers(scavs, view.Time) : null;
     }
 
     /// <summary>Scavs that should leave: those above the limit, and those that take the place of a PMC.</summary>
@@ -150,7 +176,7 @@ public sealed class MusterPlanner(MapPlan map, float raidLength, Func<float> dic
 
         private float Pause(Func<float> dice) => shortest + ((longest - shortest) * dice());
 
-        private static int Draw(float[] chances, float roll)
+        public static int Draw(float[] chances, float roll)
         {
             for (int i = 0; i < chances.Length; i++)
             {
@@ -250,9 +276,21 @@ public static class MusterPlaces
     private const float NormalDistance = 80;
     private const float Empty = 200;
 
+    /// <summary>Metres around a hot place that attract fully, and where the attraction ends.</summary>
+    private const float HotWithin = 50;
+    private const float HotUpTo = 150;
+    private const float HotPull = 2;
+
+    /// <summary>Seen from the edge, this much of the circle around a point is empty, in degrees.</summary>
+    private const double EmptySide = 140;
+
+    /// <summary>Closer points say nothing about where the map goes on.</summary>
+    private const float NextTo = 25;
+
     /// <returns>Higher is better; null means not allowed.</returns>
     /// <param name="uses">Groups that this area already got in this raid.</param>
-    public static float? Score(Vec3 point, float distance, IReadOnlyList<Vec3> players, IReadOnlyList<Vec3> pmcs, IReadOnlyList<Vec3> others, Func<float> dice, int uses = 0)
+    /// <param name="heat">See <see cref="Heat"/>.</param>
+    public static float? Score(Vec3 point, float distance, IReadOnlyList<Vec3> players, IReadOnlyList<Vec3> pmcs, IReadOnlyList<Vec3> others, Func<float> dice, int uses = 0, float heat = 0)
     {
         // Small maps have no room for the full distances.
         float scale = Math.Min(1, distance / NormalDistance);
@@ -264,8 +302,61 @@ public static class MusterPlaces
         }
 
         // Empty parts of the map come first, but not always the same ones.
-        return Math.Min(Math.Min(toPmc, toOther), Empty) * (0.3f + dice()) / (1 + uses);
+        return Math.Min(Math.Min(toPmc, toOther), Empty) * (0.3f + dice()) * (1 + (HotPull * heat)) / (1 + uses);
     }
+
+    /// <returns>1 at a hot place, 0 far away from all of them.</returns>
+    public static float Heat(Vec3 point, IReadOnlyList<Vec3> hot) =>
+        hot.Count == 0 ? 0 : Math.Clamp((HotUpTo - Nearest(point, hot)) / (HotUpTo - HotWithin), 0, 1);
+
+    /// <summary>Whether a point lies at the edge of the map: on one side of it there is nothing.</summary>
+    /// <param name="all">Places all over the map.</param>
+    public static bool IsAtEdge(Vec3 point, IReadOnlyList<Vec3> all)
+    {
+        double[] angles = all.Where(other => Math.Sqrt(((other.X - point.X) * (other.X - point.X)) + ((other.Z - point.Z) * (other.Z - point.Z))) > NextTo)
+            .Select(other => Math.Atan2(other.Z - point.Z, other.X - point.X) * 180 / Math.PI).Order().ToArray();
+        if (angles.Length < 2)
+        {
+            return false;
+        }
+
+        double widest = angles[0] + 360 - angles[^1];
+        for (int i = 1; i < angles.Length; i++)
+        {
+            widest = Math.Max(widest, angles[i] - angles[i - 1]);
+        }
+
+        return widest >= EmptySide;
+    }
+
+    /// <summary>Puts points close to each other into one area, so that a group finds room for everybody.</summary>
+    /// <returns>Numbers of the points, by area.</returns>
+    public static List<List<int>> Cluster(IReadOnlyList<Vec3> points, float radius)
+    {
+        var areas = new List<List<int>>();
+        for (int i = 0; i < points.Count; i++)
+        {
+            Vec3 point = points[i];
+            if (areas.Find(area => points[area[0]].DistanceTo(point) <= radius) is { } near)
+            {
+                near.Add(i);
+            }
+            else
+            {
+                areas.Add([i]);
+            }
+        }
+
+        return areas;
+    }
+
+    /// <summary>
+    /// A search for a long way may stop early although there is one. Ground that is cut off shows when it ends close to where it began.
+    /// </summary>
+    /// <param name="reached">Metres from the start to where the way found ends.</param>
+    public static bool LeadsOut(bool complete, float reached) => complete || reached >= CutOff;
+
+    private const float CutOff = 40;
 
     public static float Nearest(Vec3 point, IReadOnlyList<Vec3> others)
     {

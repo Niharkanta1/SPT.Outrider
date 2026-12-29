@@ -35,7 +35,7 @@ If one of the two is missing, Muster stays off and the game spawns as usual. A r
 - **Limit:** 25 on a large map ("Most bots alive"). Scavs fill what PMCs and bosses leave free. Above the limit the farthest calm scav leaves, at least 150 m away and out of sight. The game's own limit for ordinary bots is lowered too.
 - **Sleep (closer since 0.18.0):** scavs farther than 250 m from every player and 140 m from every PMC are switched off, and wake at 200 and 100 m. They also wake when a player aims within 14 degrees of them, up to 700 m away, and then stay awake for 30 s. PMCs, player scavs, bosses and snipers never sleep.
 - **PMCs without a body ("ghosts"), decided against:** measured, they would save only another 0.13 to 0.37 ms per frame ([results](../tests/RESULTS.md)).
-- **Start:** the game puts PMC groups as close as 24 m to each other. Groups within 130 m of another one, or too close to a player, get another place in the first moments.
+- **Start:** the game puts PMC groups as close as 24 m to each other. Groups within 200 m of another one or of a player (130 m until 0.20.0) get another place in the first moments.
 - **Areas take turns:** in one raid 12 of 14 PMC refills came in the same area. An area that was used counts less.
 - **PMC refills** come after 30 to 60 s, and end 15 minutes before the raid does, because PMCs then go home.
 - **Player scavs** have the skill levels, character and senses of PMCs, with scav gear.
@@ -94,6 +94,42 @@ Drawn while the raid loads.
 | Scavs | 60 | 25 | 15 | 0 | 0 |
 
 **PMC groups since 0.19.0 (not tested in a raid):** before, 62% of the groups at the start were single PMCs, 34% pairs and 3% threes. The server part now writes the shares above into the map files (`largerPmcGroups`) and lowers the chance of every group, so that as many PMCs come as before: about 4 groups instead of 6 or 7 on a large map. Not on Factory and in the Lab. Later groups come whole even if fewer PMCs are missing; distant scavs leave to make room, and after a minute without room the group comes smaller. A later group is never larger than the least number of PMCs of the map.
+
+**Scavs right after the PMCs (0.22.0, asked for by the user, 2026-12-28; checked with the points of nine maps, not tested in a raid).** Until then the first scavs came after 73 s, because the server part held back the game's own refill for 60 s and Muster waited as long.
+
+- As soon as the PMC groups are at their starts (about 15 s), Muster orders a group of 1 or 2 scavs every 2 s until the numbers are reached.
+- Places near hot zones, the richest loot and homes of bosses count up to three times as much (fully within 50 m, not at all beyond 150 m).
+- Points at the edge of the map come last: those that see at least 140 degrees without any other point farther than 25 m (`MusterPlaces.IsAtEdge`).
+- From then on the game's own refill of scavs is stopped, because it knows neither rule. Its waves of the first moment stay.
+- Drawn 200 times per map: no group at the edge, 74% near a hot zone on Interchange, the next group 159 m away (median).
+
+**Who is there at the start (0.21.0, checked on the server with 400 drawn raids per map, not tested in a raid).** The server part draws every raid anew (`RaidStarts`, `MapStarts`), from `maps` in its `config.json`:
+
+| Map | PMCs | Scavs at the start | Bosses, % |
+|---|---|---:|---|
+| Customs | 8 to 10 | 5 | Reshala 30, Goons 30, Partisan 30, cultists 15, Bloodhounds 5 |
+| Factory, day and night | 5 to 7 | 3 | Tagilla 30; cultists 20 at night |
+| Interchange | 9 to 13 | 5 | Killa 30 |
+| Lab | 7 to 9 | 0 | raiders as the server has them |
+| Lighthouse | 7 to 10 | 5 | Zryachiy 100, Goons 30, Partisan 30; Rogues as the server has them |
+| Reserve | 8 to 10 | 5 | Glukhar 30 |
+| Ground Zero, both | 8 to 11 | 5 | from level 20 on cultists 44, Kolontay 30 |
+| Shoreline | 9 to 13 | 5 | Sanitar 30, Goons 30, Partisan 30, cultists 15 |
+| Streets | 7 to 10 | 5 | Kaban 30, Kolontay 30 |
+| Woods | 9 to 13 | 5 | Shturman 30, Goons 30, Partisan 30, cultists 15, Bloodhounds 5 |
+
+- Snipers come in addition. Bosses that are not listed do not come, so there is no Tagilla on Interchange.
+- The game's own refill of scavs waits until second 60. Then it and Muster fill up to the numbers of the F12 menu (20 scavs, 25 bots in all on large maps).
+- The map files have no place for Bloodhounds, so they take that of the Goons.
+
+**The whole map (0.20.1, not tested in a raid).** In the 0.20.0 raid on Interchange every group that was moved landed in the south, and one found no start and stayed in the middle. Starts at the edge often have no ground for bots at the start itself. Now:
+
+- `StartGround` looks for the nearest ground up to 110 m from every start of players from which a way leads into the map, one start at a time in the first seconds. The report of the raid says how many starts work.
+- `StartRules.Rank` prefers starts at least 200 m from all players and other PMCs. Maps without that much room (Reserve, Ground Zero, Factory) get the most distant ones.
+- Groups that still wait for their place do not block starts near them.
+- Later PMC groups go to such starts too, about a second after their last member arrived. Only player scavs come in where player scavs do.
+
+**PMCs start where players start (0.20.0; replaced in part by 0.20.1).** SPT puts its PMCs at starts of player scavs, some in the middle of the map. After 1.5 s Outrider moves each group to a start of PMC players: at least 100 m from other PMCs, at the usual distance from players and out of their sight, away from minefields, and only where a way leads out. Without such a place the group stays. Later groups of PMCs and player scavs come in at those starts of player scavs that ordinary scavs do not use, mostly at the edge; after two tries without a good one, anywhere as before. Shares of the groups since 0.19.8: 35/35/20/10 for 1 to 4.
 
 ## Where a group may appear
 

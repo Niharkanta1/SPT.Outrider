@@ -68,6 +68,9 @@ internal sealed class Departures(float raidLength, DangerMap dangers, bool on, I
     /// <summary>So little time is left that the bot should only loot something and go.</summary>
     public bool IsLate(float arrived) => on && ExitRules.IsLate(raidLength, arrived, Settings);
 
+    /// <summary>Time to drop everything else and go.</summary>
+    public bool IsLastCall(float now) => on && ExitRules.IsLastCall(raidLength, now, Settings);
+
     /// <param name="closed">Exits that this bot could not reach.</param>
     public ErrandPlace? Choose(Vec3 from, HashSet<int> closed)
     {

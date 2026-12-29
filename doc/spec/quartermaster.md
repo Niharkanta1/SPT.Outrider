@@ -32,6 +32,7 @@ So the server can build valid bots. Quartermaster changes **which choices are li
 - **Loose rounds** (`looseAmmo`): 20 to 30 rounds for the first gun of every bot, or one stack where a stack holds less (0.19.0; before, about 200 for a PMC). The server itself gives some more to guns that are loaded round by round.
 - Bosses, raiders and rogues get them too. Your own scav is unchanged. With the preset `Server` all of this is off.
 - Medicine is unchanged.
+- **Guns (0.20.0):** the server gives every PMC a pistol besides its gun, and 15% one more gun in the backpack. Now a PMC has one gun, 10% also a pistol (`secondGunPercent`; -1 for the server's own numbers). Self-test with 420 PMCs: 91% one gun, 9% two. Bosses, raiders and scavs are unchanged.
 
 ## Design
 
@@ -89,7 +90,7 @@ New weight of an item = its normal weight, times how close its rating is to the 
 
 | Policy | Meaning |
 |---|---|
-| **Around you** (default) | 15 below to 10 above. 10% of PMCs are drawn from the whole range |
+| **Around you** (default) | 80% at your level to 10 above, 10% 1 to 5 below, 5% 6 to 10 below, 5% 11 to 20 above (user, 2026-12-29; 0.22.0: evenly 5 below to 10 above). Limits of a map do not widen it. `pmcLevelBands` |
 | **Server** | The server's own choice |
 | **Fixed** | A range you set, also per map |
 
@@ -102,6 +103,25 @@ New weight of an item = its normal weight, times how close its rating is to the 
 - Medicine by tier, always enough to stop a bleeding, since Overwatch lets bots heal.
 - Free space in the bag, so that Magpie makes sense.
 - Members of one group lie within one tier of each other.
+
+### 7. Gear from the traders (0.23.0, checked with 840 PMCs on a test server, not tested in a raid)
+
+**Why.** The server's own lists hold 19 long guns for BEAR, nearly all modern, and no body armour below class 3. Until 0.22.0 Outrider aimed at the worst part of them. At level 4 that still gave AS VAL, SVDS, DVL-10 and class 3 to 4 armour.
+
+**Now** (`TraderStock`, `StockRules`, `Quartermaster.Shop`): a PMC carries what the traders of this server sell at the PMC's level, assembled as sold. Items that other mods add to traders count too.
+
+- Barter goods and rewards of tasks count 10 levels later, guns with a silencer from level 20 on. Fence does not count, because he sells anything to everybody.
+- Within the allowed goods, better ones become likelier as the level rises (`StockRules.Target`).
+- From level 20 on, 20% to 80% of PMCs take a gun from the server's lists instead, with its own parts, if traders sell that gun at their level.
+- Presets: Hardcore shops 5 levels higher, Relaxed 5 lower. A lucky find is 5 levels higher.
+
+| PMC level | Body armour | Helmet | Class |
+|---|---:|---:|---|
+| 1 | 50% | 40% | 2 to 3 |
+| 15 | 74% | 69% | 2 to 4 |
+| 25 | 91% | 90% | 3 to 5 |
+| 35 | 100% | 100% | 3 to 6 |
+| 40 and up | 100% | 100% | 4 to 6 |
 
 ## Example
 
@@ -128,9 +148,9 @@ A readable file next to the server mod, plus a preset choice:
 
 | Preset | Spread | PMC level | Lucky find |
 |---|---:|---|---:|
-| **Fair** (default) | 12 | 15 below to 10 above | 5% |
-| **Hardcore** | 10 | 5 below to 20 above | 10% |
-| **Relaxed** | 12 | 25 below to 2 above | 3% |
+| **Fair** (default) | 12 | by the ranges above | 5% |
+| **Hardcore** | 10 | the same | 10% |
+| **Relaxed** | 12 | the same | 3% |
 | **Server** | Outrider changes nothing | | |
 
 ## Test without a raid

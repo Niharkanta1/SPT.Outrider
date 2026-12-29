@@ -16,7 +16,7 @@ public sealed record SenseSettings(int Hearing = 100, int Scopes = 100);
 
 public static class SenseRules
 {
-    private const float Scav = 1.4f;
+    private const float Scav = 2;
     private const float Pmc = 1.5f;
     private const float Headset = 1.35f;
 

@@ -12,7 +12,7 @@ public enum HeadlessLevel
 
 public sealed record ServerSettings(
     LoadoutPreset Preset = LoadoutPreset.Fair, bool Scavs = true, bool PmcLevels = true, double BossChancePercent = 40, bool LargerPmcGroups = true, HeadlessLevel HeadlessLevel = HeadlessLevel.Average,
-    int LeastMagazines = 3, bool LooseAmmo = true)
+    int LeastMagazines = 3, bool LooseAmmo = true, double SecondGunPercent = 10, List<LevelBand>? PmcLevelBands = null, bool TraderGear = true, int SilencersFromLevel = 20, Dictionary<string, MapStart>? Maps = null)
 {
     private static readonly JsonSerializerOptions Options = new()
     {

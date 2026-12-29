@@ -20,7 +20,7 @@ namespace Outrider.Server;
 /// and all later bots stay as they are. The server itself still puts the bot together.
 /// </summary>
 [Injectable(InjectionType.Singleton)]
-public sealed class Quartermaster(TemplateTable templates, ProfileHelper profiles, ProfileActivityService activity, BotWeaponGeneratorHelper weapons, BotGeneratorHelper bags, ISptLogger<Quartermaster> logger)
+public sealed class Quartermaster(TemplateTable templates, ProfileHelper profiles, ProfileActivityService activity, BotWeaponGeneratorHelper weapons, BotGeneratorHelper bags, TraderStock stock, ISptLogger<Quartermaster> logger)
 {
     private const string HeadlessName = "headless_";
     private const string PlainScav = "assault";
@@ -47,14 +47,13 @@ public sealed class Quartermaster(TemplateTable templates, ProfileHelper profile
     /// <returns>Null leaves the choice to the server.</returns>
     public int? ChooseLevel(BotGenerationDetails bot, int highest)
     {
-        if (Loadouts is not { } loadouts || !Settings.PmcLevels || !bot.IsPmc)
+        if (Loadouts is null || !Settings.PmcLevels || !bot.IsPmc)
         {
             return null;
         }
 
-        int from = Math.Max(1, bot.LocationSpecificPmcLevelOverride?.Min ?? 1);
-        int to = Math.Clamp(bot.LocationSpecificPmcLevelOverride?.Max ?? highest, from, highest);
-        return LoadoutRules.PmcLevel(bot.PlayerLevel ?? 1, from, to, loadouts, (Random.Shared.NextDouble(), Random.Shared.NextDouble()));
+        return LoadoutRules.PmcLevel(bot.PlayerLevel ?? 1, highest, Settings.PmcLevelBands is { Count: > 0 } bands ? bands : LevelBand.Defaults,
+            Random.Shared.NextDouble(), Random.Shared.NextDouble());
     }
 
     /// <summary>On a headless the bots are ordered by a profile that nobody plays, so its level says nothing.</summary>
@@ -92,6 +91,11 @@ public sealed class Quartermaster(TemplateTable templates, ProfileHelper profile
         {
             _current = details;
             GiveMagazines(bot, details);
+            if (details.IsPmc && bot.BotChances?.EquipmentChances is { } chances)
+            {
+                SupplyRules.LimitGuns(chances, Settings.SecondGunPercent);
+            }
+
             if (Loadouts is not { } loadouts || details.IsPlayerScav || bot.BotInventory is not { } gear)
             {
                 return;
@@ -101,6 +105,10 @@ public sealed class Quartermaster(TemplateTable templates, ProfileHelper profile
             {
                 double target = LoadoutRules.PmcTarget(details.BotLevel) - (Roll(loadouts.PoorDay) ? LoadoutRules.PoorMalus : 0);
                 Choose(gear, target, loadouts.Spread, Roll(loadouts.LuckyFind) ? Random.Shared.Next(3) : -1);
+                if (Settings.TraderGear && bot.BotChances?.EquipmentChances is { } worn)
+                {
+                    Shop(gear, worn, details.BotLevel, loadouts);
+                }
             }
             else if (Settings.Scavs && details.Role == PlainScav)
             {
@@ -198,6 +206,147 @@ public sealed class Quartermaster(TemplateTable templates, ProfileHelper profile
 
     private bool IsHeadless(MongoId id) => profiles.GetProfiles().TryGetValue(id, out SptProfile? profile) && (profile.ProfileInfo?.Username?.StartsWith(HeadlessName, StringComparison.OrdinalIgnoreCase) ?? false);
 
+    /// <summary>
+    /// Replaces the server's lists by what traders sell at the level of this PMC. The server's own lists begin with class 3 armour and
+    /// modern rifles, so even their worst items are far too good for beginners.
+    /// </summary>
+    private void Shop(BotTypeInventory gear, Dictionary<string, double> worn, int level, LoadoutSettings loadouts)
+    {
+        double target = StockRules.Target(level) - (Roll(loadouts.PoorDay) ? LoadoutRules.PoorMalus : 0);
+        level = Math.Max(1, level + loadouts.StockLevels + (Roll(loadouts.LuckyFind) ? StockRules.LuckyLevels : 0));
+
+        var rounds = new Dictionary<string, Dictionary<MongoId, double>>();
+        foreach ((MongoId round, string calibre, int from) in stock.Rounds)
+        {
+            if (from <= level)
+            {
+                Pool(rounds, calibre)[round] = 1;
+            }
+        }
+
+        foreach ((string calibre, Dictionary<MongoId, double> pool) in gear.Ammo)
+        {
+            foreach (MongoId round in pool.Keys.Where(round => level >= StockRules.Veteran && stock.LevelOf(round) is null))
+            {
+                Pool(rounds, calibre)[round] = 1;
+            }
+        }
+
+        if (rounds.Count == 0)
+        {
+            return;
+        }
+
+        foreach (Dictionary<MongoId, double> pool in rounds.Values)
+        {
+            Weigh(pool, target, StockRules.Spread, null);
+        }
+
+        gear.Ammo = rounds;
+        BuyGun(gear, EquipmentSlots.FirstPrimaryWeapon, level, target, Roll(StockRules.OwnBuildPercent(level)));
+        BuyGun(gear, EquipmentSlots.Holster, level, target, false);
+        Dress(gear, worn, level, target);
+
+        static Dictionary<MongoId, double> Pool(Dictionary<string, Dictionary<MongoId, double>> all, string calibre) =>
+            all.TryGetValue(calibre, out Dictionary<MongoId, double>? pool) ? pool : all[calibre] = [];
+    }
+
+    private void BuyGun(BotTypeInventory gear, EquipmentSlots slot, int level, double target, bool ownBuild)
+    {
+        if (ownBuild && gear.Equipment.TryGetValue(slot, out Dictionary<MongoId, double>? own))
+        {
+            Dictionary<MongoId, double> fitting = own.Where(gun => (stock.LevelOf(gun.Key) ?? StockRules.Veteran) <= level && HasRounds(gun.Key)).ToDictionary();
+            if (fitting.Count > 0)
+            {
+                WeighGuns(fitting);
+                gear.Equipment[slot] = fitting;
+                return;
+            }
+        }
+
+        Offer[] offers = stock.Offers[slot].Where(offer => offer.Level <= level && (offer.Level >= StockRules.LowestShelf(level) || slot == EquipmentSlots.Holster) && HasRounds(offer.Item)).ToArray();
+        if (offers.Length == 0)
+        {
+            return;
+        }
+
+        Dictionary<MongoId, double> pool = offers.Select(offer => offer.Item).Distinct().ToDictionary(item => item, _ => 1.0);
+        WeighGuns(pool);
+        gear.Equipment[slot] = pool;
+        gear.WeaponBuilds = With(gear.WeaponBuilds, offers);
+
+        bool HasRounds(MongoId gun) => templates.Items.TryGetValue(gun, out TemplateItem? item) && item.Properties is { AmmoCaliber: { } calibre, Chambers: var chambers }
+            && gear.Ammo.TryGetValue(calibre, out Dictionary<MongoId, double>? fitting)
+            && (chambers?.FirstOrDefault()?.Properties?.Filters?.FirstOrDefault()?.Filter is not { Count: > 0 } allowed || fitting.Keys.Any(allowed.Contains));
+
+        // Not the remembered ratings: how good a gun is depends on the rounds of this level.
+        void WeighGuns(Dictionary<MongoId, double> guns) => Weigh(guns, item => Rate(templates.Items[item].Properties!, gear.Ammo), target, StockRules.Spread);
+    }
+
+    private void Dress(BotTypeInventory gear, Dictionary<string, double> worn, int level, double target)
+    {
+        int highest = StockRules.HighestClass(level);
+        bool Fits(Offer offer) => offer.Level <= level && offer.ArmourClass >= StockRules.LowestClass(level) && offer.ArmourClass <= highest;
+        Offer[] vests = stock.Offers[EquipmentSlots.ArmorVest].Where(Fits).ToArray();
+        Offer[] rigs = stock.Offers[EquipmentSlots.TacticalVest].Where(Fits).ToArray();
+        Offer[] helmets = stock.Offers[EquipmentSlots.Headwear].Where(Fits).ToArray();
+        Dictionary<MongoId, double> plainRigs = Unarmoured(EquipmentSlots.TacticalVest);
+        Dictionary<MongoId, double> hats = Unarmoured(EquipmentSlots.Headwear);
+
+        bool armoured = Roll(StockRules.ArmourPercent(level));
+        bool inRig = armoured && Random.Shared.Next(vests.Length + rigs.Length) >= vests.Length;
+        worn["ArmorVest"] = armoured && !inRig && vests.Length > 0 ? 100 : 0;
+        if (vests.Length > 0)
+        {
+            Wear(EquipmentSlots.ArmorVest, vests);
+        }
+
+        if (inRig && rigs.Length > 0)
+        {
+            Wear(EquipmentSlots.TacticalVest, rigs);
+        }
+        else if (plainRigs.Count > 0)
+        {
+            gear.Equipment[EquipmentSlots.TacticalVest] = plainRigs;
+        }
+
+        if (Roll(StockRules.HelmetPercent(level)) && helmets.Length > 0)
+        {
+            Wear(EquipmentSlots.Headwear, helmets);
+        }
+        else if (hats.Count > 0)
+        {
+            gear.Equipment[EquipmentSlots.Headwear] = hats;
+        }
+        else
+        {
+            worn["Headwear"] = 0;
+        }
+
+        Dictionary<MongoId, double> Unarmoured(EquipmentSlots slot) =>
+            gear.Equipment.TryGetValue(slot, out Dictionary<MongoId, double>? pool) ? pool.Where(item => ClassOf(item.Key) == 0).ToDictionary() : [];
+
+        void Wear(EquipmentSlots slot, Offer[] offers)
+        {
+            Dictionary<MongoId, double> pool = offers.Select(offer => offer.Item).Distinct().ToDictionary(item => item, _ => 1.0);
+            Weigh(pool, item => offers.Where(offer => offer.Item == item).Max(offer => offer.ArmourClass), target, StockRules.Spread);
+            gear.Equipment[slot] = pool;
+            gear.EquipmentBuilds = With(gear.EquipmentBuilds, offers);
+        }
+    }
+
+    /// <summary>The lists are shared with the database, so this makes a new one.</summary>
+    private static Dictionary<MongoId, List<BotItemBuild>> With(Dictionary<MongoId, List<BotItemBuild>>? builds, IEnumerable<Offer> offers)
+    {
+        Dictionary<MongoId, List<BotItemBuild>> all = builds is null ? [] : new(builds);
+        foreach (IGrouping<MongoId, Offer> same in offers.GroupBy(offer => offer.Item))
+        {
+            all[same.Key] = same.Select(offer => offer.Build).ToList();
+        }
+
+        return all;
+    }
+
     /// <param name="lucky">Kind of gear with a lucky find: 0 weapon, 1 armour, 2 ammunition; -1 none.</param>
     private void Choose(BotTypeInventory gear, double target, double spread, int lucky)
     {
@@ -227,7 +376,10 @@ public sealed class Quartermaster(TemplateTable templates, ProfileHelper profile
         }
     }
 
-    private void Weigh(Dictionary<MongoId, double> pool, double target, double spread, IReadOnlyDictionary<string, Dictionary<MongoId, double>>? ammo)
+    private void Weigh(Dictionary<MongoId, double> pool, double target, double spread, IReadOnlyDictionary<string, Dictionary<MongoId, double>>? ammo) =>
+        Weigh(pool, item => Rate(item, ammo), target, spread);
+
+    private static void Weigh(Dictionary<MongoId, double> pool, Func<MongoId, double> rate, double target, double spread)
     {
         if (pool.Count < 2)
         {
@@ -235,7 +387,7 @@ public sealed class Quartermaster(TemplateTable templates, ProfileHelper profile
         }
 
         MongoId[] items = pool.Keys.ToArray();
-        double[] quality = LoadoutRules.Quality(items.Select(item => Rate(item, ammo)).ToArray());
+        double[] quality = LoadoutRules.Quality(items.Select(rate).ToArray());
         double[] weights = LoadoutRules.Weigh(items.Select((item, i) => (pool[item], quality[i])).ToArray(), target, spread);
         for (int i = 0; i < items.Length; i++)
         {
@@ -271,7 +423,16 @@ public sealed class Quartermaster(TemplateTable templates, ProfileHelper profile
             return GearRatings.Weapon(rounds, automatic ? item.BFirerate ?? 0 : 0, item.RecoilForceUp ?? 0, item.Ergonomics ?? 0);
         }
 
-        double best = item.ArmorClass ?? 0;
+        (int best, int parts) = Protection(item);
+        int cells = item.Grids?.Sum(grid => (grid.Properties?.CellsH ?? 0) * (grid.Properties?.CellsV ?? 0)) ?? 0;
+        return GearRatings.Armour(best, parts, cells);
+    }
+
+    private int ClassOf(MongoId id) => templates.Items.TryGetValue(id, out TemplateItem? item) && item.Properties is { } values ? Protection(values).Class : 0;
+
+    private (int Class, int Parts) Protection(TemplateItemProperties item)
+    {
+        int best = item.ArmorClass ?? 0;
         int parts = best > 0 ? 1 : 0;
         foreach (Slot slot in item.Slots ?? [])
         {
@@ -283,7 +444,6 @@ public sealed class Quartermaster(TemplateTable templates, ProfileHelper profile
             }
         }
 
-        int cells = item.Grids?.Sum(grid => (grid.Properties?.CellsH ?? 0) * (grid.Properties?.CellsV ?? 0)) ?? 0;
-        return GearRatings.Armour(best, parts, cells);
+        return (best, parts);
     }
 }

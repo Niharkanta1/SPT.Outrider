@@ -7,7 +7,7 @@ namespace Outrider.Tests;
 public class CharacterTests
 {
     private static SkillFactors Factors(DifficultyPreset preset, string type = "pmcBEAR", float luck = 0.5f) =>
-        DifficultyRules.Factors(DifficultyRules.For(preset, Level(preset, type), Skill.Vanilla, type, luck)!.Value);
+        DifficultyRules.Factors(DifficultyRules.For(preset, Level(preset, type), Skill.Usual, type, luck)!.Value);
 
     private static SkillLevel? Level(DifficultyPreset preset, string type, float roll = 0.5f, bool deadly = true) =>
         DifficultyRules.LevelFor(preset, new LevelShares(), type, deadly, roll);
@@ -62,8 +62,8 @@ public class CharacterTests
     [Fact]
     public void MixedKeepsTheShares()
     {
-        Assert.Equal((0.10f, 0.70f, 0.20f, 0), Shares("assault"));
-        Assert.Equal((0.10f, 0.40f, 0.40f, 0.10f), Shares("pmcUSEC"));
+        Assert.Equal((0.10f, 0.30f, 0.60f, 0), Shares("assault"));
+        Assert.Equal((0.10f, 0.10f, 0.60f, 0.20f), Shares("pmcUSEC"));
 
         static (float, float, float, float) Shares(string type)
         {
@@ -77,12 +77,26 @@ public class CharacterTests
     [Fact]
     public void ReactionsGetFasterFromScavToPmcToBoss()
     {
-        float scav = DifficultyRules.Of(SkillLevel.Normal, BotGroup.Scav).ReactionTime;
-        float pmc = DifficultyRules.Of(SkillLevel.Hard, BotGroup.Pmc).ReactionTime;
-        float boss = DifficultyRules.Of(SkillLevel.Deadly, BotGroup.Other).ReactionTime;
+        float scav = DifficultyRules.Of(SkillLevel.Normal, BotGroup.Scav, Skill.Usual).ReactionTime;
+        float pmc = DifficultyRules.Of(SkillLevel.Hard, BotGroup.Pmc, Skill.Usual).ReactionTime;
+        float boss = DifficultyRules.Of(SkillLevel.Deadly, BotGroup.Other, Skill.Usual).ReactionTime;
         Assert.InRange(scav, 0.2f, 0.4f);
         Assert.True(pmc < scav && boss < pmc);
-        Assert.All(Enum.GetValues<SkillLevel>(), level => Assert.True(DifficultyRules.Factors(DifficultyRules.Of(level, BotGroup.Scav)).AimTime < 1));
+        Assert.All(Enum.GetValues<SkillLevel>(), level => Assert.True(DifficultyRules.Factors(DifficultyRules.Of(level, BotGroup.Scav, Skill.Usual)).AimTime < 1));
+    }
+
+    [Fact]
+    public void TheSlidersAreANormalPmcAndMoveEverybody()
+    {
+        Assert.Equal(Skill.Usual, DifficultyRules.Of(SkillLevel.Normal, BotGroup.Pmc, Skill.Usual));
+        Skill lower = Skill.Usual with { Sight = 50 };
+        foreach (SkillLevel level in Enum.GetValues<SkillLevel>())
+        {
+            Assert.Equal(25, DifficultyRules.Of(level, BotGroup.Scav, Skill.Usual).Sight - DifficultyRules.Of(level, BotGroup.Scav, lower).Sight, 3);
+        }
+
+        Skill none = DifficultyRules.Of(SkillLevel.Easy, BotGroup.Scav, new Skill(0, 0, 0, 0, 0));
+        Assert.Equal(new Skill(0, 0, 0, 0, 0), none);
     }
 
     [Fact]

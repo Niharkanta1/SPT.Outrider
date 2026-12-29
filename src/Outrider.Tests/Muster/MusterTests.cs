@@ -226,6 +226,30 @@ public sealed class MusterTests
     }
 
     [Fact]
+    public void GroupsOfTheStartBelongWherePlayersStart()
+    {
+        // The first stands at such a start, the second in the middle of the map, the third at a start but next to a player.
+        Starter[] bots = [new(1, 1, new(5, 0, 0)), new(2, 2, new(400, 0, 0)), new(3, 2, new(800, 0, 0))];
+        Vec3[] starts = [default, new(800, 0, 0)];
+        Assert.Equal([2, 3], SpreadRules.Misplaced(bots, starts, [new(820, 0, 0)], 80).SelectMany(unit => unit).Select(bot => bot.Bot).Order());
+        Assert.Equal([3], SpreadRules.Misplaced(bots, [], [new(820, 0, 0)], 80).SelectMany(unit => unit).Select(bot => bot.Bot));
+    }
+
+    [Fact]
+    public void PointsCloseToEachOtherFormOneArea()
+    {
+        List<List<int>> areas = MusterPlaces.Cluster([default, new(300, 0, 0), new(20, 0, 0), new(310, 0, 5)], 40);
+        Assert.Equal(["0 2", "1 3"], areas.Select(area => string.Join(' ', area)));
+    }
+
+    [Theory]
+    [InlineData(true, 5, true)]
+    [InlineData(false, 200, true)]
+    [InlineData(false, 12, false)]
+    public void GroundThatIsCutOffIsNoPlaceToStart(bool complete, float reached, bool expected) =>
+        Assert.Equal(expected, MusterPlaces.LeadsOut(complete, reached));
+
+    [Fact]
     public void FollowersBelongToTheirLeaderWhereverTheyAppear()
     {
         Starter[] bots = [new(16, 1, new(50, 0, 0), 10), new(9, 1, default), new(10, 1, new(25, 0, 0)), new(15, 1, default, 9), new(17, 2, new(300, 0, 0), 13), new(13, 3, new(300, 0, 0))];
@@ -239,6 +263,47 @@ public sealed class MusterTests
     [InlineData("factory4_day", 10)]
     [InlineData("bigmap", 25)]
     public void SmallMapsHoldFewerBots(string map, int most) => Assert.Equal(most, MapPlan.For(map, new MusterSettings())!.MostBots);
+
+    [Fact]
+    public void ScavsOfTheStartComeRightAfterThePmcs()
+    {
+        var planner = new MusterPlanner(Customs, Length, new Random(3).NextSingle);
+        Assert.Null(planner.Next(new MusterView(14, 11, 0, 11, false)));
+        int scavs = 0;
+        int groups = 0;
+        for (float time = 16; time < 50; time += 2)
+        {
+            if (planner.Next(new MusterView(time, 11, scavs, 11 + scavs, false, true)) is { } order)
+            {
+                Assert.Equal(BotGroup.Scav, order.Kind);
+                Assert.InRange(order.Size, 1, 2);
+                scavs += order.Size;
+                groups++;
+            }
+        }
+
+        Assert.Equal(14, scavs);
+        Assert.InRange(groups, 7, 14);
+        Assert.False(planner.Opening);
+
+        // From here on a loss is a loss: a pause before the next group.
+        Assert.Null(planner.Next(new MusterView(52, 11, 12, 23, false, true)));
+    }
+
+    [Fact]
+    public void HotPlacesAttractAndTheEdgeIsKnown()
+    {
+        Assert.Equal(1, MusterPlaces.Heat(new(30, 0, 0), [default]));
+        Assert.Equal(0.5f, MusterPlaces.Heat(new(100, 0, 0), [default]), 3);
+        Assert.Equal(0, MusterPlaces.Heat(new(200, 0, 0), [default]));
+        Assert.Equal(0, MusterPlaces.Heat(default, []));
+        Assert.Equal(3 * MusterPlaces.Score(new(250, 0, 0), 80, [default], [], [], () => 0.5f)!.Value,
+            MusterPlaces.Score(new(250, 0, 0), 80, [default], [], [], () => 0.5f, heat: 1)!.Value, 3);
+        Vec3[] map = Enumerable.Range(0, 49).Select(i => new Vec3(i % 7 * 100, 0, i / 7 * 100)).ToArray();
+        Assert.Equal(24, map.Count(point => MusterPlaces.IsAtEdge(point, map)));
+        Assert.False(MusterPlaces.IsAtEdge(new(300, 0, 300), map));
+        Assert.True(MusterPlaces.IsAtEdge(new(10, 0, 300), map));
+    }
 
     [Fact]
     public void AreasTakeTurns() =>

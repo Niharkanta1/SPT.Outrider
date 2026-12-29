@@ -34,21 +34,24 @@ Each runs from 0 to 100. **50 is the game's own value.** One step rule for all: 
 
 | Bots | Easy | Normal | Hard | Very hard | Deadly |
 |---|---:|---:|---:|---:|---:|
-| Scavs, sniper scavs | 10% | 70% | 20% | - | - |
-| PMCs | 10% | 40% | 40% | 10% | - |
+| Scavs, sniper scavs | 10% | 30% | 60% | - | - |
+| PMCs | 10% | 10% | 60% | 20% | - |
 | Bosses, guards, cultists, raiders, rogues | - | - | - | - | 100% |
+
+Shares and sliders were changed by the user on 2026-12-28 (0.20.0, not tested in a raid); before, 70/20 for scavs and 40/40/10 for PMCs. The sliders now set a normal PMC, by default the column "PMC normal"; every other level keeps its distance to it:
 
 | Slider | Scav easy | normal | hard | PMC easy | normal | hard | very hard | Deadly |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Reaction | 55 | 75 | 95 | 60 | 80 | 100 | 120 | 130 |
-| Aim speed | 60 | 85 | 105 | 65 | 90 | 110 | 120 | 125 |
-| Accuracy | 30 | 45 | 60 | 40 | 55 | 70 | 78 | 80 |
-| Sight range | 45 | 50 | 55 | 50 | 52 | 56 | 60 | 60 |
-| Hearing range | 45 | 50 | 55 | 50 | 52 | 56 | 60 | 60 |
+| Reaction | 60 | 78 | 95 | 60 | **80** | 100 | 120 | 130 |
+| Aim speed | 65 | 88 | 105 | 65 | **90** | 110 | 120 | 125 |
+| Accuracy | 35 | 50 | 63 | 40 | **55** | 70 | 78 | 80 |
+| Sight range | 60 | 70 | 75 | 65 | **75** | 79 | 83 | 83 |
+| Hearing range | 45 | 50 | 55 | 50 | **52** | 56 | 60 | 60 |
 
-- A normal scav reacts like an ordinary person but still shoots a little worse than in the unmodded game.
+- A normal scav shoots about as well as in the unmodded game, but notices and aims faster.
+- A settings file keeps old defaults for ever. Outrider renews a value once if it is still the old default; changed values stay.
 - Values over 100 follow the same step rule, up to 150. The game's aim time also has a fixed part that no value removes.
-- The setting is called "Bot skill". **Mixed** is the default. Easy, Normal, Hard and Very hard put all scavs and PMCs at one level; **Custom** uses the sliders; **Vanilla** touches nothing. The shares for Mixed are settings, too.
+- The setting is called "Bot skill". **Mixed** is the default. Easy, Normal, Hard and Very hard put all scavs and PMCs at one level; **Custom** gives every scav and PMC exactly the sliders; **Vanilla** touches nothing. The shares for Mixed are settings, too.
 - Bosses are deadly with every choice except Vanilla, unless "Bosses are always deadly" is off. Deadly bots do not panic under fire.
 - Each bot gets its own offset between -4 and +4. Infected, the BTR gunner and event characters are left alone.
 - Until 0.10.3 there was one preset for all, "Normal", with -10 for scavs. That made them aim 20% slower than the unmodded game, one cause of their slow reactions.
@@ -59,13 +62,15 @@ Each runs from 0 to 100. **50 is the game's own value.** One step rule for all: 
 
 | Bots | The game's hearing value | Times | Result before the level |
 |---|---:|---:|---:|
-| Scavs | 0.8 | 1.4 | 1.12 |
+| Scavs | 0.8 | 2 (1.4 until 0.21.0) | 1.6 |
 | PMCs | 0.85 | 1.5 | 1.28 |
 | PMCs with a headset | 0.85 | 2.03 | 1.72 |
 | Guards of a boss | 0.85 | 2.35 | 2 |
 | Bosses | 4.8 (Sanitar) | 1 | 4.8 |
 
 - A bot hears a sound when it is closer than *strength of the sound* x *hearing value*, so twice the value is twice the distance.
+- **Found (0.22.0):** for steps the game has two more distances per bot type, times the same factor: up to the short one a step is always heard, beyond the long one never, and between them chance decides. Scavs have 10 and 30 m, PMCs 26 and 56 m.
+- **Steps (0.22.0, `FootstepRules`, `StepWatch`, not tested in a raid):** calm bots also hear a player's steps within 6 m plus 8 m per m/s of speed: about 10 m when creeping, 28 m when walking, 45 m when sprinting. Walls and other floors take 40% each, better ears add up to 50%. The bot turns there and gets a rough place, as for any other noise. Standing still makes no sound.
 - Extra hearing stops at a value of 2.5. Bots that the game gives more keep it.
 - Sight range of a PMC grows by a quarter for each doubling of the scope's magnification: 2x 25%, 4x 50%, 8x 75%, at most 80%. Weather and night still count. The game itself ignores scopes.
 - The gear of PMCs is read again every 10 s, because they change weapons and loot headsets.

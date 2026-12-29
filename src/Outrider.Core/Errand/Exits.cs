@@ -43,6 +43,9 @@ public static class ExitRules
     /// <summary>Raid time at which the first groups go home. Nobody who would leave again should come after it.</summary>
     public static float Begin(float raidLength, ExitSettings settings) => Math.Max(raidLength - settings.FirstStart, raidLength * settings.Earliest);
 
+    /// <summary>From now on nothing is worth staying for, not even an airdrop.</summary>
+    public static bool IsLastCall(float raidLength, float now, ExitSettings settings) => now >= Math.Max(raidLength - settings.LastStart, Begin(raidLength, settings));
+
     /// <summary>Who comes so late only loots something close by and then goes home.</summary>
     public static bool IsLate(float raidLength, float arrived, ExitSettings settings) => arrived > Begin(raidLength, settings) - settings.LateWithin;
 

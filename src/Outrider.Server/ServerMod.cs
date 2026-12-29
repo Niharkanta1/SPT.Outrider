@@ -5,6 +5,7 @@ using SPTarkov.Common.Models.Logging;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.DI;
 using SPTarkov.Server.Core.Models.Eft.Common;
+using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Mod;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 
@@ -12,13 +13,15 @@ namespace Outrider.Server;
 
 /// <summary>Starts the server part: loadouts that fit the player's level, and boss chances.</summary>
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 1)]
-public sealed class ServerMod(Quartermaster quartermaster, SelfTest test, LocationTable locations, IReadOnlyList<SptMod> mods, ISptLogger<ServerMod> logger) : IOnLoad
+public sealed class ServerMod(Quartermaster quartermaster, TraderStock stock, RaidStarts starts, SelfTest test, LocationTable locations, PmcConfig pmcs, IReadOnlyList<SptMod> mods, ISptLogger<ServerMod> logger) : IOnLoad
 {
     private static readonly string[] Bosses = ["boss", "sectantPriest"];
     private static readonly string[] Rivals = ["progressivebotsystem", "apbs"];
 
     /// <summary>Null until the patches may act.</summary>
     internal static Quartermaster? Quartermaster { get; private set; }
+
+    internal static RaidStarts? Starts { get; private set; }
 
     public async Task OnLoadAsync(CancellationToken cancellationToken)
     {
@@ -39,6 +42,10 @@ public sealed class ServerMod(Quartermaster quartermaster, SelfTest test, Locati
             ChangePmcGroups();
         }
 
+        starts.Settings = settings;
+        Starts = starts;
+        new RaidPatch().Enable();
+
         if (mods.FirstOrDefault(mod => Rivals.Any(rival => mod.ModMetadata.ModGuid.Contains(rival, StringComparison.OrdinalIgnoreCase))) is { } other)
         {
             logger.Warning($"[Outrider] Quartermaster is off, because {other.ModMetadata.Name} chooses the gear of bots.");
@@ -47,15 +54,38 @@ public sealed class ServerMod(Quartermaster quartermaster, SelfTest test, Locati
 
         if (settings.Preset != LoadoutPreset.Server)
         {
+            if (settings.TraderGear)
+            {
+                ReadStock(settings.SilencersFromLevel);
+            }
+
             new GeneratePatch().Enable();
             new LevelPatch().Enable();
             new EquipPatch().Enable();
             new MagazinePatch().Enable();
             Quartermaster = quartermaster;
+            if (settings.SecondGunPercent >= 0)
+            {
+                pmcs.LooseWeaponInBackpackChancePercent = 0;
+            }
         }
 
-        logger.Info($"[Outrider] {ModInfo.Version}: loadouts {settings.Preset}, scavs {(settings.Scavs ? "by your level" : "as the server likes")}, bosses {settings.BossChancePercent}%");
+        logger.Info($"[Outrider] {ModInfo.Version}: loadouts {settings.Preset}, scavs {(settings.Scavs ? "by your level" : "as the server likes")}, own start of the raid on {(settings.Maps ?? MapStarts.Defaults).Count} maps, bosses elsewhere {settings.BossChancePercent}%");
         await test.RunIfAsked(folder);
+    }
+
+    private void ReadStock(int silencersFrom)
+    {
+        try
+        {
+            stock.Read(silencersFrom);
+            logger.Info($"[Outrider] PMCs carry what traders sell at their level: {string.Join(", ", stock.Offers.Select(slot => $"{slot.Key} {slot.Value.Count}"))}, rounds {stock.Rounds.Count()}");
+        }
+        catch (Exception error)
+        {
+            // PMCs then choose among what was read so far, or among the server's own lists.
+            logger.Error($"[Outrider] Reading the stock of the traders failed: {error}");
+        }
     }
 
     /// <summary>PMC groups of the start are entries in the list of bosses.</summary>

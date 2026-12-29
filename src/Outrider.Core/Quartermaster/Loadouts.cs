@@ -11,17 +11,16 @@ public enum LoadoutPreset
 }
 
 /// <param name="Spread">How far the quality of gear usually lies from the target, in points of 100.</param>
-/// <param name="Below">A PMC's level is at most this far below the player's.</param>
-/// <param name="AnyLevel">PMCs whose level is drawn from the whole range instead, in percent.</param>
 /// <param name="LuckyFind">Bots that get one kind of gear from up to two tiers higher, in percent.</param>
+/// <param name="StockLevels">Levels by which the traders' stock for PMCs is better or worse than their own level.</param>
 /// <param name="PoorDay">PMCs that come about one tier lower, in percent.</param>
-public sealed record LoadoutSettings(double Spread = 12, int Below = 15, int Above = 10, double AnyLevel = 10, double LuckyFind = 5, double PoorDay = 10)
+public sealed record LoadoutSettings(double Spread = 12, double LuckyFind = 5, double PoorDay = 10, int StockLevels = 0)
 {
     public static LoadoutSettings? For(LoadoutPreset preset) => preset switch
     {
         LoadoutPreset.Fair => new(),
-        LoadoutPreset.Hardcore => new(10, 5, 20, LuckyFind: 10),
-        LoadoutPreset.Relaxed => new(12, 25, 2, LuckyFind: 3),
+        LoadoutPreset.Hardcore => new(10, LuckyFind: 10, StockLevels: 5),
+        LoadoutPreset.Relaxed => new(12, LuckyFind: 3, StockLevels: -5),
         _ => null,
     };
 }
@@ -59,14 +58,27 @@ public static class LoadoutRules
     public static double ScavTarget(int playerLevel) =>
         LowestScavTarget + ((HighestScavTarget - LowestScavTarget) * Math.Clamp((playerLevel - 1) / (double)(ScavsBestAt - 1), 0, 1));
 
-    /// <param name="lowest">Limits of the map.</param>
-    /// <param name="dice">0 to 1, two independent rolls.</param>
-    public static int PmcLevel(int player, int lowest, int highest, LoadoutSettings settings, (double Kind, double Level) dice)
+    /// <summary>No PMC is ever outside these ranges, whatever the preset or the map says.</summary>
+    /// <param name="highest">The highest level of the game.</param>
+    /// <param name="band">0 to 1, chooses the range.</param>
+    /// <param name="dice">0 to 1, chooses the level in it.</param>
+    public static int PmcLevel(int player, int highest, IReadOnlyList<LevelBand> bands, double band, double dice)
     {
-        bool any = dice.Kind * 100 < settings.AnyLevel;
-        int from = Math.Clamp(any ? lowest : player - settings.Below, lowest, highest);
-        int to = Math.Clamp(any ? highest : player + settings.Above, from, highest);
-        return Math.Min(from + (int)(dice.Level * (to - from + 1)), to);
+        double left = band * bands.Sum(range => Math.Max(0, range.Percent));
+        LevelBand chosen = bands[^1];
+        foreach (LevelBand range in bands)
+        {
+            left -= Math.Max(0, range.Percent);
+            if (left < 0)
+            {
+                chosen = range;
+                break;
+            }
+        }
+
+        int from = Math.Clamp(player + Math.Min(chosen.From, chosen.To), 1, highest);
+        int to = Math.Clamp(player + Math.Max(chosen.From, chosen.To), from, highest);
+        return Math.Min(from + (int)(dice * (to - from + 1)), to);
     }
 
     /// <summary>Turns ratings of any scale into quality: the worst item gets 0, the best one 100, equal ones the same.</summary>
@@ -156,6 +168,21 @@ public static class SupplyRules
         }
 
         return raised.Values.Sum() > 0 ? raised : new Dictionary<double, double> { [least] = 1 };
+    }
+
+    /// <summary>A PMC carries one gun, and only sometimes a pistol besides.</summary>
+    /// <param name="chances">Percent per slot, changed in place. The bot's own copy.</param>
+    /// <param name="percent">PMCs with a second gun; below 0 the server's own numbers stay.</param>
+    public static void LimitGuns(IDictionary<string, double> chances, double percent)
+    {
+        if (percent < 0)
+        {
+            return;
+        }
+
+        chances["FirstPrimaryWeapon"] = 100;
+        chances["SecondPrimaryWeapon"] = 0;
+        chances["Holster"] = Math.Min(percent, 100);
     }
 
     public const int LeastLoose = 20;

@@ -23,17 +23,50 @@ public class LoadoutTests
     public void Scavs_stay_cheap(int level, double target) => Assert.Equal(target, LoadoutRules.ScavTarget(level), 0.01);
 
     [Theory]
-    [InlineData(30, 0.5, 0, 15)]
-    [InlineData(30, 0.5, 0.9999, 40)]
-    [InlineData(30, 0.01, 0, 1)]
-    [InlineData(30, 0.01, 0.9999, 79)]
-    [InlineData(3, 0.5, 0, 1)]
-    [InlineData(79, 0.5, 0.9999, 79)]
-    public void Levels_lie_around_the_player_with_exceptions(int player, double kind, double level, int expected) =>
-        Assert.Equal(expected, LoadoutRules.PmcLevel(player, 1, 79, Fair, (kind, level)));
+    [InlineData(4, 0, 0, 4)]
+    [InlineData(4, 0.79, 0.9999, 14)]
+    [InlineData(4, 0.85, 0, 1)]
+    [InlineData(4, 0.92, 1, 1)]
+    [InlineData(4, 1, 1, 24)]
+    [InlineData(30, 0.85, 0, 25)]
+    [InlineData(30, 0.92, 0, 20)]
+    [InlineData(30, 0.96, 0, 41)]
+    [InlineData(79, 1, 1, 79)]
+    public void Levels_follow_the_ranges_around_the_player(int player, double band, double dice, int expected) =>
+        Assert.Equal(expected, LoadoutRules.PmcLevel(player, 79, LevelBand.Defaults, band, dice));
 
     [Fact]
-    public void The_limits_of_a_map_win() => Assert.Equal(20, LoadoutRules.PmcLevel(60, 1, 20, Fair, (0.5, 0.5)));
+    public void Four_of_five_pmcs_are_at_or_up_to_ten_levels_above_the_player()
+    {
+        var random = new Random(3);
+        int[] levels = Enumerable.Range(0, 20000).Select(_ => LoadoutRules.PmcLevel(30, 79, LevelBand.Defaults, random.NextDouble(), random.NextDouble())).ToArray();
+        Assert.InRange(levels.Count(level => level is >= 30 and <= 40) / 20000.0, 0.78, 0.82);
+        Assert.InRange(levels.Count(level => level < 30) / 20000.0, 0.13, 0.17);
+        Assert.InRange(levels.Count(level => level > 40) / 20000.0, 0.04, 0.06);
+        Assert.Equal((20, 50), (levels.Min(), levels.Max()));
+    }
+
+    [Theory]
+    [InlineData(0, false, false, false, 1)]
+    [InlineData(8, false, false, false, 8)]
+    [InlineData(1, true, false, false, 11)]
+    [InlineData(8, false, true, false, 18)]
+    [InlineData(1, false, false, true, 20)]
+    [InlineData(36, false, false, true, 36)]
+    public void Offers_that_are_hard_to_get_come_later(int trader, bool barter, bool task, bool silenced, int expected) =>
+        Assert.Equal(expected, StockRules.LevelOf(trader, barter, task, silenced, 20));
+
+    [Fact]
+    public void Beginners_wear_little_and_veterans_everything()
+    {
+        Assert.Equal([3, 3, 4, 5, 6], new[] { 1, 14, 15, 25, 35 }.Select(StockRules.HighestClass));
+        Assert.All(Enumerable.Range(1, 79), level => Assert.True(StockRules.LowestClass(level) <= StockRules.HighestClass(level) && StockRules.LowestShelf(level) < Math.Max(2, level)));
+        Assert.Equal(50, StockRules.ArmourPercent(1));
+        Assert.Equal(100, StockRules.ArmourPercent(30));
+        Assert.Equal(0, StockRules.OwnBuildPercent(19));
+        Assert.Equal(80, StockRules.OwnBuildPercent(79));
+        Assert.InRange(StockRules.Target(79), 70, 80);
+    }
 
     [Fact]
     public void Quality_is_the_rank_and_equal_items_share_it()

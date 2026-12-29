@@ -36,6 +36,7 @@ Decided by the user (2026-12-27): a PMC always has a goal, and scavs mostly guar
 - **Latecomers (0.19.9, not tested in a raid).** Groups that come less than 5 minutes before the first ones go home, or later, only loot something close by, hurry, and set off after 3 minutes: not before the first groups, and by 10 minutes before the end where they came early enough.
 - **Members sent away by the game (0.19.4, not confirmed).** The game sends calm members to a point far from their leader (`PcReq:goToPoint`). More than 25 m away they go back to the leader.
 - An airdrop is searched with the game's own looting code (0.14.0, not tested in a raid).
+- **Who goes to an airdrop (0.20.0, not tested in a raid).** When it lies on the ground, the two nearest free PMC groups or single PMCs within 600 m drop their errand and hurry there; for 5 minutes others may take their place. Going home waits for it until 10 minutes before the end of the raid, not longer. Before, only PMCs out to hunt chose it, and nobody went.
 
 ### Duties of scavs
 

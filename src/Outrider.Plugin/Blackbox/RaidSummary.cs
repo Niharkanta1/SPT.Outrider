@@ -12,7 +12,7 @@ internal sealed record SummaryData(
     RaidStats Stats, FrameMeter Meter, PathMonitor? Paths, int MaxBacklog, long Dropped,
     IReadOnlyDictionary<string, long> Hits, TakeoverTest? Test, Overwatch? Overwatch, Navigator Navigator, DoorMap? Doors, DoorWatch? DoorWatch, FightWatch? Fights, HealRescue? Rescue,
     FallGuard? Falls, Errand? Errand, bool Practice, Magpie? Magpie, LootWatch? Loot, ScriptedTest? Script, Muster? Muster,
-    IReadOnlyList<string> TurnedOff, bool Truncated, Sleepers? Sleepers, (long Frames, double MsPerFrame) Senses, WoundWatch? Wounds);
+    IReadOnlyList<string> TurnedOff, bool Truncated, Sleepers? Sleepers, (long Frames, double MsPerFrame) Senses, WoundWatch? Wounds, StepWatch? Steps);
 
 /// <summary>Writes a short Markdown summary per raid and adds one line to the benchmark table.</summary>
 internal static class RaidSummary
@@ -68,7 +68,11 @@ internal static class RaidSummary
         line($"");
         line($"- Wanted alive: at least {muster.Map.LeastPmcs} PMCs (refills keep {muster.Map.KeptPmcs}) and {muster.Map.LeastScavs} scavs; at most {muster.Map.MostBots} bots of all kinds, bosses included; at least {muster.Map.Distance:F0} m from players");
         line($"- Most bots at once after the first minute: {muster.Peak}; distant scavs that left to keep the limit: {muster.SentAway}");
-        line($"- PMC groups at the start: {muster.Spread.Groups}; too close to another one or to a player: {muster.Spread.TooClose}; moved apart: {muster.Spread.Moved}");
+        line($"- PMC groups at the start: {muster.Spread.Groups}; not where players start, or too close to somebody: {muster.Spread.Misplaced}; moved: {muster.Spread.Moved}; closest two groups after that: {muster.ClosestPmcs:F0} m");
+        line($"- Scavs of the start: first ordered at {muster.Opened.First:F0} s, all there or on their way at {muster.Opened.Full:F0} s");
+        line($"- Groups of scavs placed: {muster.ScavPlaces.All}; near a hot place: {muster.ScavPlaces.Hot}; at the edge of the map: {muster.ScavPlaces.Edge}");
+        line($"- Later groups of PMCs: {muster.LaterPmcs.All}; came in where players start: {muster.LaterPmcs.AtStart}");
+        line($"- Later groups of player scavs: {muster.Latecomers.All}; came in where player scavs do: {muster.Latecomers.AtScavStart}");
         var kept = muster.Kept;
         if (kept.Scavs.Count > 0)
         {
@@ -150,6 +154,11 @@ internal static class RaidSummary
             Row("Calm bot treats its wounds", fights.Tend.Started, fights.Tend.Helped, string.Join(", ", fights.Tend.Ends.Select(pair => $"{pair.Key} {pair.Value}")) + (fights.Tend.Refusals.Count == 0 ? "" : $"; refused, state of surgery: {string.Join(" / ", fights.Tend.Refusals)}"));
         }
 
+        if (raid.Steps is { } steps)
+        {
+            Row("Calm bots hear your steps", steps.Heard, steps.Heard, FormattableString.Invariant($"{steps.Bots} bots; {steps.Distances.Average:F0} m away on average"));
+        }
+
         if (raid.Wounds is { } wounds)
         {
             Row("Fight on with a light wound", wounds.Postponed + wounds.Stopped, wounds.Postponed + wounds.Stopped, $"not begun {wounds.Postponed}, stopped {wounds.Stopped}; what became of treatments in a fight is in the recording");
@@ -173,7 +182,7 @@ internal static class RaidSummary
             }
 
             Row("PMCs and player scavs go home", errand.Departures.Began, errand.Departures.Left.Count, $"good: left the raid, with companions; came late {errand.LateOnes}; left a lost enemy behind {errand.BrokeOff} times; usable exits {errand.Departures.Count}; not usable: {string.Join(", ", errand.Departures.Refused)}; failed {errand.Departures.Failed}; {string.Join(", ", errand.Departures.Left.Values.GroupBy(exit => exit).Select(group => $"{group.Key} {group.Count()}"))}");
-            Row("Airdrops", errand.Airdrops, errand.CrateEnds.GetValueOrDefault("took something"), $"good: bots that took something; {List(errand.CrateEnds)}");
+            Row("Airdrops", errand.Airdrops, errand.CrateEnds.GetValueOrDefault("took something"), $"good: bots that took something; groups sent {errand.SentToAirdrops}; {List(errand.CrateEnds)}");
             Row("Hot zones", errand.HotSpotsUsed, errand.ZoneGuests.Count, $"good: a PMC was there, also in a fight; trips that got there {errand.Places.Where(place => place.Kind == PlaceKind.Favourite).Sum(place => place.Visits)}; PMCs: {string.Join(", ", errand.ZoneGuests.Select(zone => $"{zone.Key} {zone.Value.Count}"))}");
             Row("Your task places", tasks.Length, tasks.Count(place => place.Visits > 0), $"good: somebody got there; bots sent {errand.VisitsSent}");
             Row("Noises let go", errand.Noises.Old + errand.Noises.Distant, errand.Noises.Old, $"good: the bot had listened long enough; the other {errand.Noises.Distant} were too far away to stop it");
@@ -182,10 +191,11 @@ internal static class RaidSummary
 
         if (raid.Magpie is { } magpie)
         {
-            Row("Bodies of others seen", magpie.Found.Seen, magpie.Found.Wanted, "good: the bot decided to search it");
+            Row("Bodies of others seen", magpie.Others.Seen, magpie.Others.Wanted, "good: the bot decided to search it");
             Row("Time added at containers and items, s", (int)magpie.Pace.Points.Count, (int)magpie.Pace.Points.Count, FormattableString.Invariant($"{magpie.Pace.Points.Average:F1} on average; the game itself adds 3 to 10"));
             Row("Time at bodies, s", (int)magpie.Pace.Bodies.Count, (int)magpie.Pace.Bodies.Count, FormattableString.Invariant($"{magpie.Pace.Bodies.Average:F1} on average, before anything is taken"));
             Row("Freed from a body", magpie.Freed, magpie.Freed, "the game's own search did not end");
+            Row("PMCs loot PMCs they killed", magpie.Prizes.Kills, magpie.Prizes.Searched, $"good: searched to the end; trips {magpie.Prizes.Visits}");
             Row("Loot its own kill or a body it saw", magpie.Started, magpie.Finished, $"good: searched to the end; kills by bots {magpie.Kills}; {string.Join(", ", magpie.Ends.Select(pair => $"{pair.Key} {pair.Value}"))}");
         }
 

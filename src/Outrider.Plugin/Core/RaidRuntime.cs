@@ -68,6 +68,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     private LootWatch? _loot;
     private HealRescue? _rescue;
     private WoundWatch? _wounds;
+    private StepWatch? _steps;
     private FallGuard? _falls;
     private Practice? _practice;
     private SenseOverlay? _senses;
@@ -76,6 +77,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     private ScriptedTest? _script;
     private CostTest? _cost;
     private Muster? _muster;
+    private FreezeWatch? _freeze;
     private Sleepers? _sleepers;
     private Hostility? _hostility;
     private bool _tasksRead;
@@ -182,6 +184,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _loot = _on.Has(ModuleId.Blackbox) ? new LootWatch(Record) : null;
         _rescue = _on.Has(ModuleId.Overwatch) ? new HealRescue(Record) : null;
         _wounds = _on.Has(ModuleId.Overwatch) && settings.LeaveLightWounds.Value ? new WoundWatch(Record) : null;
+        _steps = _role.RunsAi() && _on.Has(ModuleId.Overwatch) && settings.Difficulty.Value != DifficultyPreset.Vanilla && settings.ExtraHearing.Value > 0 ? new StepWatch() : null;
         _falls = _on.Has(ModuleId.Trailhead) ? new FallGuard(Record) : null;
         _practice = new Practice(settings, _role, log);
         _senses = new SenseOverlay(settings, _role, _byId, log);
@@ -194,6 +197,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
                 _modules.OfType<Errand>().FirstOrDefault(), (bot, reason) => Release(bot, reason, Now()), text => Record(new NoteRecord(Now(), text)), settings.ScriptWaves.Value);
         _script = new ScriptedTest(access, log);
         _cost = new CostTest(access, log);
+        _freeze = _on.Has(ModuleId.Blackbox) ? new FreezeWatch(_name) : null;
         _inRaid = true;
         log.LogInfo($"[Raid] Started #{_raidNumber} on {_map}. Role: {_role}. AI active: {_role.RunsAi()}. Modules: {_on}.");
     }
@@ -221,6 +225,8 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
 
         _inRaid = false;
+        _freeze?.Close();
+        _freeze = null;
         _senses?.Close();
         float now = Now();
         _script?.RaidEnded();
@@ -262,6 +268,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _loot = null;
         _rescue = null;
         _wounds = null;
+        _steps = null;
         _falls = null;
         _practice = null;
         _senses = null;
@@ -355,6 +362,10 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             {
                 bot.NativeUpdates++;
                 _thinking = bot;
+                if (_freeze is { } watch)
+                {
+                    watch.Brain = bot.Id;
+                }
             }
             else
             {
@@ -500,6 +511,12 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         long bytes = GC.GetAllocatedBytesForCurrentThread();
         _stepStarted = start;
         _slowestStep = default;
+        if (_freeze is { } watch)
+        {
+            watch.Frame(Now());
+            watch.Inside = "frame update";
+        }
+
         try
         {
             RunFrame(Now());
@@ -507,6 +524,11 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         catch (Exception error)
         {
             Fail("frame update", error);
+        }
+
+        if (_freeze is { } still)
+        {
+            still.Inside = null;
         }
 
         // The game tells how long the last frame took, so what we did in this one belongs to the next.
@@ -633,6 +655,8 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             EndStep("watching fights");
             WatchWounds(now);
             EndStep("watching wounds");
+            WatchSteps(now);
+            EndStep("hearing steps");
             RunScript(script =>
             {
                 script.Update(now);
@@ -674,6 +698,11 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         long now = Stopwatch.GetTimestamp();
         double milliseconds = Stopwatch.GetElapsedTime(_stepStarted, now).TotalMilliseconds;
         _stepStarted = now;
+        if (_freeze is { } watch)
+        {
+            watch.Before = name;
+        }
+
         if (milliseconds > _slowestStep.Ms)
         {
             _slowestStep = (name, milliseconds);
@@ -939,7 +968,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             float length = RaidLength();
             var planner = new MusterPlanner(plan, length, () => UnityEngine.Random.value, settings.PlayerScavs.Value);
             _hostility = new Hostility();
-            _muster = new Muster(plan, planner, _waves!, _byId, _humans, _hostility, _dangers, (bot, reason) => Release(bot, reason, Now()), text => Record(new NoteRecord(Now(), text)));
+            _muster = new Muster(plan, planner, _waves!, _byId, _humans, _hostility, _dangers, HotPlaces, (bot, reason) => Release(bot, reason, Now()), text => Record(new NoteRecord(Now(), text)));
             if (HostilityPlan.For(settings.Hostility.Value, settings.PmcsAttackScavs.Value, settings.ScavsAttackPmcs.Value) is { } hostility)
             {
                 _hostility.Apply(controller.BotLocationModifier, hostility);
@@ -955,6 +984,11 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             _muster = null;
         }
     }
+
+    /// <summary>Hot zones, the richest loot and homes of bosses. Known some seconds after the start.</summary>
+    private IReadOnlyList<Vec3> HotPlaces() => _modules.OfType<Errand>().FirstOrDefault() is { Places.Count: > 0 } errand
+        ? errand.Places.Where(place => place.IsBusy).Select(place => place.Position).ToArray()
+        : HotZones.For(_map, HotSpots.Read(Note).For(_map), settings.HotZoneSource.Value, settings.HotZonePull.Value).Select(spot => new Vec3(spot.X, spot.Y, spot.Z)).ToArray();
 
     private static float RaidLength() =>
         (float)(Singleton<AbstractGame>.Instantiated && Singleton<AbstractGame>.Instance.GameTimer?.SessionTime is { HasValue: true } time ? time.Value.TotalSeconds : 2400);
@@ -1004,6 +1038,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         catch (Exception error)
         {
             LogError("[Muster] Placing bots failed; it is off for this raid.", error);
+            _muster?.GiveBack();
             _muster = null;
         }
     }
@@ -1174,6 +1209,19 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             // Pauses set so far end by themselves within seconds.
             LogError("[Overwatch] Postponing first aid failed; it is off for this raid.", error);
             _wounds = null;
+        }
+    }
+
+    private void WatchSteps(float now)
+    {
+        try
+        {
+            _steps?.Update(_byId.Values, now);
+        }
+        catch (Exception error)
+        {
+            LogError("[Overwatch] Hearing steps failed; only the game's own hearing is left in this raid.", error);
+            _steps = null;
         }
     }
 
@@ -1497,7 +1545,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         patches.SetHits(PatchTargets.BrainMeter.Id, _stats.BrainPasses);
         patches.SetHits(PatchTargets.FindPath.Id, _paths?.Requests ?? 0);
         return new SummaryData(_name, _map, _role, _on, duration, _bots.Count, _errors, _halted, _stats, _meter, _paths,
-            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault(), _modules.OfType<Overwatch>().FirstOrDefault(), _navigator, _doors, _doorWatch, _fights, _rescue, _falls, _modules.OfType<Errand>().FirstOrDefault(), _practice?.WasOn ?? false, _modules.OfType<Magpie>().FirstOrDefault(), _loot, _script, _muster, _turnedOff.ToArray(), _blackbox?.Truncated ?? false, _sleepers, _senses?.Use ?? default, _wounds);
+            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault(), _modules.OfType<Overwatch>().FirstOrDefault(), _navigator, _doors, _doorWatch, _fights, _rescue, _falls, _modules.OfType<Errand>().FirstOrDefault(), _practice?.WasOn ?? false, _modules.OfType<Magpie>().FirstOrDefault(), _loot, _script, _muster, _turnedOff.ToArray(), _blackbox?.Truncated ?? false, _sleepers, _senses?.Use ?? default, _wounds, _steps);
     }
 }
 

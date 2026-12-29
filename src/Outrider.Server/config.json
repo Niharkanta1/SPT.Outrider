@@ -1,5 +1,5 @@
 {
-  // Fair: gear and level of PMCs lie around yours. Hardcore: better. Relaxed: worse. Server: Outrider changes nothing.
+  // Fair: the gear of PMCs fits their level. Hardcore: better. Relaxed: worse. Server: Outrider changes nothing.
   "preset": "Fair",
 
   // Scavs always carry cheap gear, a little better when your level is higher. false: the server's own choice.
@@ -8,18 +8,60 @@
   // false: the server chooses the level of PMCs, for example when another mod sets it. Their gear still follows it.
   "pmcLevels": true,
 
+  // How far the levels of PMCs lie from yours: so many percent of them between "from" and "to". No PMC is outside these ranges.
+  "pmcLevelBands": [
+    { "percent": 80, "from": 0, "to": 10 },
+    { "percent": 10, "from": -5, "to": -1 },
+    { "percent": 5, "from": -10, "to": -6 },
+    { "percent": 5, "from": 11, "to": 20 }
+  ],
+
+  // PMCs carry the guns, rounds, armour and helmets that traders sell at the PMC's level. Barter goods and rewards of tasks come
+  // 10 levels later. Armour: class 3 at most below level 15, class 4 below 25, class 5 below 35. false: the server's own lists,
+  // which hold hardly any cheap gear.
+  "traderGear": true,
+
+  // Guns with a silencer only from this level of the PMC on.
+  "silencersFromLevel": 20,
+
   // Spare magazines every bot gets at least, as far as its rig, pockets and backpack have room. 0: the server's own choice, 1 to 3.
   "leastMagazines": 3,
 
   // Bots also carry 20 to 30 loose rounds, for their first weapon.
   "looseAmmo": true,
 
-  // How likely bosses and cultists are, in percent of the server's own chance. The server has 75% for Killa, Reshala, Shturman
-  // and Sanitar, so 40 makes that 30%. 100 changes nothing.
+  // PMCs carry one gun. So many of them, in percent, also have a pistol. No spare gun in the backpack. -1: the server's own choice,
+  // which is a pistol for everybody and one more gun in 15% of the backpacks.
+  "secondGunPercent": 10,
+
+  // Who is on each map when a raid begins, drawn anew for every raid.
+  //   pmcs: fewest and most PMCs, not counting players.
+  //   startScavs: scavs that the game itself brings in the first moment, snipers not counted. Right after the PMCs, Muster adds
+  //     more until the numbers of the F12 menu are reached ("Fewest scavs alive", "Most bots alive"). 0: no ordinary scavs.
+  //   bosses: chance in percent. Bosses that are not listed do not come. Raiders and Rogues stay as the server has them.
+  //     bossBully is Reshala, bossKojaniy Shturman, bossBoar Kaban, bossKnight the Goons, sectantPriest the cultists,
+  //     arenaFighterEvent the Bloodhounds. bossBoarSniper are guards of Kaban's place.
+  // A map that you remove keeps the server's own start.
+  "maps": {
+    "bigmap": { "pmcs": [8, 10], "startScavs": 5, "bosses": { "bossBully": 30, "bossKnight": 30, "bossPartisan": 30, "sectantPriest": 15, "arenaFighterEvent": 5 } },
+    "factory4_day": { "pmcs": [5, 7], "startScavs": 3, "bosses": { "bossTagilla": 30 } },
+    "factory4_night": { "pmcs": [5, 7], "startScavs": 3, "bosses": { "bossTagilla": 30, "sectantPriest": 20 } },
+    "interchange": { "pmcs": [9, 13], "startScavs": 5, "bosses": { "bossKilla": 30 } },
+    "laboratory": { "pmcs": [7, 9], "startScavs": 0, "bosses": {} },
+    "lighthouse": { "pmcs": [7, 10], "startScavs": 5, "bosses": { "bossZryachiy": 100, "bossKnight": 30, "bossPartisan": 30 } },
+    "rezervbase": { "pmcs": [8, 10], "startScavs": 5, "bosses": { "bossGluhar": 30 } },
+    "sandbox": { "pmcs": [8, 11], "startScavs": 5, "bosses": {} },
+    "sandbox_high": { "pmcs": [8, 11], "startScavs": 5, "bosses": { "sectantPriest": 44, "bossKolontay": 30 } },
+    "shoreline": { "pmcs": [9, 13], "startScavs": 5, "bosses": { "bossSanitar": 30, "bossKnight": 30, "bossPartisan": 30, "sectantPriest": 15 } },
+    "tarkovstreets": { "pmcs": [7, 10], "startScavs": 5, "bosses": { "bossBoar": 30, "bossBoarSniper": 100, "bossKolontay": 30 } },
+    "woods": { "pmcs": [9, 13], "startScavs": 5, "bosses": { "bossKojaniy": 30, "bossKnight": 30, "bossPartisan": 30, "sectantPriest": 15, "arenaFighterEvent": 5 } }
+  },
+
+  // Only for maps that are not listed above: how likely bosses and cultists are, in percent of the server's own chance.
   "bossChancePercent": 40,
 
-  // PMCs of the start come alone (25%), in pairs (35%), in threes (25%) and in fours (15%). There are fewer groups then, so the
-  // number of PMCs stays about the same. Not on Factory and in the Lab. false: the server's own groups, mostly one or two.
+  // PMCs of the start come alone (35%), in pairs (35%), in threes (20%) and in fours (10%). Not on Factory
+  // and in the Lab, and with false nowhere: there they come alone or in pairs.
   "largerPmcGroups": true,
 
   // Fika: whose level counts on a headless. Average or Highest of the players in the raid.

@@ -505,6 +505,15 @@ internal sealed class BotHandle(BotOwner owner, int id)
         return true;
     }
 
+    public bool IsEnemyOf(Player player) => owner.BotsGroup?.IsEnemy(player.Cast<IPlayer>()) ?? false;
+
+    public bool IsMoving() => owner.Mover?.IsMoving ?? false;
+
+    public float HearingValue() => owner.Settings?.Current?.CurrentHearingSense ?? 0;
+
+    /// <summary>The bot and its group have heard something there. The game then decides whether they listen, hide or go and look.</summary>
+    public void Suspect(Vector3 place, float power) => owner.BotsGroup?.AddPointToSearch(place, power, owner, true, true);
+
     public bool CountsAsEnemy(BotHandle other) => owner.BotsGroup?.IsEnemy(other.Body.Cast<IPlayer>()) ?? false;
 
     /// <summary>What this bot's group thinks of another bot, and which of the game's rules decided it.</summary>
@@ -748,6 +757,9 @@ internal sealed class BotHandle(BotOwner owner, int id)
 
     /// <summary>Until then nobody sends the bot anywhere, because it is about to treat its wounds. In raid time.</summary>
     public float CareUntil { get; set; }
+
+    /// <summary>Until then it does not set out on an errand, because it killed a PMC and wants its gear. In raid time.</summary>
+    public float LootsUntil { get; set; }
 
     public PartHealth[] ReadParts()
     {

@@ -6,10 +6,22 @@ using SPTarkov.Server.Core.Generators.Weapons;
 using SPTarkov.Server.Core.Generators.Weapons.Implementations;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
+using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Spt.Bots;
 using SPTarkov.Server.Core.Services.Bot;
+using SPTarkov.Server.Core.Services.InRaid;
 
 namespace Outrider.Server;
+
+/// <summary>After the server copied the map for one raid and before it sends the copy to the game.</summary>
+[IgnoreAutoPatch]
+internal sealed class RaidPatch : AbstractPatch
+{
+    protected override MethodBase GetTargetMethod() => AccessTools.Method(typeof(LocationLifecycleService), nameof(LocationLifecycleService.GenerateLocationAndLoot));
+
+    [PatchPostfix]
+    private static void Postfix(LocationBase __result) => ServerMod.Starts?.Prepare(__result);
+}
 
 /// <summary>Before the server chooses the level of a PMC: the player's level, also on a headless.</summary>
 [IgnoreAutoPatch]

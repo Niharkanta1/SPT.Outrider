@@ -9,6 +9,8 @@ using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Servers;
+using SPTarkov.Server.Core.Models.Eft.Common;
+using SPTarkov.Server.Core.Services.InRaid;
 using Info = SPTarkov.Server.Core.Models.Eft.Profile.Info;
 using SPTarkov.Server.Core.Models.Spt.Bots;
 using SPTarkov.Server.Core.Models.Spt.Tables;
@@ -20,9 +22,9 @@ namespace Outrider.Server;
 /// OUTRIDER_SELFTEST holds the number of bots per level, on a test copy of the server.
 /// </summary>
 [Injectable]
-public sealed class SelfTest(BotGenerator generator, TemplateTable templates, SaveServer profiles, ISptLogger<SelfTest> logger)
+public sealed class SelfTest(BotGenerator generator, TemplateTable templates, SaveServer profiles, LocationLifecycleService raids, RaidStarts starts, ISptLogger<SelfTest> logger)
 {
-    private static readonly int[] Levels = [1, 5, 14, 25, 36, 48, 65];
+    private static readonly int[] Levels = [1, 4, 14, 25, 36, 48, 65];
 
     private static readonly EquipmentSlots[] Reachable = [EquipmentSlots.TacticalVest, EquipmentSlots.Pockets, EquipmentSlots.Backpack];
 
@@ -36,10 +38,11 @@ public sealed class SelfTest(BotGenerator generator, TemplateTable templates, Sa
             return;
         }
 
-        var text = new StringBuilder("role,playerLevel,level,ms,penetration,armour,helmet,backpack,weapon,ammo,medicine,items,magazines,looseRounds,medkit,bleeding,surgery,secureMedkit,secureBleeding,secureSurgery\n");
+        var text = new StringBuilder("role,playerLevel,level,ms,penetration,armour,helmet,backpack,weapon,ammo,medicine,items,magazines,looseRounds,medkit,bleeding,surgery,secureMedkit,secureBleeding,secureSurgery,guns,silencer,helmetName,armourName\n");
+        await File.WriteAllTextAsync(System.IO.Path.Combine(folder, "selftest-raids.csv"), DrawRaids());
         int failed = 0;
         profiles.CreateProfile(new Info { ProfileId = _asker, Username = "self-test", Edition = "Standard", IsWiped = true });
-        foreach ((string role, string side, bool pmc) in new[] { ("pmcBEAR", "Bear", true), ("assault", "Savage", false), ("bossKilla", "Savage", false), ("exUsec", "Savage", false) })
+        foreach ((string role, string side, bool pmc) in new[] { ("pmcBEAR", "Bear", true), ("pmcUSEC", "Usec", true), ("assault", "Savage", false), ("bossKilla", "Savage", false), ("exUsec", "Savage", false) })
         {
             foreach (int level in Levels)
             {
@@ -66,6 +69,27 @@ public sealed class SelfTest(BotGenerator generator, TemplateTable templates, Sa
         Environment.Exit(failed == 0 ? 0 : 1);
     }
 
+    /// <summary>What the server would send to the game at the start of many raids.</summary>
+    private string DrawRaids()
+    {
+        const int Raids = 400;
+        starts.Talks = false;
+        var text = new StringBuilder("map,fewestPmcs,mostPmcs,averageGroup,largestGroup,startScavs,snipers,refillFrom,bosses\n");
+        foreach (string map in MapStarts.Defaults.Keys)
+        {
+            LocationBase[] drawn = Enumerable.Range(0, Raids).Select(_ => raids.GenerateLocationAndLoot(_asker, map, false)).ToArray();
+            int[][] groups = drawn.Select(raid => raid.BossLocationSpawn.Where(spawn => spawn.BossName is "pmcBEAR" or "pmcUSEC")
+                .Select(spawn => spawn.BossChance == 100 && int.TryParse(spawn.BossEscortAmount, out int others) ? others + 1 : -100).ToArray()).ToArray();
+            int[] scavs = drawn.Select(raid => raid.Waves.Where(wave => wave.WildSpawnType == WildSpawnType.assault && wave.TimeMin < 60).Sum(wave => wave.SlotsMax)).ToArray();
+            int snipers = drawn[0].Waves.Where(wave => wave.WildSpawnType == WildSpawnType.marksman).Sum(wave => wave.SlotsMax);
+            string bosses = string.Join(' ', drawn[0].BossLocationSpawn.Where(spawn => MapStarts.IsBoss(spawn.BossName)).Select(spawn => $"{spawn.BossName}:{spawn.BossChance}"));
+            text.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                $"{map},{groups.Min(raid => raid.Sum())},{groups.Max(raid => raid.Sum())},{groups.SelectMany(raid => raid).Average():F2},{groups.Max(raid => raid.Max())},{scavs.Min()}-{scavs.Max()},{snipers},{drawn[0].BotStart},{bosses}"));
+        }
+
+        return text.ToString();
+    }
+
     private string Make(string role, string side, bool pmc, int level)
     {
         var details = new BotGenerationDetails
@@ -82,7 +106,7 @@ public sealed class SelfTest(BotGenerator generator, TemplateTable templates, Sa
             .Where(item => weapon is not null && IsIn(item, weapon)).Select(Of).FirstOrDefault(values => values is not null);
         bool medicine = items.Any(item => Of(item) is { MedUseTime: > 0 });
         return string.Create(CultureInfo.InvariantCulture,
-            $"{role},{level},{bot.Info?.Level},{milliseconds:F1},{round?.PenetrationPower ?? 0},{ClassOf(EquipmentSlots.ArmorVest, EquipmentSlots.TacticalVest)},{ClassOf(EquipmentSlots.Headwear)},{Cells(InSlot(EquipmentSlots.Backpack))},{Name(weapon)},{(round is null ? "none" : "ok")},{medicine},{items.Count},{Spare().Count(IsMagazine)},{Spare().Where(IsRound).Sum(item => item.Upd?.StackObjectsCount ?? 1)},{Medicine(false)},{Medicine(true)}");
+            $"{role},{level},{bot.Info?.Level},{milliseconds:F1},{round?.PenetrationPower ?? 0},{ClassOf(EquipmentSlots.ArmorVest, EquipmentSlots.TacticalVest)},{ClassOf(EquipmentSlots.Headwear)},{Cells(InSlot(EquipmentSlots.Backpack))},{Name(weapon)},{(round is null ? "none" : "ok")},{medicine},{items.Count},{Spare().Count(IsMagazine)},{Spare().Where(IsRound).Sum(item => item.Upd?.StackObjectsCount ?? 1)},{Medicine(false)},{Medicine(true)},{items.Count(item => Of(item) is { WeapClass: not null and not "", WeapFireType: not null })},{weapon is not null && items.Any(item => IsIn(item, weapon) && templates.Items.TryGetValue(item.Template, out TemplateItem? part) && part.Parent == "550aa4cd4bdc2dd8348b456c")},{Name(InSlot(EquipmentSlots.Headwear))},{Name(InSlot(EquipmentSlots.ArmorVest) ?? InSlot(EquipmentSlots.TacticalVest))}");
 
         // What lies in the rig, the pockets and the backpack.
         IEnumerable<Item> Spare() => items.Where(item => item.SlotId != "cartridges" && item.SlotId?.StartsWith("mod_", StringComparison.Ordinal) != true

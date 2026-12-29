@@ -50,6 +50,9 @@ public sealed class ErrandPlace(int id, string name, Vec3 position)
     /// <summary>Known for fights.</summary>
     public bool Hot { get; init; }
 
+    /// <summary>Where people meet: hot zones, the richest loot and homes of bosses.</summary>
+    public bool IsBusy => Kind is PlaceKind.Favourite or PlaceKind.Boss || (Kind == PlaceKind.Loot && Hot);
+
     /// <summary>Nothing is left there, or it is no longer interesting.</summary>
     public bool Gone { get; set; }
 
@@ -152,7 +155,7 @@ public sealed class ErrandPlanner(List<ErrandPlace> places, ErrandSettings setti
         float nearest = float.MaxValue;
         foreach (ErrandPlace place in Places)
         {
-            if (place.Kind is PlaceKind.Favourite or PlaceKind.Boss || place is { Kind: PlaceKind.Loot, Hot: true })
+            if (place.IsBusy)
             {
                 nearest = Math.Min(nearest, place.Position.DistanceTo(point));
             }

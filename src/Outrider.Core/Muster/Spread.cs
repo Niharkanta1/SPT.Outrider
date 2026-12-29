@@ -9,7 +9,7 @@ public static class SpreadRules
 {
     private const float Together = 10;
     private const float NormalDistance = 80;
-    private const float Apart = 130;
+    private const float AtStart = 15;
 
     /// <summary>Leaders and their followers belong together, and so do bots that appeared on one spot. Leaders come first.</summary>
     public static List<List<Starter>> Units(IReadOnlyList<Starter> bots)
@@ -34,17 +34,34 @@ public static class SpreadRules
         return units;
     }
 
+    /// <summary>
+    /// The game puts its PMCs at the starts of player scavs, some in the middle of the map. Players start elsewhere, mostly at the edge.
+    /// </summary>
+    /// <param name="starts">Where players may start as PMCs; none when the map does not tell.</param>
+    /// <returns>Units that need another place, because they are not at such a start or are too close to somebody.</returns>
+    public static List<List<Starter>> Misplaced(IReadOnlyList<Starter> bots, IReadOnlyList<Vec3> starts, IReadOnlyList<Vec3> players, float distance)
+    {
+        List<List<Starter>> move = TooClose(bots, players, distance);
+        if (starts.Count > 0)
+        {
+            var known = move.Select(unit => unit[0].Bot).ToHashSet();
+            move.AddRange(Units(bots).Where(unit => !known.Contains(unit[0].Bot) && MusterPlaces.Nearest(unit[0].Position, starts) > AtStart));
+        }
+
+        return move;
+    }
+
     /// <param name="distance">Metres that bots keep from players on this map.</param>
     /// <returns>Units that need another place. The larger one of a close pair stays.</returns>
     public static List<List<Starter>> TooClose(IReadOnlyList<Starter> bots, IReadOnlyList<Vec3> players, float distance)
     {
-        float apart = Apart * Math.Min(1, distance / NormalDistance);
+        float apart = StartRules.Apart * Math.Min(1, distance / NormalDistance);
         var kept = new List<Vec3>();
         var move = new List<List<Starter>>();
         foreach (List<Starter> unit in Units(bots).OrderByDescending(unit => unit.Count))
         {
             Vec3 place = unit[0].Position;
-            if (MusterPlaces.Nearest(place, kept) < apart || MusterPlaces.Nearest(place, players) < distance)
+            if (MusterPlaces.Nearest(place, kept) < apart || MusterPlaces.Nearest(place, players) < Math.Max(apart, distance))
             {
                 move.Add(unit);
             }

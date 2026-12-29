@@ -20,20 +20,20 @@ internal sealed class PluginSettings
         Module(ModuleId.Blackbox, true, "Records what every bot does, for the raid report. Changes no behaviour. Takes effect in the next raid.");
 
         Difficulty = config.Bind("Difficulty", "Bot skill", DifficultyPreset.Mixed,
-            "How well bots see, react and shoot. Mixed: every bot draws its own level, in the shares below. Easy to VeryHard: all scavs and PMCs at that level. Custom: the sliders below. Vanilla: the game's own values, untouched. Needs Overwatch. Takes effect in the next raid.");
+            "How well bots see, react and shoot. Mixed: every bot draws its own level, in the shares below. Easy to VeryHard: all scavs and PMCs at that level. Custom: all scavs and PMCs exactly as the sliders below. Vanilla: the game's own values, untouched. Needs Overwatch. Takes effect in the next raid.");
         DeadlyBosses = config.Bind("Difficulty", "Bosses are always deadly", true, "Bosses, their guards, cultists, raiders and rogues get the highest level with every setting except Vanilla. Off: they keep the game's own values.");
         ScavEasy = Share("Easy scavs, percent", 10);
-        ScavHard = Share("Hard scavs, percent", 20);
+        ScavHard = Share("Hard scavs, percent", 60);
         PmcEasy = Share("Easy PMCs, percent", 10);
-        PmcHard = Share("Hard PMCs, percent", 40);
-        PmcVeryHard = Share("Very hard PMCs, percent", 10);
-        Reaction = Slider("Reaction", "How fast a bot notices what it could see.");
-        AimSpeed = Slider("Aim speed", "How fast a bot aims.");
-        Accuracy = Slider("Accuracy", "How close its shots land.");
-        Sight = Slider("Sight range", "How far it sees. Weather and night still count.");
-        Hearing = Slider("Hearing range", "How far it hears.");
+        PmcHard = Share("Hard PMCs, percent", 60);
+        PmcVeryHard = Share("Very hard PMCs, percent", 20);
+        Reaction = Slider("Reaction", Skill.Usual.Reaction, "How fast a bot notices what it could see.");
+        AimSpeed = Slider("Aim speed", Skill.Usual.AimSpeed, "How fast a bot aims.");
+        Accuracy = Slider("Accuracy", Skill.Usual.Accuracy, "How close its shots land.");
+        Sight = Slider("Sight range", Skill.Usual.Sight, "How far it sees. Weather and night still count.");
+        Hearing = Slider("Hearing range", Skill.Usual.Hearing, "How far it hears.");
         ExtraHearing = config.Bind("Difficulty", "Extra hearing, percent", 100,
-            new ConfigDescription("100: scavs hear 40 percent farther than in the unmodded game, PMCs 50, PMCs with a headset 100, and guards of bosses about as well as raiders. 0: only the skill level counts. Not used by Vanilla. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 200)));
+            new ConfigDescription("100: scavs hear twice as far as in the unmodded game, PMCs 50 percent farther, PMCs with a headset 100, and guards of bosses about as well as raiders. Calm bots also hear the steps of players near them more reliably. 0: only the skill level counts. Not used by Vanilla. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 200)));
         ScopeSight = config.Bind("Difficulty", "Extra sight with scopes, percent", 100,
             new ConfigDescription("100: a PMC with a scope sees farther, by 25 percent with 2x, 50 with 4x, 75 with 8x and 80 at most. 0: scopes do not count, as in the unmodded game. Not used by Vanilla. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 200)));
         Personality = config.Bind("Personality", "Profile", PersonalityChoice.Mixed,
@@ -114,6 +114,9 @@ internal sealed class PluginSettings
         ReleaseAll = config.Bind("Developer", "Release all bots",
             new KeyboardShortcut(KeyCode.F6, KeyCode.LeftControl), "Returns every controlled bot to the game's AI.");
 
+        Version = config.Bind("Internal", "Settings version", 0, "Outrider uses this to renew old default values once. Do not change it.");
+        Renew();
+
         void Module(ModuleId id, bool on, string text, string section = "Modules", string? key = null) =>
             _modules[id] = config.Bind(section, key ?? id.ToString(), on, text);
 
@@ -123,9 +126,30 @@ internal sealed class PluginSettings
         ConfigEntry<int> Share(string key, int percent) => config.Bind("Difficulty", key, percent,
             new ConfigDescription("For Mixed only. The rest is normal.", new AcceptableValueRange<int>(0, 100)));
 
-        ConfigEntry<int> Slider(string key, string text) => config.Bind("Difficulty", key, 50,
-            new ConfigDescription(text + " 50 is the game's own value, 0 is half as good, 100 twice as good. Used by the Custom preset only.", new AcceptableValueRange<int>(0, 100)));
+        ConfigEntry<int> Slider(string key, float value, string text) => config.Bind("Difficulty", key, (int)value,
+            new ConfigDescription(text + " 50 is the game's own value, 0 is half as good, 100 twice as good. This is a normal PMC; easy and hard levels, scavs and bosses lie below or above it by a fixed amount. With Custom every scav and PMC is exactly like this. Not used by Vanilla. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 100)));
     }
+
+    /// <summary>The file keeps old defaults for ever, so a value that is still the old default gets the new one. Changed values stay.</summary>
+    private void Renew()
+    {
+        foreach ((ConfigEntry<int> entry, int since, int old) in new[]
+        {
+            (ScavHard, 1, 20), (PmcHard, 1, 40), (PmcVeryHard, 1, 10), (Reaction, 1, 50), (AimSpeed, 1, 50), (Accuracy, 1, 50), (Sight, 1, 50), (Hearing, 1, 50),
+        })
+        {
+            if (Version.Value < since && entry.Value == old)
+            {
+                entry.Value = (int)entry.DefaultValue;
+            }
+        }
+
+        Version.Value = LatestVersion;
+    }
+
+    private const int LatestVersion = 1;
+
+    private ConfigEntry<int> Version { get; }
 
     public ConfigEntry<DifficultyPreset> Difficulty { get; }
 

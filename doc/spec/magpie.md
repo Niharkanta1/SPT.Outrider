@@ -20,7 +20,8 @@ So Magpie is **not** a second looting system. It decides *whether*, *where*, *wh
 ## Built in 0.9.0
 
 - **Who:** scavs, PMCs, raiders and rogues. Bosses, their followers, snipers and other special types stay with the game.
-- **Own kill:** the game's list of bodies says who did it. The bot must be calm for 5 to 25 s (bold bots less), above 35% health and within 60 m. It walks there, then the game's own body search runs, which also moves the items. At most 75 s, three tries.
+- **Own kill:** the game's list of bodies says who did it. The bot must be calm for 2 to 13 s (before 0.20.0: 5 to 25 s; bold bots less), above 35% health and within 60 m. It walks there, then the game's own body search runs, which also moves the items. At most 75 s, three tries.
+- **Killed PMCs (0.20.0, not tested in a raid).** A PMC wants the gear of a PMC it killed: within 120 m and for 7 minutes, after 2 to 13 s of calm. Until then it does not set out on an errand, for at most 45 s longer. Noises and the game's own looting do not call it away, an enemy or a shot does. A bot remembers several bodies, killed PMCs first, and searching one no longer makes it forget the others. Who goes home does not turn back.
 - **Second visit (0.14.2):** the game's search of a body does not end when a bot comes back to the same one; one bot stood there for 355 s. After 75 s per bot and body, all visits together, Outrider ends it the way the game does (`LeaveBody`). Not tested in a raid.
 - **Interrupted:** the game's own cancel ends a running item move. The body stays free for others.
 - **Measured from now on:** every visit to a body or loot point, by the game or by us: items and value before and after, new weapon, time.
@@ -57,7 +58,7 @@ Every 10 s, for a bot without an enemy for 30 s that has room left:
 | Time | Way from Trailhead, plus the usual search time |
 | Safety | Lower near a recent fight; zero within 60 m of a known enemy |
 
-Its own kill within 60 m comes first, after 5 to 20 s of waiting and looking.
+Its own kill comes first: a PMC within 120 m, a scav within 60 m, after 2 to 13 s of looking around.
 
 ### 2. Reserve
 

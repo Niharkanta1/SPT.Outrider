@@ -2,7 +2,7 @@
 
 A bot AI mod for SPT 5.0. One download covers combat, navigation, looting, objectives, bot placement and loadouts, and every part can be switched off.
 
-> **Status: 0.19.9, in development, no release yet.** 72 raids so far. What came with 0.13.0 and later has run in one normal raid at most; it is marked **new** below. Expect rough edges.
+> **Status: 0.23.0, in development, no release yet.** 78 raids so far. What came with 0.13.0 and later has run in one normal raid at most; it is marked **new** below. Expect rough edges.
 
 - [How the game's bots behave](#how-the-games-bots-behave)
 - [The approach](#the-approach)
@@ -61,17 +61,17 @@ These are the gaps:
 | **Errand**, exits (**new**) | PMCs and player scavs leave through exits, search airdrops, and visit hot zones that you mark yourself |
 | **Muster**, placement | Brings new PMC and scav groups during the raid, far from you and out of sight. Decides how often PMCs and scavs are enemies. **New:** some scavs behave like player scavs |
 | **Muster**, limit (**new**) | At most 25 bots at once, bosses included. Distant scavs leave the raid or are switched off until somebody comes near |
-| **Quartermaster**, loadouts (**new**) | A server part. The level and gear of PMCs follow your level; scavs carry cheap gear. Bots carry at least three spare magazines per gun and 20 to 30 loose rounds |
+| **Quartermaster**, loadouts (**new**) | A server part. 80% of PMCs are at your level or up to 10 above, 15% up to 10 below, 5% 11 to 20 above. They carry what traders sell at their level; scavs carry cheap gear. PMCs carry one gun, one in ten also a pistol. Bots carry at least three spare magazines per gun and 20 to 30 loose rounds |
 | **Blackbox**, recorder | Records what every bot did and why, as a report and a web page. Changes no behaviour |
 
 **Skill levels.** With the default setting every bot draws its own:
 
 | | Easy | Normal | Hard | Very hard |
 |---|---:|---:|---:|---:|
-| Scavs | 10% | 70% | 20% | |
-| PMCs | 10% | 40% | 40% | 10% |
+| Scavs | 10% | 30% | 60% | |
+| PMCs | 10% | 10% | 60% | 20% |
 
-Bosses, their guards, raiders and rogues are always deadly.
+Bosses, their guards, raiders and rogues are always deadly. Five sliders set reaction, aim speed, accuracy, sight and hearing of a normal PMC; all other levels move with them.
 
 **Loadouts.** Without Outrider the server gives PMCs an average level of about 30, whatever yours is. With the preset "Fair", in a test with 5,600 bots:
 
@@ -97,7 +97,7 @@ From six normal raids with builds 0.9.0 to 0.12.2:
 | Refill | Held 4.9 PMCs and 19.8 scavs on average, for a target of 5 and 20 |
 | **Retreat and heal** | **Only 4 of 21.** One cause was found after the first raid with 0.14.0: bots broke off because they sensed an enemy that they could not see. Fixed in 0.14.1, but the next raid still had only 1 of 5 |
 
-**Not proven yet:** exits (nobody left in the first raid; fixed in 0.14.2), airdrops, hot zones, and how the difficulty presets compare. Joining Fika clients leave the AI to the host; a full raid with a client is still open.
+**Not proven yet:** airdrops, and how the difficulty presets compare. Joining Fika clients leave the AI to the host; a full raid with a client is still open.
 
 All results, with the failures: [doc/tests/RESULTS.md](doc/tests/RESULTS.md).
 
@@ -168,13 +168,13 @@ Everything about raids is in the F12 menu under Outrider. Most changes apply fro
 | Setting | Default | For |
 |---|---|---|
 | Modules | All on | Switch off whole parts |
-| Bot skill | Mixed | One level for all, your own sliders, or Vanilla |
+| Bot skill | Mixed | One level for all (Easy, Normal, Hard, VeryHard), your own sliders, or Vanilla |
 | PMCs against scavs | Balanced | How often they are enemies |
 | Fewest PMCs / scavs alive | 5 / 20 on a large map | Life in the raid against frame rate |
 | Squad style | Mixed | One style for all groups, or off |
 | PMCs leave through exits | On | |
 
-Loadouts: `config.json` in the server part, with the presets `Fair`, `Hardcore`, `Relaxed` and `Server` (change nothing). If another mod sets the level of PMCs, set `pmcLevels` to `false`. `leastMagazines` and `looseAmmo` set the spare ammunition of all bots.
+Loadouts: `config.json` in the server part, with the presets `Fair`, `Hardcore`, `Relaxed` and `Server` (change nothing). If another mod sets the level of PMCs, set `pmcLevels` to `false`; `pmcLevelBands` sets the ranges, `traderGear` whether PMCs carry what traders sell at their level, `silencersFromLevel` who may have a silencer. `leastMagazines` and `looseAmmo` set the spare ammunition of all bots, `secondGunPercent` how many PMCs have a pistol.
 
 Hot zones: seven on Interchange are built in. Add your own with the key; they go to `BepInEx\config\Outrider.hotzones.json`, where you can edit names, priorities (1 attracts most) and weights (0 turns one off). In F12, "Hot zones" chooses built-in, yours, both or none, and "Hot zone pull" how much they attract.
 

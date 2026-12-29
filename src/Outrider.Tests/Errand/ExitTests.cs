@@ -15,6 +15,23 @@ public class ExitTests
     public void Everybody_sets_off_ten_to_fifteen_minutes_before_the_end(float length, float dice, float expected) =>
         Assert.Equal(expected, ExitRules.LeaveAt(length, 0, dice, Settings)!.Value, 0.1f);
 
+    [Theory]
+    [InlineData(2400, 1790, false)]
+    [InlineData(2400, 1800, true)]
+    [InlineData(1200, 590, false)]
+    [InlineData(1200, 610, true)]
+    public void Ten_minutes_before_the_end_nothing_else_counts(float length, float now, bool expected) =>
+        Assert.Equal(expected, ExitRules.IsLastCall(length, now, Settings));
+
+    [Theory]
+    [InlineData(10, 0, 0, false, 2)]
+    [InlineData(10, 1, 0, false, 1)]
+    [InlineData(10, 1, 1, false, 0)]
+    [InlineData(400, 0, 0, false, 0)]
+    [InlineData(10, 0, 0, true, 0)]
+    public void Two_groups_go_to_an_airdrop(float since, int heading, int visits, bool gone, int expected) =>
+        Assert.Equal(expected, AirdropRules.Wanted(since, heading, visits, gone));
+
     [Fact]
     public void Late_ones_stay_a_moment() => Assert.Equal(1960, ExitRules.LeaveAt(2400, 1900, 0, Settings));
 
