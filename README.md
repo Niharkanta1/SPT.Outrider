@@ -2,16 +2,57 @@
 
 A bot AI mod for SPT 5.0. One download covers combat, navigation, looting, objectives, bot placement and loadouts, and every part can be switched off.
 
-> **Status: 0.38.4, in development.** Much of what came with 0.13.0 and later has run in few raids; it is marked **new** below. Expect rough edges.
+> **Status: 0.43.0, in development.** Its latest raids ran without Outrider errors, but many features have had few raids so far. Expect rough edges.
 
+- [At a glance](#at-a-glance)
 - [How the game's bots behave](#how-the-games-bots-behave)
 - [The approach](#the-approach)
 - [What Outrider adds](#what-outrider-adds)
-- [What works, and what does not yet](#what-works-and-what-does-not-yet)
+- [Test results in numbers](#test-results-in-numbers)
 - [What it costs](#what-it-costs)
 - [How it differs from other mods](#how-it-differs-from-other-mods)
 - [Install](#install)
 - [Settings and keys](#settings-and-keys)
+
+## At a glance
+
+### What it covers
+
+- **Combat:** searching, cover, retreats, healing, peeking, corners, flanking, squads, hearing and sight, skill levels
+- **Navigation:** no freezing path searches, doors, minefields and sniper zones
+- **Looting:** bodies and airdrops
+- **Objectives:** tasks, hot zones, hunting, guarding and exits
+- **Bot placement:** where PMCs and scavs start, later groups, and a limit on living bots
+- **Loadouts:** PMC levels, and gear that fits them
+
+It does not record your raids or draw a map. Two separate mods do that: [Outrider 3D Replay](https://github.com/Niharkanta1/SPT.3DReplay) and [Paper Maps](https://github.com/Niharkanta1/SPT.PaperMaps).
+
+### What it does better than the game's own bots
+
+| Situation | The game alone | With Outrider |
+|---|---|---|
+| A bot loses sight of you | Nobody went to look, in 20 of 20 longer losses | Bots search; 35 of 51 searches found the enemy |
+| A bot is shot at in the open | Often still there after 5 s (238 of 450) | Runs to cover, and reached it in 20 of 22 runs |
+| A path cannot be found | The game can freeze for half a second | Not seen again since Trailhead |
+| PMCs have no enemy | They have no goal | They do tasks, loot, hunt and go home through exits |
+| PMCs die | Nobody replaces them | New groups come: 5 to 6 PMCs alive on Customs after the first five minutes |
+| A PMC meets a scav | 2% of the pairs were enemies | 95%, and you can change it |
+| PMC gear | Average level about 30, whatever yours is | Mostly your level to 10 above, with what traders sell at that level |
+| A corner | Bosses ran round it without shooting | PMCs and bosses come round with the gun up, or hold the angle. PMCs do this in about half of the cases; bosses are not tested yet |
+
+Raids differ, and these numbers come from different builds. They show the direction, not an exact gain.
+
+### What it lacks
+
+- **Retreats are weak.** Of 90 retreats of badly hurt bots, only 24 ended with a recovery. Most others were found, hit or killed. 0.43.0 chooses better cover, but that is not proven yet.
+- **Many trips don't arrive.** In a long raid on Customs 25 of 93 did. A fight ends many of them.
+- **Bots that lost you often ignore your steps.** In that raid they heard you 18 times and came 3 times.
+- **Treatment can hang.** Outrider ends a stuck one, but the time is lost.
+- **No looting of loose items and containers.** That stays with the game.
+- **Built-in hot zones only for Interchange.** On other maps PMCs go for rich loot and boss areas, or for zones you mark.
+- **Little tested:** most raids were on Customs, Interchange and Factory. A full Fika raid with a joining client is still open.
+- **No promise of more frames.** Outrider itself is cheap, but more living bots cost more.
+- **Less depth than the specialists.** SAIN, Questing Bots, Looting Bots and ORBIT each go further in their own field: see [below](#how-it-differs-from-other-mods).
 
 ## How the game's bots behave
 
@@ -52,16 +93,16 @@ These are the gaps:
 | Module | What it does |
 |---|---|
 | **Trailhead**, navigation | Stops the path searches that freeze the game. Moves bots on long ways and through doors. Avoids minefields and sniper zones. Puts bots back that fall through the map |
-| **Overwatch**, combat | Search for a lost enemy, remember it longer, run to cover, retreat and heal, peek (slow, quick, jiggle), shoot at once when the shot is clear, treat wounds in quiet moments. Every bot has its own skill and character |
-| **Overwatch**, senses (**new**) | Better hearing, more with a headset; PMCs with a scope see farther |
-| **Overwatch**, squads (**new**) | Groups have a style: Raiders, Operators, Ghosts, Rookies or Regulars. One member keeps you busy while another comes from the side. A group that loses half its people loses courage |
+| **Overwatch**, combat | Search for a lost enemy, remember it longer, run to cover, retreat and heal, peek (slow, quick, jiggle), shoot at once when the shot is clear, treat wounds in quiet moments, work corners, and notice shots that pass close by. A squad member covers a friend who heals. Bots don't hurt their friends. Every bot has its own skill and character |
+| **Overwatch**, senses | Better hearing, more with a headset; PMCs with a scope see farther |
+| **Overwatch**, squads | Groups have a style: Raiders, Operators, Ghosts, Rookies or Regulars. One member keeps you busy while another comes from the side. A group that loses half its people loses courage |
 | **Magpie**, looting | Bots search their kills and sometimes bodies they find. Looting takes 5 to 20 s, depending on size |
 | **Errand**, objectives | PMCs do tasks (50%), loot (40%) or hunt (10%; groups more often). They head from the edge of the map for its busy places first. Snipers watch from high places. Scavs mostly guard. Bots come to places of your open tasks. Noises are let go after a while |
-| **Overwatch**, push (**new**) | Bots run from cover to cover at an enemy that reloads, heals, is badly hurt or stands alone against three |
-| **Errand**, exits (**new**) | PMCs and player scavs leave through exits, search airdrops, and visit hot zones that you mark yourself |
-| **Muster**, placement | Brings new PMC and scav groups during the raid, far from you and out of sight. Decides how often PMCs and scavs are enemies. **New:** some scavs behave like player scavs |
-| **Muster**, limit (**new**) | At most 25 bots at once, bosses included. Distant scavs leave the raid or are switched off until somebody comes near |
-| **Quartermaster**, loadouts (**new**) | A server part. 80% of PMCs are at your level or up to 10 above, 15% up to 10 below, 5% 11 to 20 above. They carry what traders sell at their level; scavs carry cheap gear. PMCs carry one gun, one in ten also a pistol. Bots carry at least three spare magazines per gun and 20 to 30 loose rounds |
+| **Overwatch**, push | Bots run from cover to cover at an enemy that reloads, heals, is badly hurt or stands alone against three |
+| **Errand**, exits | PMCs and player scavs leave through exits, search airdrops, and visit hot zones that you mark yourself |
+| **Muster**, placement | Brings new PMC and scav groups during the raid, far from you and out of sight. Decides how often PMCs and scavs are enemies. At the start, PMC groups are spread over the places where players start. Some scavs behave like player scavs |
+| **Muster**, limit | At most 25 bots at once, bosses included. Distant scavs leave the raid or are switched off until somebody comes near |
+| **Quartermaster**, loadouts | A server part. 80% of PMCs are at your level or up to 10 above, 15% up to 10 below, 5% 11 to 20 above. They carry what traders sell at their level; scavs carry cheap gear. PMCs carry one gun, one in ten also a pistol. Bots carry at least three spare magazines per gun and 20 to 30 loose rounds |
 | **Blackbox**, for testing | Off by default. Writes down every decision of every bot, to find faults. To watch your raids again on a map or in 3D, install the separate mod [Outrider 3D Replay](https://github.com/Niharkanta1/SPT.3DReplay), which records them itself |
 
 **Skill levels.** With the default setting every bot draws its own:
@@ -73,31 +114,27 @@ These are the gaps:
 
 Bosses, their guards, raiders and rogues are always deadly. Five sliders set reaction, aim speed, accuracy, sight and hearing of a normal PMC; all other levels move with them.
 
-**Loadouts.** Without Outrider the server gives PMCs an average level of about 30, whatever yours is. With the preset "Fair", in a test with 5,600 bots:
+**Loadouts.** Without Outrider the server gives PMCs an average level of about 30, whatever yours is.
 
-| Your level | PMC level | Ammunition penetration |
-|---:|---:|---:|
-| 1 | 9 | 18 |
-| 14 | 15 | 26 |
-| 36 | 34 | 39 |
-| 65 | 60 | 44 |
+## Test results in numbers
 
-## What works, and what does not yet
+Raids are marked with their build, because features changed in between.
 
-From six normal raids with builds 0.9.0 to 0.12.2:
+| Feature | Result | From |
+|---|---|---|
+| Freezes of 0.5 s from path searches | Six in one raid without Trailhead, none in the two raids with it | 0.9.0 to 0.12.2 |
+| Search for a lost enemy | Found in 35 of 51 | 0.14.1 |
+| Run to cover | Reached it in 20 of 22 | 0.9.0 to 0.12.2 |
+| Shoot at once | Fired in 30 of 45 | 0.9.0 to 0.12.2 |
+| Loot a body | Finished in 21 of 38 | 0.9.0 to 0.12.2 |
+| Trips to a goal | Arrived in 25 of 93 | 0.39.1, Customs |
+| PMCs run on their way | About half of the time | 0.41.1, Customs |
+| Come round a corner with the gun up | Saw the target in 8 of 11, and in 16 of 33 | 0.41.2, Customs; 0.43.0, Factory |
+| Bullets that hit the head | Very hard PMCs 15 of 131, hard PMCs 11 of 412. Bosses not tested | 0.42.1 and 0.43.0, Factory |
+| **Retreat and heal** | **Recovered in 24 of 90** | up to 0.42.1 |
+| Retreats with better cover | 2 retreats, 1 healed: too few to judge | 0.43.0, Factory |
 
-| Feature | Result |
-|---|---|
-| Freezes of 0.5 s from path searches | Six in one raid without Trailhead, none in the two raids with it. Not seen again since |
-| Search for a lost enemy | Ended with the enemy found in 136 of 178 searches. **This is too high:** in 19 of the 67 cases we could check, the bot only sensed the enemy. Counted correctly since 0.14.1: 35 of 51 |
-| Run to cover | Reached it in 20 of 22 |
-| Shoot at once | Fired in 30 of 45 |
-| Trips to a goal | Arrived in 189 of 427; many of the others ended in a fight |
-| Loot a body | Finished in 21 of 38 |
-| Refill | Held 4.9 PMCs and 19.8 scavs on average, for a target of 5 and 20 |
-| **Retreat and heal** | **Only 4 of 21.** One cause was found after the first raid with 0.14.0: bots broke off because they sensed an enemy that they could not see. Fixed in 0.14.1, but the next raid still had only 1 of 5 |
-
-**Not proven yet:** airdrops, and how the difficulty presets compare. Joining Fika clients leave the AI to the host; a full raid with a client is still open.
+**Not proven yet:** airdrops, how the difficulty presets compare, and a full raid with a joining Fika client. Such clients leave the AI to the host.
 
 All results, with the failures: [doc/tests/RESULTS.md](doc/tests/RESULTS.md).
 
@@ -111,8 +148,10 @@ Averages of normal raids, hosted on one computer, milliseconds per frame:
 | Customs, 0.12.1 (without objectives) | 28 | 8.8 | 0.16 | **0.037** |
 | Shoreline, 0.12.2 | 29 | 8.4 | 0.11 | **0.038** |
 | Customs, 0.14.1 | 26 | 8.4 | 0.14 | **0.054** |
+| Customs, 0.39.1 | up to 25 | 7.8 | 0.14 | **0.049** |
+| Customs, 0.41.1 | up to 25 | 7.5 | 0.13 | **0.069** |
 
-- **Outrider's own code takes less than 1% of a frame.** In 95% of the frames it needs 0.1 ms or less.
+- **Outrider's own code takes less than 1% of a frame.** In 95% of the frames it needs 0.15 ms or less.
 - **More living bots cost much more:** roughly 0.25 ms per frame for each, 0.09 ms for a calm distant one. Distant scavs are therefore switched off until a player or PMC comes near or a player aims at them; in recorded raids that would save about 1 ms per frame. Muster keeps raids populated, so late raids run slower than empty ones. Lower "Fewest scavs alive" if you need the frames.
 - **Single frames are longer.** Outrider's longest one took 147 ms, in the game's slow path search. 0.14.1 no longer uses it: its longest frame there was 26 ms, and none of the 107 long frames of that raid were Outrider's. In the scripted test, which spawns many bots, two frames took almost a second. Raids also have 2 to 5 frames over 50 ms per minute. Their causes are not fully known, and early builds that hardly touched the bots had them too.
 - **Making a bot** takes the server 1 to 2 ms, the same with and without Quartermaster.
@@ -169,8 +208,11 @@ Everything about raids is in the F12 menu under Outrider. Most changes apply fro
 |---|---|---|
 | Modules | All on, except the diagnostic recorder | Switch off whole parts |
 | Bot skill | Mixed | One level for all (Easy, Normal, Hard, VeryHard), your own sliders, or Vanilla |
-| PMCs against scavs | Balanced | How often they are enemies |
+| PMCs against scavs | Balanced (95%) | How often they are enemies |
 | Fewest PMCs / scavs alive | 5 / 20 on a large map | Life in the raid against frame rate |
+| Most bots alive | 25 | Lower it if you need the frames |
+| Work corners | On | |
+| Bots hurt their friends | Off | |
 | Squad style | Mixed | One style for all groups, or off |
 | PMCs leave through exits | On | |
 

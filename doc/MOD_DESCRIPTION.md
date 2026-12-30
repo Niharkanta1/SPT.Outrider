@@ -10,7 +10,7 @@
 | Category | Bots |
 | Source code | https://github.com/Niharkanta1/SPT.Outrider |
 | License | MIT |
-| Version | 0.42.1 |
+| Version | 0.43.0 |
 | SPT version | `~5.0.0` |
 | Fika | Compatible (the AI runs on the host or headless) |
 | Dependencies | None |
@@ -29,6 +29,20 @@ It is **one standalone mod**. You don't need BigBrain, Waypoints or a separate s
 
 **This is an early version (0.x).** Expect rough edges, and please report what looks wrong.
 
+## What it does better than the game's own bots
+
+| Situation | The game alone | With Outrider |
+|---|---|---|
+| A bot loses sight of you | Stays where it is and forgets you | Searches for you |
+| A bot is shot at in the open | Often still stands there after 5 s | Runs to cover |
+| A path cannot be found | The game can freeze for half a second | Not seen again in our raids |
+| PMCs have no enemy | They have no goal | They do tasks, loot, hunt and leave through exits |
+| PMCs die | Nobody replaces them | New groups arrive during the raid |
+| A PMC meets a scav | Mostly nothing | Enemies in 95% of cases, and you can change it |
+| PMC gear | Average level about 30, whatever yours is | Mostly your level to 10 above |
+
+These come from recorded raids. The numbers are in the [readme](https://github.com/Niharkanta1/SPT.Outrider#at-a-glance).
+
 ## Features
 
 **Combat (Overwatch)**
@@ -39,13 +53,17 @@ It is **one standalone mod**. You don't need BigBrain, Waypoints or a separate s
 - Better hearing, more with a headset. PMCs with a scope see farther
 - Bots notice shots that pass close by, drop what they are doing and take cover
 - A squad member covers a friend who heals
+- Skilled PMCs and bosses come round corners with the gun up, or hold the angle
+- Bots don't hurt their friends. You can switch that off
 
 **Navigation (Trailhead)**
 - Stops endless path searches that can freeze the game
 - Bots avoid minefields and sniper zones
+- PMCs run about half of the way, as far as their stamina allows
 
 **Looting (Magpie)**
 - Bots search their kills and bodies they find, in a believable time
+- Loose items and containers stay with the game's own looting
 
 **Objectives (Errand)**
 - PMCs do tasks, loot and hunt, hot zones first
@@ -88,6 +106,7 @@ Press **F12** in the game and open **DeadW0Lf-Outrider**. Most changes count fro
 | Setting | Default |
 |---|---|
 | Modules | All on |
+| PMCs against scavs | Balanced (enemies in 95%) |
 | Bot skill | Mixed |
 | Fewest PMCs alive | 5 |
 | Fewest scavs alive | 20 on large maps |
@@ -118,13 +137,17 @@ Both are separate mods, and Outrider does not need them.
 
 When Outrider finds another mod for bot combat, looting, quests, spawns or loadouts that it knows, it switches its own matching module off. These combinations are not tested. For the best result, use Outrider without them.
 
-## Known limits
+## What it lacks
 
-- Tested mostly on Interchange and Customs, less on other maps
-- Retreating bots often don't manage to heal in time
-- Built-in hot zones exist only for Interchange. Elsewhere PMCs go for the richest loot and boss areas
-- Many of the newer features have had few raids so far
+- **Retreats are weak.** Only 24 of 90 badly hurt bots that retreated recovered. 0.43.0 chooses better cover, but that is not proven yet
+- PMCs often don't reach their goal. A fight ends many trips
+- Bots that lost you often ignore your steps
+- Healing can get stuck. Outrider ends it after a while, but the bot loses that time
+- Built-in hot zones exist only for Interchange. Elsewhere PMCs go for the richest loot and boss areas, or for zones you mark
+- Tested mostly on Customs, Interchange and Factory. Many newer features have had few raids
 - A full Fika raid with a joining client is not tested yet
+- It doesn't promise more frames. Outrider itself takes less than 1% of a frame, but more living bots cost more
+- Mods made for one thing, such as SAIN for combat or Looting Bots for looting, go further in their field
 
 ## Reporting a problem
 
