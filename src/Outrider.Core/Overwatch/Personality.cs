@@ -28,7 +28,7 @@ public sealed record Personality(PersonalityProfile Profile, float Aggression, f
     private const float PersonalShift = 10;
 
     /// <summary>In the order of <see cref="PersonalityProfile"/>, in percent.</summary>
-    private static readonly int[] ScavShares = [15, 30, 20, 5, 20, 10];
+    private static readonly int[] ScavShares = [30, 15, 15, 15, 20, 5];
     private static readonly int[] TrainedShares = [25, 10, 10, 30, 20, 5];
 
     public ShelterSettings Shelter { get; } = new();

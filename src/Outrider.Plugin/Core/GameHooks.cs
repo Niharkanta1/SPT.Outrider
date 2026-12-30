@@ -140,7 +140,7 @@ internal static class GameHooks
     public static void BodySearchStarted(BotDeadBodyWork __instance, DeadBody body) => Runtime?.OnBodySearch(__instance, body);
 
     /// <summary>Returning false leaves the body unhurt.</summary>
-    public static bool DamageComing(Player __instance, DamageInfo damageInfo) => Runtime?.MayHurt(__instance, damageInfo) ?? true;
+    public static bool DamageComing(Player __instance, DamageInfo damageInfo, EBodyPart bodyPartType) => Runtime?.MayHurt(__instance, damageInfo, bodyPartType) ?? true;
 
     private static void Guard(string id, Action<RaidRuntime> action)
     {

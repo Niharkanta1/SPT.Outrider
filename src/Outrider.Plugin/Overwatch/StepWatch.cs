@@ -6,8 +6,8 @@ using UnityEngine;
 namespace Outrider.Plugin;
 
 /// <summary>
-/// Lets calm bots hear the steps of players, and look there. What they do about it is the game's own reaction to a noise:
-/// they learn a rough place, not who it is.
+/// Lets bots hear the steps of players, and look there. Calm bots react as to any noise of the game: they learn a rough place, not who it is.
+/// Bots that lost sight of their enemy go there (<see cref="SearchBehaviour"/>).
 /// </summary>
 internal sealed class StepWatch
 {
@@ -23,6 +23,9 @@ internal sealed class StepWatch
 
     /// <summary>Different bots that heard steps.</summary>
     public int Bots => _told.Count;
+
+    /// <summary>Times a bot with an enemy out of sight heard steps.</summary>
+    public int HeardInFight { get; private set; }
 
     public SampleStats Distances { get; } = new();
 
@@ -51,17 +54,17 @@ internal sealed class StepWatch
             float speed = known ? Vector3.Distance(before, place) / passed : 0;
             if (FootstepRules.Reach(speed) > 0)
             {
-                Tell(bots, player, place, speed, now);
+                Tell(bots, player, place, speed, (place - before) / passed, now);
             }
         }
     }
 
-    private void Tell(IEnumerable<BotHandle> bots, Player player, Vector3 place, float speed, float now)
+    private void Tell(IEnumerable<BotHandle> bots, Player player, Vector3 place, float speed, Vector3 walk, float now)
     {
         Vec3 steps = BotHandle.ToCore(place);
         foreach (BotHandle bot in bots)
         {
-            if (!bot.IsAlive() || bot.Asleep || bot.HasEnemy() || bot.IsHealing())
+            if (!bot.IsAlive() || bot.Asleep || bot.IsHealing())
             {
                 continue;
             }
@@ -69,6 +72,12 @@ internal sealed class StepWatch
             Vector3 body = bot.Position();
             Vec3 at = BotHandle.ToCore(body);
             if (at.DistanceTo(steps) > FootstepRules.Farthest)
+            {
+                continue;
+            }
+
+            bool fights = bot.HasEnemy();
+            if (fights && bot.SeesEnemy())
             {
                 continue;
             }
@@ -86,7 +95,7 @@ internal sealed class StepWatch
                 bot.LookTo(place - body);
             }
 
-            if (_told.TryGetValue(bot.Id, out float told) && now - told < FootstepRules.Again)
+            if (_told.TryGetValue(bot.Id, out float told) && now - told < (fights ? FootstepRules.AgainInFight : FootstepRules.Again))
             {
                 continue;
             }
@@ -94,7 +103,21 @@ internal sealed class StepWatch
             _told[bot.Id] = now;
             float distance = Vector3.Distance(body, place);
             Vector2 off = UnityEngine.Random.insideUnitCircle * (distance * Error);
-            bot.Suspect(place + new Vector3(off.x, 0, off.y), Power);
+            Vector3 rough = place + new Vector3(off.x, 0, off.y);
+            if (fights)
+            {
+                bot.Heard = new HeardSteps(player.Id, BotHandle.ToCore(rough), now, BotHandle.ToCore(walk));
+                HeardInFight++;
+                continue;
+            }
+
+            bot.Suspect(rough, Power);
+            if (bot.Group == BotGroup.Scav)
+            {
+                // Once the game's own reaction is over, the bot goes there or keeps watch.
+                bot.Contact.Suspect(player.Id, true, BotHandle.ToCore(rough), now);
+            }
+
             Heard++;
             Distances.Add(distance);
         }

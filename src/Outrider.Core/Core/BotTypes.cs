@@ -44,6 +44,11 @@ public static class BotTypes
     public static bool IsElite(string type) =>
         ElitePrefixes.Any(prefix => type.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Bosses and guards whom Outrider helps in the moments when the game lets them run into a gun. Tagilla charges and Zryachiy snipes on purpose.</summary>
+    public static bool MayDuel(string type) =>
+        (type.StartsWith("boss", StringComparison.OrdinalIgnoreCase) || type.StartsWith("follower", StringComparison.OrdinalIgnoreCase))
+        && !type.Contains("Tagilla", StringComparison.OrdinalIgnoreCase) && !type.Contains("Zryachiy", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Bots with scripted behaviour stay with the game's own AI.</summary>
     public static bool IsProtected(string type) =>
         ProtectedPrefixes.Any(prefix => type.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));

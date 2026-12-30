@@ -1,6 +1,6 @@
 # Blackbox: recording and tools
 
-**State:** built (M1), extended with every module. Requirements: FR-016, FR-026.
+**State:** built (M1), extended with every module. Since 0.42.0 it is a tool for testing only and off by default ("Developer", "Record decisions"). Watching raids again, on a map or in 3D, belongs to the mod Outrider 3D Replay, which records by itself and asks Outrider through `OutriderInfo` what its bots do. Requirements: FR-016, FR-026.
 
 ## Purpose
 
@@ -13,7 +13,6 @@ Show why a bot did something, without another raid.
 | Recorder | Writes decisions, targets, paths, slow frames and events to one file per raid, up to a set size |
 | Summary | One text page per raid with totals and one table per module |
 | `replay` | Runs the recorded decisions again, also with other settings, and lists differences |
-| `report` | One web page per raid with a timeline per bot |
 | `gaps` | Lists places no path reaches |
 | `audit` | Checks every patch target against the installed game |
 
@@ -31,12 +30,12 @@ Show why a bot did something, without another raid.
 ## Rules
 
 - Recording changes no behaviour, and its file writing runs outside the game's main thread.
-- No names, accounts or profile ids of players in the recording.
-- On during development, off by default from 1.0.
+- Names in the game may be recorded, accounts and profile ids not.
+- Off by default since 0.42.0. The short text report is written after every raid in any case.
 
 ## Settings
 
 | Setting | Default | Range |
 |---|---:|---|
-| Largest recording | 32 MB | 1 to 256 |
+| Largest recording | 96 MB | 1 to 256 |
 | Recordings to keep | 10 | 1 to 100 |

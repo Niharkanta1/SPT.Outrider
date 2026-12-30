@@ -24,12 +24,6 @@
     <RemoveDir Directories="$(PackageDirectory)" />
     <Copy SourceFiles="$(PluginOutput)Outrider.dll;$(PluginOutput)Outrider.Core.dll;$(Root)README.md" DestinationFolder="$(PluginFolder)" />
     <Copy SourceFiles="$(ServerOutput)Outrider.Server.dll;$(ServerOutput)Outrider.Core.dll;$(ServerOutput)config.json" DestinationFolder="$(ServerFolder)" />
-    <ItemGroup>
-      <ReadyMap Include="$(MSBuildThisFileDirectory)Outrider.Server\maps\**\*" />
-      <PaperMap Include="$(MSBuildThisFileDirectory)Outrider.Server\maps-paper\**\*" />
-    </ItemGroup>
-    <Copy SourceFiles="@(ReadyMap)" DestinationFolder="$(ServerFolder)\maps\%(RecursiveDir)" />
-    <Copy SourceFiles="@(PaperMap)" DestinationFolder="$(ServerFolder)\maps-paper\%(RecursiveDir)" />
     <Copy Condition="Exists('$(Root)LICENSE')" SourceFiles="$(Root)LICENSE" DestinationFolder="$(PluginFolder)" />
     <Copy Condition="Exists('$(Root)LICENSE')" SourceFiles="$(Root)LICENSE" DestinationFolder="$(ServerFolder)" />
     <Warning Condition="!Exists('$(Root)LICENSE')" Text="There is no LICENSE file in the project. The Forge wants one in the archive." />

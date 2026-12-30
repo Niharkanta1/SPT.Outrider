@@ -293,12 +293,12 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         {
             Trips++;
             Tally(state, 1, 0);
-            navigator.Go(bot, ToUnity(place.Position), now);
+            navigator.Travel(bot, ToUnity(place.Position), now);
         }
         else
         {
             ReturnsToPost++;
-            navigator.Go(bot, NextPost(bot), now);
+            navigator.Travel(bot, NextPost(bot), now);
         }
 
         state.Walking = true;
@@ -714,7 +714,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         else if (!waits && state.WaitingSince is not null)
         {
             WaitsWorked += WaitRules.ShouldWait(true, gap, treats, 0) ? 0 : 1;
-            navigator.Go(bot, ToUnity(place.Position), now);
+            navigator.Travel(bot, ToUnity(place.Position), now);
         }
 
         state.WaitingSince = waits ? now : null;
@@ -753,7 +753,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         {
             state.Way = NavMesh.SamplePosition(there + Around(4), out NavMeshHit ground, SampleRadius, NavMesh.AllAreas) ? ground.position : there;
             state.Walking = true;
-            navigator.Go(bot, state.Way, now);
+            navigator.Travel(bot, state.Way, now, leader);
         }
 
         return null;
@@ -913,7 +913,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             state.Bot.StandUp();
         }
 
-        navigator.Go(state.Bot, ToUnity(goal.Position), now);
+        navigator.Travel(state.Bot, ToUnity(goal.Position), now);
     }
 
     /// <summary>One or two bots go to a place of the player's tasks from time to time, whether the player is there or not.</summary>
@@ -1077,7 +1077,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         Vector3 goal = state.Place is { } place ? ToUnity(place.Position) + Around(state.Goal == Goal.Hunt ? HuntRadius : StrollRadius) : NextPost(bot);
         if (NavMesh.SamplePosition(goal, out NavMeshHit ground, SampleRadius, NavMesh.AllAreas))
         {
-            navigator.Go(bot, ground.position, now);
+            navigator.Travel(bot, ground.position, now);
             state.Walking = true;
         }
     }

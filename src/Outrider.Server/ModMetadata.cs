@@ -31,7 +31,7 @@ public sealed record ModMetadata : IModMetadata, IModBlazorMetadata
     public string? WWWRootUrl { get; init; }
 
     /// <summary>SIC, the control page of the server, shows a card with this link.</summary>
-    public string? HomePage { get; init; } = RaidPages.Root;
+    public string? HomePage { get; init; } = SettingsPage.Root;
 
-    public string? HomePageDescription { get; init; } = "Your raids on a map: what every bot did and why. Open or delete recordings.";
+    public string? HomePageDescription { get; init; } = "Settings: loadouts, PMC levels, and who is on each map. Export and import presets.";
 }

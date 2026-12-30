@@ -40,7 +40,7 @@ These are the gaps:
 
 ## The approach
 
-1. **Measure first.** Outrider has its own recorder. Each feature starts with a recording that shows what is missing.
+1. **Measure first.** Outrider has its own diagnostic recorder. Each feature starts with a recording that shows what is missing.
 2. **Keep what works.** The game's senses, aiming, cover shooting and item handling stay. Outrider takes over a bot for one task, such as a search, then gives it back.
 3. **Bots stay fair.** They act on what they saw or heard. PMCs may visit places of your tasks, but they are never told where you are.
 4. **One hook, one decision.** All modules share one connection to the bot's brain. One place decides which module gets the bot, so two features never pull at the same bot.
@@ -62,7 +62,7 @@ These are the gaps:
 | **Muster**, placement | Brings new PMC and scav groups during the raid, far from you and out of sight. Decides how often PMCs and scavs are enemies. **New:** some scavs behave like player scavs |
 | **Muster**, limit (**new**) | At most 25 bots at once, bosses included. Distant scavs leave the raid or are switched off until somebody comes near |
 | **Quartermaster**, loadouts (**new**) | A server part. 80% of PMCs are at your level or up to 10 above, 15% up to 10 below, 5% 11 to 20 above. They carry what traders sell at their level; scavs carry cheap gear. PMCs carry one gun, one in ten also a pistol. Bots carry at least three spare magazines per gun and 20 to 30 loose rounds |
-| **Blackbox**, recorder | Records what every bot did and why. The SPT server shows your raids at `https://127.0.0.1:6969/outrider`, on maps with floors. Changes no behaviour |
+| **Blackbox**, for testing | Off by default. Writes down every decision of every bot, to find faults. To watch your raids again on a map or in 3D, install the separate mod [Outrider 3D Replay](https://github.com/Niharkanta1/SPT.3DReplay), which records them itself |
 
 **Skill levels.** With the default setting every bot draws its own:
 
@@ -167,14 +167,16 @@ Everything about raids is in the F12 menu under Outrider. Most changes apply fro
 
 | Setting | Default | For |
 |---|---|---|
-| Modules | All on | Switch off whole parts |
+| Modules | All on, except the diagnostic recorder | Switch off whole parts |
 | Bot skill | Mixed | One level for all (Easy, Normal, Hard, VeryHard), your own sliders, or Vanilla |
 | PMCs against scavs | Balanced | How often they are enemies |
 | Fewest PMCs / scavs alive | 5 / 20 on a large map | Life in the raid against frame rate |
 | Squad style | Mixed | One style for all groups, or off |
 | PMCs leave through exits | On | |
 
-Loadouts: `config.json` in the server part, with the presets `Fair`, `Hardcore`, `Relaxed` and `Server` (change nothing). If another mod sets the level of PMCs, set `pmcLevels` to `false`; `pmcLevelBands` sets the ranges, `traderGear` whether PMCs carry what traders sell at their level, `silencersFromLevel` who may have a silencer. `leastMagazines` and `looseAmmo` set the spare ammunition of all bots, `secondGunPercent` how many PMCs have a pistol.
+Server settings: open `https://127.0.0.1:6969/outrider` while the server runs. The page changes loadouts, PMC levels and who is on each map, and exports or imports all of it as a preset file. Changes count after a restart of the server. Only the computer of the server can save.
+
+The same settings are in `config.json` in the server part, with the presets `Fair`, `Hardcore`, `Relaxed` and `Server` (change nothing). If another mod sets the level of PMCs, set `pmcLevels` to `false`; `pmcLevelBands` sets the ranges, `traderGear` whether PMCs carry what traders sell at their level, `silencersFromLevel` who may have a silencer. `leastMagazines` and `looseAmmo` set the spare ammunition of all bots, `secondGunPercent` how many PMCs have a pistol.
 
 Hot zones: seven on Interchange are built in. Add your own with the key; they go to `BepInEx\config\Outrider.hotzones.json`, where you can edit names, priorities (1 attracts most) and weights (0 turns one off). In F12, "Hot zones" chooses built-in, yours, both or none, and "Hot zone pull" how much they attract.
 
@@ -184,13 +186,13 @@ To see what bots notice, switch on "Show senses" with Ctrl+F10: it draws their f
 |---|---|
 | Ctrl+F2 | Start or stop staged fights: four USEC against four BEAR while bots ignore you (made for Factory) |
 | Ctrl+F6 | Give all bots back to the game's AI |
-| Ctrl+F7 | Mark this moment in the recording |
+| Ctrl+F7 | Mark this moment, when "Record decisions" is on |
 | Ctrl+F8 | Start or stop the scripted test |
 | Ctrl+F9 | Mark a hot zone where you stand |
 | Ctrl+F10 | Show or hide what bots near you see and hear |
-| Ctrl+F11 | Scan the map for the raid page (only Labyrinth still needs it) |
+| Ctrl+F11 | Scan the map, for drawing maps of the replay and of Paper Maps |
 
-**Found a bot that behaves oddly?** Press Ctrl+F7 next to it. After the raid, the report is in `BepInEx\Outrider\reports`.
+**Found a bot that behaves oddly?** Switch on "Record decisions" under Developer in F12, play again and press Ctrl+F7 next to it. The recording and a short report are in `BepInEx\Outrider\reports`.
 
 ## More
 

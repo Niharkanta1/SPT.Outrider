@@ -48,8 +48,8 @@ If one of the two is missing, Muster stays off and the game spawns as usual. A r
 | | Factory | Ground Zero | Reserve | Customs, Interchange, Shoreline, Woods, Lighthouse | Streets |
 |---|---:|---:|---:|---:|---:|
 | Share of a large map | 0.4 | 0.64 (0.5 before 0.19.1) | 0.9 | 1 | 1.1 |
-| Fewest PMCs alive | 2 | 3 | 5 | 5 | 6 |
-| PMCs that refills keep (0.19.6) | 2 | 4 | 6 | 6 | 7 |
+| Fewest PMCs alive | 2 | 5 (3 before 0.39.1) | 5 | 5 | 6 |
+| PMCs that refills keep (0.19.6) | 2 | 6 (4 before 0.39.1) | 6 | 6 | 7 |
 | Fewest scavs alive | 8 | 13 | 18 | 20 | 22 |
 | Most bots of all kinds | 10 | 16 | 23 | 25 | 25 |
 

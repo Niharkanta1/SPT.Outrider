@@ -35,12 +35,12 @@ internal sealed class SnapBehaviour : ICombatBehaviour
         }
 
         state.ClearSince ??= snapshot.Time;
-        if (snapshot.Protected || snapshot.Time < state.NextTry)
+        if (snapshot.Time < state.NextTry)
         {
             return null;
         }
 
-        var chance = new ShotChance(snapshot.Time - state.ClearSince.Value, bot.SinceTrigger(), snapshot.UnderFire, bot.Personality.Courage / 100, snapshot.NativeDecision);
+        var chance = new ShotChance(snapshot.Time - state.ClearSince.Value, bot.SinceTrigger(), snapshot.UnderFire, bot.Personality.Courage / 100, snapshot.NativeDecision, bot.TargetDistance());
         if (!SnapRules.ShouldShoot(chance, bot.ReactionTime) || bot.IsHealing() || bot.IsReloading() || !bot.IsWeaponReady())
         {
             return null;

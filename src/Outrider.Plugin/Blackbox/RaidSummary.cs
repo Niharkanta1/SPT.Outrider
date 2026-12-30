@@ -12,7 +12,7 @@ internal sealed record SummaryData(
     RaidStats Stats, FrameMeter Meter, PathMonitor? Paths, int MaxBacklog, long Dropped,
     IReadOnlyDictionary<string, long> Hits, TakeoverTest? Test, Overwatch? Overwatch, Navigator Navigator, DoorMap? Doors, DoorWatch? DoorWatch, FightWatch? Fights, HealRescue? Rescue,
     FallGuard? Falls, Errand? Errand, bool Practice, Magpie? Magpie, LootWatch? Loot, ScriptedTest? Script, Muster? Muster,
-    IReadOnlyList<string> TurnedOff, bool Truncated, Sleepers? Sleepers, (long Frames, double MsPerFrame) Senses, WoundWatch? Wounds, StepWatch? Steps, ShotAlarm? Alarm, StagedFights? Staged, int? Unseen, FriendlyFire? Friends);
+    IReadOnlyList<string> TurnedOff, bool Truncated, Sleepers? Sleepers, (long Frames, double MsPerFrame) Senses, WoundWatch? Wounds, StepWatch? Steps, ShotAlarm? Alarm, StagedFights? Staged, int? Unseen, FriendlyFire? Friends, HeadAim? Heads);
 
 /// <summary>Writes a short Markdown summary per raid and adds one line to the benchmark table.</summary>
 internal static class RaidSummary
@@ -20,13 +20,17 @@ internal static class RaidSummary
     private const string BenchmarkHeader =
         "raid,version,map,role,modules,seconds,frames,bots_avg,bots_max,frame_ms_avg,frame_ms_p95,outrider_ms_avg,outrider_ms_p95,outrider_ms_max,brains_ms_avg,brains_ms_p95,bytes_per_frame,process_mb";
 
-    public static void Write(SummaryData raid, ManualLogSource log)
+    public static void Write(SummaryData raid, ManualLogSource log, bool final = true)
     {
         try
         {
             string file = Path.Combine(OutputFolder.Reports, raid.Name + ".md");
             File.WriteAllText(file, Build(raid));
-            AppendBenchmark(raid);
+            if (final)
+            {
+                AppendBenchmark(raid);
+            }
+
             log.LogInfo($"[Report] {file}");
         }
         catch (Exception error)
@@ -156,6 +160,9 @@ internal static class RaidSummary
             var retreats = fights.Shelter.Runs.Where(run => run.Kind == ShelterKind.Retreat).ToArray();
             Row("Retreat", retreats.Length, retreats.Count(run => run.Helped > 0 || run.Reloaded), $"good: healed or reloaded; fought on because there was nothing to treat or reload: {fights.Shelter.NothingToDo}");
             Row("Shoot at once", fights.Snap.Started, fights.Snap.Fired, $"good: fired; instead of {List(fights.Snap.Before)}; ended: {List(fights.Snap.Ends)}");
+            AngleBehaviour angle = fights.Angle;
+            int seen = angle.Ends.GetValueOrDefault("saw the target");
+            Row("Work a corner", angle.Started, seen, $"good: saw the target with the gun up; held the angle first {angle.Held}; left to the game, no way and nothing to aim at {angle.NoWay}; bursts before it saw anybody {angle.Bursts}; ended: {List(angle.Ends)}");
             PushBehaviour push = fights.Push;
             Row("Push a weak enemy", push.Started, push.Good, $"good: saw the target or got close; used: {List(push.Chances)}; left alone {push.Declined}; ended: {List(push.Ends)}");
             Row("Player scavs with the skills of PMCs", fights.Characters.PlayerScavs, fights.Characters.PlayerScavs, "");
@@ -181,11 +188,18 @@ internal static class RaidSummary
         if (raid.Steps is { } steps)
         {
             Row("Calm bots hear your steps", steps.Heard, steps.Heard, FormattableString.Invariant($"{steps.Bots} bots; {steps.Distances.Average:F0} m away on average"));
+            var chases = raid.Overwatch?.Search.Searches.Where(search => search.Heard).ToList() ?? [];
+            Row("Go after your steps", chases.Count, chases.Count(search => search.Ended == "saw the target"), $"good: saw the target; bots that had lost their enemy heard steps {steps.HeardInFight} times");
         }
 
         if (raid.Wounds is { } wounds)
         {
             Row("Fight on with a light wound", wounds.Postponed + wounds.Stopped, wounds.Postponed + wounds.Stopped, $"not begun {wounds.Postponed}, stopped {wounds.Stopped}; what became of treatments in a fight is in the recording");
+        }
+
+        if (raid.Heads is { } heads)
+        {
+            Row("Aim for the head", heads.Choices.All, heads.Choices.Head, $"choices of bosses and skilled PMCs; aim on the head in {heads.Aims.Head} of {heads.Aims.All} looks after such a choice; bullets that hit the head: {string.Join(", ", heads.Hits.Select(pair => $"{pair.Key} {pair.Value.Head} of {pair.Value.All}"))}");
         }
 
         if (raid.Friends is { } friends)
@@ -204,6 +218,8 @@ internal static class RaidSummary
         {
             Row("PMCs reach a busy place", (int)errand.BusyAfter.Count, (int)errand.BusyAfter.Count, $"groups; {errand.BusyAfter.Average:F0} s after they came on average, {errand.BusyAfter.Max:F0} s at most; hot zones, richest loot, homes of bosses");
             Row("Members go after their leader", errand.CatchUps, errand.CatchUps, $"calm members are {errand.Gaps.Average:F0} m from their leader on average");
+            (int looks, int running) = raid.Navigator.Travels;
+            Row("PMCs run on their way", looks, running, FormattableString.Invariant($"looks at calm PMCs on Outrider's ways, 10 a second; running {100f * running / Math.Max(1, looks):F0} %; stamina {raid.Navigator.Stamina.Average * 100:F0} % on average"));
             Row("Leaders wait for members", errand.Waits, errand.WaitsWorked, $"good: everybody was close again; {errand.WaitSeconds:F0} s in all");
             Row("Trips", errand.Trips, errand.Reached, $"good: got there; no way {errand.Unreachable}; asleep {errand.Asleep}; went on early, nothing left to loot {errand.CutShort}");
             var tasks = errand.Places.Where(place => place.Kind == PlaceKind.PlayerTask).ToArray();

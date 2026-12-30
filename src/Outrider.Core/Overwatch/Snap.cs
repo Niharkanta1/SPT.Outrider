@@ -4,7 +4,8 @@ namespace Outrider.Core;
 /// <param name="ClearFor">Seconds since the line became clear.</param>
 /// <param name="SinceShot">Seconds since the bot last pulled the trigger.</param>
 /// <param name="Courage">0 to 1.</param>
-public readonly record struct ShotChance(float ClearFor, float SinceShot, bool UnderFire, float Courage, string? Decision);
+/// <param name="Distance">Metres to the enemy.</param>
+public readonly record struct ShotChance(float ClearFor, float SinceShot, bool UnderFire, float Courage, string? Decision, float Distance = 1000);
 
 /// <summary>
 /// The game's bots can look straight at an enemy without shooting: its actions for holding a position, walking and running
@@ -33,6 +34,10 @@ public static class SnapRules
     private const string FromCover = "shootFromCover";
     private const float Leaning = 1.2f;
 
+    /// <summary>The game runs up to an enemy in full view without a shot. Far away that is an attack, close by it is suicide.</summary>
+    private const string Charges = "runToEnemy";
+    private const float ChargesFrom = 30;
+
     /// <summary>Native actions that never shoot.</summary>
     private static readonly string[] Idle =
         ["holdPosition", "goToEnemy", "goToCoverPoint", "goToCoverPointTactical", "goToPoint", "goToPointTactical", "search", "standBy", "followerPatrol", "simplePatrol", "peaceLook"];
@@ -52,6 +57,11 @@ public static class SnapRules
         if (decision == FromCover)
         {
             return chance.ClearFor >= reactionTime + Leaning && chance.SinceShot >= WalkQuiet;
+        }
+
+        if (decision.StartsWith(Charges, StringComparison.Ordinal))
+        {
+            return chance.Distance <= ChargesFrom;
         }
 
         // Under fire, or for a timid bot, cover comes first.

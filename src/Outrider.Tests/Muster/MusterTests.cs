@@ -153,7 +153,8 @@ public sealed class MusterTests
 
     [Theory]
     [InlineData("Interchange", 5, 6)]
-    [InlineData("Sandbox", 3, 4)]
+    [InlineData("Sandbox", 5, 6)]
+    [InlineData("Sandbox_high", 5, 6)]
     [InlineData("factory4_day", 2, 2)]
     public void OnePmcMoreThanTheLeastLivesExceptOnTheSmallestMap(string map, int least, int kept)
     {
@@ -340,7 +341,7 @@ public sealed class MusterTests
 
     [Theory]
     [InlineData("factory4_day", 2, 8)]
-    [InlineData("sandbox", 3, 13)]
+    [InlineData("sandbox", 5, 13)]
     [InlineData("rezervbase", 5, 18)]
     [InlineData("Woods", 5, 20)]
     [InlineData("TarkovStreets", 6, 22)]

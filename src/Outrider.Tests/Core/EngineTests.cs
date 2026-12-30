@@ -174,6 +174,15 @@ public class DecisionEngineTests
     }
 
     [Fact]
+    public void ProtectedBotsAreTakenOnlyForADuelWithAnEnemy()
+    {
+        ActivityRequest duel = Make.Fight with { Duel = true };
+        Assert.Equal(LeaseChange.None, Run(Make.Bot() with { Protected = true }, duel).Change);
+        Assert.Equal(LeaseChange.Grant, Run(Make.Bot(enemy: true) with { Protected = true }, duel).Change);
+        Assert.Equal(LeaseChange.Release, Run(Make.Bot() with { Protected = true }, duel).Change);
+    }
+
+    [Fact]
     public void AnEnemyEndsEverythingExceptCombat()
     {
         Run(Make.Bot(), Make.Loot);

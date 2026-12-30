@@ -34,6 +34,10 @@ public static class SearchRules
     /// <summary>Native actions that should not be interrupted.</summary>
     private static readonly string[] Busy = ["heal", "reload", "shoot", "suppress", "grenade", "lay", "dogFight", "run", "stationary"];
 
+    /// <summary>Scavs lose patience sooner and come in greater numbers: alone and one by one they are no threat.</summary>
+    public static SearchSettings For(BotGroup group, SearchSettings own) =>
+        group != BotGroup.Scav ? own : own with { Patience = own.Patience / 2, Pause = own.Pause / 2, SearchersPerTarget = Math.Max(4, own.SearchersPerTarget) };
+
     public static bool IsBusy(string? decision) =>
         decision is not null && Busy.Any(word => decision.Contains(word, StringComparison.OrdinalIgnoreCase));
 

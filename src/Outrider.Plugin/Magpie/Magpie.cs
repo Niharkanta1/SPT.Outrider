@@ -154,7 +154,7 @@ internal sealed class Magpie(Navigator navigator, LootPace pace) : IBotModule
         state.Ended = null;
         state.Searching = false;
         state.Deadline = now + Settings.LongestWalk;
-        navigator.Go(bot, state.Kill.Body.Position, now);
+        navigator.Travel(bot, state.Kill.Body.Position, now);
     }
 
     public string? Tick(BotHandle bot, float now)

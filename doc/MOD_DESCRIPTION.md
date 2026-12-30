@@ -10,7 +10,7 @@
 | Category | Bots |
 | Source code | https://github.com/Niharkanta1/SPT.Outrider |
 | License | MIT |
-| Version | 0.38.4 |
+| Version | 0.42.1 |
 | SPT version | `~5.0.0` |
 | Fika | Compatible (the AI runs on the host or headless) |
 | Dependencies | None |
@@ -63,13 +63,6 @@ It is **one standalone mod**. You don't need BigBrain, Waypoints or a separate s
 - They carry the guns, ammunition and armour that traders sell at their level. No silenced meta guns at level 4
 - At least three spare magazines per gun, as far as there is room
 
-**Recorder (Blackbox)**
-- Records each raid and shows it in your browser: play it back on a map with every bot, a kill list, a heatmap, and the gear, skills and decisions of each bot
-- Maps with floors for every location except Labyrinth, realistic or drawn on paper
-- Shows exits, minefields and sniper zones
-- List of all your raids. Select the ones you no longer want and delete them
-- Small files, about 2 to 5 MB per raid. Only the last 10 recordings are kept, and you can change that number
-
 ## Requirements
 
 - SPT 5.0
@@ -100,26 +93,24 @@ Press **F12** in the game and open **DeadW0Lf-Outrider**. Most changes count fro
 | Fewest scavs alive | 20 on large maps |
 | Most bots alive | 25 |
 
-Loadouts, PMC levels, boss chances and the number of PMCs per map are in `SPT_Runtime\user\mods\Outrider\config.json`. Every setting is explained there. Restart the server after a change.
+Loadouts, PMC levels, boss chances and the number of PMCs per map have their own page. While the server runs, open `https://127.0.0.1:6969/outrider`, or choose **Outrider** on the server's page. The browser warns about the certificate, because the SPT server makes its own.
+
+- **Export preset** saves all these settings in one small file that you can share
+- **Import preset** loads such a file. Look at it, then press **Save**
+- Restart the server after a change
+
+You can save only on the computer of the server. The same settings are in `SPT_Runtime\user\mods\Outrider\config.json`, each with an explanation.
 
 | Key | Action |
 |---|---|
 | Ctrl+F6 | Give all bots back to the game's AI |
-| Ctrl+F7 | Mark this moment in the recording |
 | Ctrl+F9 | Mark a hot zone where you stand |
 | Ctrl+F10 | Show what bots near you see and hear |
-| Ctrl+F11 | Scan the map for the raid page (not needed for maps that come with the mod) |
-
-## Your raids in the browser
-
-While the SPT server runs, open its page, `https://127.0.0.1:6969`, and choose **Outrider**, or go straight to `https://127.0.0.1:6969/outrider`. The browser warns about the certificate, because the SPT server makes its own. You can delete raids only on the computer of the server.
-
-The maps come with the mod. Only Labyrinth has none yet: press **Ctrl+F11** there once during a raid and stand still for about a minute.
 
 ## Goes well with
 
 - **Paper Maps**: a worn paper map in the raid, on the M key
-- **Outrider 3D Replay**: the raids that Outrider records, in 3D
+- **Outrider 3D Replay**: records your raids and shows them again in the browser, on a map or in 3D, with what each bot was doing
 
 Both are separate mods, and Outrider does not need them.
 
@@ -137,8 +128,8 @@ When Outrider finds another mod for bot combat, looting, quests, spawns or loado
 
 ## Reporting a problem
 
-Press Ctrl+F7 when a bot behaves oddly. After the raid, send me the report from `BepInEx\Outrider\reports` and `BepInEx\LogOutput.log`, with the map and what you saw.
+Switch on "Record decisions" under Developer in F12, play again, and press Ctrl+F7 when a bot behaves oddly. After the raid, send me the files from `BepInEx\Outrider\reports` and `BepInEx\LogOutput.log`, with the map and what you saw.
 
 ## Privacy
 
-Outrider sends nothing over the internet. All recordings stay on your computer.
+Outrider sends nothing over the internet.

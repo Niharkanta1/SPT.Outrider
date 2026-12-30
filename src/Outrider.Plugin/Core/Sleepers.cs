@@ -8,7 +8,7 @@ namespace Outrider.Plugin;
 /// Stops ordinary scavs that nobody can meet soon: the game's own pause for their AI, and their body is switched off.
 /// They wake at the same place long before a player or a PMC is there.
 /// </summary>
-internal sealed class Sleepers(IReadOnlyDictionary<int, BotHandle> bots, IReadOnlyList<Vector3> players, Func<IReadOnlyList<(Vec3 From, Vec3 Direction)>> aims, Action<BotHandle, string> release)
+internal sealed class Sleepers(IReadOnlyDictionary<int, BotHandle> bots, IReadOnlyList<Vector3> players, Func<IReadOnlyList<(Vec3 From, Vec3 Direction)>> aims, Func<bool> isWatching, Action<BotHandle, string> release)
 {
     private const float Interval = 1;
     private const float AimInterval = 0.2f;
@@ -21,6 +21,8 @@ internal sealed class Sleepers(IReadOnlyDictionary<int, BotHandle> bots, IReadOn
     private readonly Dictionary<int, float> _awakeUntil = [];
     private float _next;
     private float _nextAim;
+    private float _nextWatch;
+    private bool _allowed = true;
 
     public int Times { get; private set; }
 
@@ -50,8 +52,23 @@ internal sealed class Sleepers(IReadOnlyDictionary<int, BotHandle> bots, IReadOn
 
     public void Update(float now)
     {
+        if (now >= _nextWatch)
+        {
+            _nextWatch = now + AimInterval;
+            _allowed = SleepRules.MaySleep(players.Count, isWatching());
+            if (!_allowed && Count > 0)
+            {
+                WakeAll();
+            }
+        }
+
+        if (!_allowed)
+        {
+            return;
+        }
+
         WakeAimedAt(now);
-        if (now < _next || players.Count == 0)
+        if (now < _next)
         {
             return;
         }
@@ -76,7 +93,8 @@ internal sealed class Sleepers(IReadOnlyDictionary<int, BotHandle> bots, IReadOn
             }
 
             Vector3 position = bot.Position();
-            bool sleep = !bot.Wanders && SleepRules.ShouldSleep(bot.Asleep, Nearest(position, players), Nearest(position, _travellers));
+            // The game cannot make a corpse from a body that is switched off.
+            bool sleep = !bot.Wanders && !bot.IsBleeding() && SleepRules.ShouldSleep(bot.Asleep, Nearest(position, players), Nearest(position, _travellers));
             if (bot.Asleep && !sleep)
             {
                 Wake(bot);

@@ -58,6 +58,7 @@ internal sealed class Characters(PluginSettings settings, IReadOnlyDictionary<st
         Profiles[personality.Profile] = Profiles.GetValueOrDefault(personality.Profile) + 1;
         SkillLevel? level = DifficultyRules.LevelFor(_preset, _shares, bot.MindType, _deadlyBosses, Dice.Roll(_seed, bot.Id, 10));
         level = casting.TryGetValue(bot.ProfileId, out FightTeam? team) ? team.Level : level;
+        bot.Rank = level;
         if (level is { } drawn)
         {
             Levels[(bot.Group, drawn)] = Levels.GetValueOrDefault((bot.Group, drawn)) + 1;
@@ -81,8 +82,9 @@ internal sealed class Characters(PluginSettings settings, IReadOnlyDictionary<st
             list.Add((values, state.Gear));
         }
 
-        record(new CharacterRecord(now, bot.Id, personality.Profile.ToString(), personality.Aggression, personality.Courage,
-            personality.Composure, personality.Persistence, skill, before, after, level, state.Gear.Headset, state.Gear.Zoom));
+        bot.Description = new CharacterRecord(now, bot.Id, personality.Profile.ToString(), personality.Aggression, personality.Courage,
+            personality.Composure, personality.Persistence, skill, before, after, level, state.Gear.Headset, state.Gear.Zoom);
+        record(bot.Description);
     }
 
     /// <summary>Worse aim under fire, for as long as the bot's composure decides. Vanilla leaves the aim alone.</summary>

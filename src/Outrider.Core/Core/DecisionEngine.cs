@@ -66,7 +66,7 @@ public sealed class DecisionEngine(EngineSettings settings)
     /// <returns>Why the native brain must have the bot, or null.</returns>
     private static string? Block(in BotSnapshot bot, Lease? held, ActivityRequest wanted)
     {
-        if (bot.Protected)
+        if (bot.Protected && !(wanted.Duel && bot.HasEnemy))
         {
             return "protected bot type";
         }

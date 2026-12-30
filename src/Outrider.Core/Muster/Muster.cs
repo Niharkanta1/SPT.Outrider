@@ -41,7 +41,8 @@ public sealed record MapPlan(int LeastPmcs, int LeastScavs, int MostBots, float 
             return null;
         }
 
-        int pmcs = Share(settings.LeastPmcs);
+        // Ground Zero is small but gets the PMCs of a large map: with fewer, a player could go a whole raid without meeting one.
+        int pmcs = map.StartsWith("sandbox", StringComparison.OrdinalIgnoreCase) ? settings.LeastPmcs : Share(settings.LeastPmcs);
         int scavs = Share(settings.LeastScavs);
         return new MapPlan(pmcs, scavs, Math.Min(Share(settings.MostBots), settings.MostBots), distance);
 

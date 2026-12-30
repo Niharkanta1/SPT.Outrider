@@ -271,7 +271,7 @@ Spawn control is out of scope for 1.0 and planned for 1.1 (FR-029).
 
 - Record snapshots, scores, actions, leases, and failures to a size-limited file.
 - Replay recordings offline with different settings and compare decisions.
-- Generate a readable per-bot report that flags likely problems.
+- Write a short report per raid. Watching raids again belongs to the mod Outrider 3D Replay (0.42.0).
 - Audit patch targets before launch and deploy to game and headless installs.
 - Work alongside Dynamic Maps and Satellite without requiring either.
 

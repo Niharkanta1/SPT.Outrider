@@ -8,7 +8,8 @@ namespace Outrider.Plugin;
 /// Moves the bots that modules control. Searches at most one path per frame, frees bots that stop
 /// getting anywhere, and gives up after a limited number of tries.
 /// </summary>
-internal sealed class Navigator(DangerMap dangers)
+/// <param name="runShare">Percent of the time on a calm way that PMCs run.</param>
+internal sealed class Navigator(DangerMap dangers, int runShare = 0)
 {
     private const float StepAsideDistance = 1.5f;
     private const float SampleRadius = 1;
@@ -26,8 +27,16 @@ internal sealed class Navigator(DangerMap dangers)
     /// <summary>A run ends at an exact place, such as behind a wall.</summary>
     private static readonly JourneySettings RunSettings = new(ArrivalDistance: 1);
     private readonly Dictionary<int, Trip> _trips = [];
+    private readonly Dictionary<int, Pace> _paces = [];
+    private readonly PaceSettings _pace = new(runShare);
     private readonly Queue<Trip> _searches = new();
     private readonly NavMeshPath _path = new();
+
+    /// <summary>Looks at calm PMCs on their way, and how many found them running.</summary>
+    public (int All, int Running) Travels { get; private set; }
+
+    /// <summary>Stamina of calm PMCs on their way, 0 to 1.</summary>
+    public SampleStats Stamina { get; } = new();
 
     public Dictionary<JourneyResult, int> Results { get; } = [];
 
@@ -50,6 +59,11 @@ internal sealed class Navigator(DangerMap dangers)
     public void Go(BotHandle bot, Vector3 goal, float now, bool run = false) =>
         _trips[bot.Id] = new Trip(bot, goal, new Journey(BotHandle.ToCore(bot.Position()), BotHandle.ToCore(goal), now, run ? RunSettings : Settings), run);
 
+    /// <summary>A calm way: PMCs run a part of it. Replaces any earlier goal of this bot.</summary>
+    /// <param name="leader">Whom the bot follows, if anybody.</param>
+    public void Travel(BotHandle bot, Vector3 goal, float now, BotHandle? leader = null) =>
+        _trips[bot.Id] = new Trip(bot, goal, new Journey(BotHandle.ToCore(bot.Position()), BotHandle.ToCore(goal), now, Settings), false) { Travels = true, Leader = leader };
+
     /// <summary>Call about ten times a second for a bot with a goal.</summary>
     public (JourneyResult Result, int Recoveries, int Stages) Follow(BotHandle bot, float now)
     {
@@ -71,6 +85,11 @@ internal sealed class Navigator(DangerMap dangers)
             }
         }
 
+        else if (trip.Travels && runShare > 0)
+        {
+            KeepPace(bot, trip, atDoor, now);
+        }
+
         switch (trip.Journey.Tick(now, BotHandle.ToCore(bot.Position()), atDoor))
         {
             case JourneyOrder.Search:
@@ -90,8 +109,65 @@ internal sealed class Navigator(DangerMap dangers)
         return (trip.Journey.Result, trip.Journey.Recoveries, trip.Journey.Stages);
     }
 
-    /// <summary>Forgets the goal. Does not touch the bot, which may already be gone.</summary>
-    public void Cancel(BotHandle bot) => _trips.Remove(bot.Id);
+    private void KeepPace(BotHandle bot, Trip trip, bool atDoor, float now)
+    {
+        if (BotTypes.GroupOf(bot.MindType) != BotGroup.Pmc)
+        {
+            return;
+        }
+
+        if (!_paces.TryGetValue(bot.Id, out Pace? pace))
+        {
+            _paces.Add(bot.Id, pace = new Pace(_pace, () => UnityEngine.Random.value));
+        }
+
+        // Near an enemy a bot walks with its weapon ready, unless it only wants to get out.
+        bool calm = !bot.HasEnemy() || (bot.GoesHome && !bot.SeesEnemy());
+        float left = Vector3.Distance(bot.Position(), trip.Goal);
+        bool keepsUp = trip.Leader is { } leader && leader.IsAlive() && (left > FollowRules.FallsBehind || leader.IsRunning());
+        float stamina = bot.StaminaLeft();
+        if (calm && pace.Tick(now, stamina, left, keepsUp) && !atDoor)
+        {
+            bot.KeepRunning();
+        }
+        else
+        {
+            bot.StopRunning();
+        }
+
+        if (calm)
+        {
+            Travels = (Travels.All + 1, Travels.Running + (bot.IsRunning() ? 1 : 0));
+            Stamina.Add(stamina);
+        }
+    }
+
+    /// <summary>Forgets the goal. The bot may already be gone.</summary>
+    public void Cancel(BotHandle bot)
+    {
+        if (_trips.Remove(bot.Id, out Trip? trip) && trip.Travels && runShare > 0 && bot.IsAlive())
+        {
+            bot.StopRunning();
+        }
+    }
+
+    /// <summary>Whether one search finds the whole way, no longer than this. For short ways in a fight, where trying costs seconds.</summary>
+    public bool CanWalk(Vector3 from, Vector3 to, float longest)
+    {
+        if (!NavMesh.CalculatePath(from, to, NavMesh.AllAreas, _path) || _path.status != NavMeshPathStatus.PathComplete)
+        {
+            return false;
+        }
+
+        var corners = _path.corners;
+        float length = 0;
+        for (int i = 1; i < corners.Length; i++)
+        {
+            length += Vector3.Distance(corners[i - 1], corners[i]);
+        }
+
+        return length <= longest;
+    }
 
     public void EveryFrame(float now)
     {
@@ -201,6 +277,10 @@ internal sealed class Navigator(DangerMap dangers)
     private sealed record Trip(BotHandle Bot, Vector3 Goal, Journey Journey, bool Run)
     {
         public Vector3? Next { get; set; }
+
+        public bool Travels { get; init; }
+
+        public BotHandle? Leader { get; init; }
 
         /// <summary>Searches in a row that failed although a way was planned.</summary>
         public int Failures { get; set; }

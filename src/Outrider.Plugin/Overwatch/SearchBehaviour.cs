@@ -10,6 +10,7 @@ internal sealed class SearchBehaviour(Navigator navigator) : ICombatBehaviour
 {
     private const float CheckInterval = 0.5f;
     private const float PauseAfterContact = 5;
+    private const float PauseBeforeChase = 2;
     private const float SampleRadius = 2;
     private const float Beyond = 10;
     private const float GlanceTime = 0.8f;
@@ -35,16 +36,20 @@ internal sealed class SearchBehaviour(Navigator navigator) : ICombatBehaviour
         }
 
         if (snapshot.EnemyVisible || snapshot.UnderFire || snapshot.Protected
-            || snapshot.Time < state.NextTry || SearchRules.IsBusy(snapshot.NativeDecision))
+            || SearchRules.IsBusy(snapshot.NativeDecision)
+            || snapshot.Time < (PursuitRules.IsFresh(bot.Heard, snapshot.Time) ? Math.Min(state.NextTry, state.NextChase) : state.NextTry))
         {
             return null;
         }
 
-        state.NextTry = snapshot.Time + CheckInterval;
-        if (bot.ReadKnowledge(snapshot.Time) is not { } known
+        // The pause after a search stays, so that only steps can end it early.
+        state.NextTry = Math.Max(state.NextTry, snapshot.Time + CheckInterval);
+        state.NextChase = snapshot.Time + CheckInterval;
+        SearchSettings settings = SearchRules.For(bot.Group, bot.Personality.Search);
+        if (Read(bot, snapshot.Time) is not { } known
             || bot.Health() < HealthToSearch
             || known.Believed.DistanceTo(bot.Home) > bot.SearchLimit
-            || !SearchRules.ShouldStart(known, snapshot.Position, bot.Personality.Search)
+            || !((state.Chases = PursuitRules.ShouldFollow(known, bot.Heard, snapshot.Position, snapshot.Time, settings)) || SearchRules.ShouldStart(known, snapshot.Position, settings))
             || IsSearchedByOthers(bot, known.Enemy)
             || !NavMesh.SamplePosition(BotHandle.ToUnity(known.Believed), out NavMeshHit ground, SampleRadius, NavMesh.AllAreas))
         {
@@ -55,6 +60,9 @@ internal sealed class SearchBehaviour(Navigator navigator) : ICombatBehaviour
         state.Ground = ground.position;
         return "search for lost target";
     }
+
+    private static KnowledgeRecord? Read(BotHandle bot, float now) =>
+        bot.ReadKnowledge(now) is { } known ? PursuitRules.Merge(known, bot.Heard, now) : null;
 
     private string? WantsRemembered(BotHandle bot, State state, in BotSnapshot snapshot)
     {
@@ -71,6 +79,7 @@ internal sealed class SearchBehaviour(Navigator navigator) : ICombatBehaviour
             return null;
         }
 
+        state.Chases = false;
         float age = snapshot.Time - contact.Since;
         state.Known = new KnowledgeRecord(snapshot.Time, bot.Id, contact.Enemy, contact.Human, "NotVisible", true, age, age, contact.Place, contact.Place, snapshot.NativeDecision);
         state.Ground = ground.position;
@@ -78,7 +87,7 @@ internal sealed class SearchBehaviour(Navigator navigator) : ICombatBehaviour
     }
 
     private bool IsSearchedByOthers(BotHandle bot, int enemy) =>
-        _states.Values.Count(other => other.Search?.Target == enemy) >= bot.Personality.Search.SearchersPerTarget;
+        _states.Values.Count(other => other.Search?.Target == enemy) >= SearchRules.For(bot.Group, bot.Personality.Search).SearchersPerTarget;
 
     public string? Interruption(BotHandle bot, in BotSnapshot snapshot) =>
         snapshot.EnemyVisible ? "saw the target"
@@ -91,7 +100,7 @@ internal sealed class SearchBehaviour(Navigator navigator) : ICombatBehaviour
     {
         State state = _states[bot.Id];
         KnowledgeRecord known = state.Known!;
-        state.Search = new Search(bot.Id, bot.BotType, known.Enemy, known.Human, now, known.SinceGroup, BotHandle.ToCore(bot.Position()).DistanceTo(known.Believed));
+        state.Search = new Search(bot.Id, bot.BotType, known.Enemy, known.Human, now, known.SinceGroup, BotHandle.ToCore(bot.Position()).DistanceTo(known.Believed)) { Heard = state.Chases };
         Searches.Add(state.Search);
         state.CheckedBefore = 0;
         bot.TryReload(ReloadBelow);
@@ -151,7 +160,8 @@ internal sealed class SearchBehaviour(Navigator navigator) : ICombatBehaviour
         }
 
         bool contact = search.Ended is "saw the target" or "under fire" or "another target";
-        state.NextTry = now + (contact ? PauseAfterContact : bot.Personality.Search.Pause);
+        state.NextTry = now + (contact ? PauseAfterContact : SearchRules.For(bot.Group, bot.Personality.Search).Pause);
+        state.NextChase = now + PauseBeforeChase;
         state.Search = null;
         state.Plan = null;
         state.Walking = false;
@@ -204,8 +214,8 @@ internal sealed class SearchBehaviour(Navigator navigator) : ICombatBehaviour
     /// <summary>Starts over when the game's own senses or the group give a newer place.</summary>
     private static void LearnMore(State state, BotHandle bot, float now)
     {
-        if (state.Search!.Restarts < MaxRestarts
-            && bot.ReadKnowledge(now) is { } known
+        if ((state.Search!.Restarts < MaxRestarts || PursuitRules.IsFresh(bot.Heard, now))
+            && Read(bot, now) is { } known
             && known.Believed.DistanceTo(state.Believed) >= bot.Personality.Search.NewPlace
             && NavMesh.SamplePosition(BotHandle.ToUnity(known.Believed), out NavMeshHit ground, SampleRadius, NavMesh.AllAreas))
         {
@@ -236,6 +246,9 @@ internal sealed class SearchBehaviour(Navigator navigator) : ICombatBehaviour
         public int Bot { get; } = bot;
 
         public string BotType { get; } = botType;
+
+        /// <summary>Steps of its enemy made it set off.</summary>
+        public bool Heard { get; init; }
 
         public int Target { get; } = target;
 
@@ -271,7 +284,9 @@ internal sealed class SearchBehaviour(Navigator navigator) : ICombatBehaviour
         public bool Walking;
         public int CheckedBefore;
         public int Glance;
+        public bool Chases;
         public float NextTry;
+        public float NextChase;
         public float NextKnowledge;
         public float NextGlance;
     }

@@ -10,7 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Outrider.Core\Outrider.Core.csproj" />
     <None Include="config.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="maps\**;maps-paper\**" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="settings.html" LogicalName="settings.html" />
   </ItemGroup>
 
   <ItemGroup>

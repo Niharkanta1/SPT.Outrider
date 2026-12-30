@@ -10,6 +10,7 @@ namespace Outrider.Plugin;
 /// </summary>
 internal sealed class GuardBehaviour(Navigator navigator, CoverMap covers, IReadOnlyDictionary<int, BotHandle> bots) : ICombatBehaviour
 {
+    private const float LongestWay = 40;
     private const float CheckInterval = 0.4f;
     private const float RetryAfterNoPlace = 4;
     private const float EyeHeight = 1.5f;
@@ -27,7 +28,7 @@ internal sealed class GuardBehaviour(Navigator navigator, CoverMap covers, IRead
     /// <summary>The friend finished, or the guard saw the enemy coming.</summary>
     public int Good { get; private set; }
 
-    /// <summary>Times a friend needed a guard and no place near it has a view.</summary>
+    /// <summary>Times a friend needed a guard and no place near it has a view and a way to it.</summary>
     public int NoPlace { get; private set; }
 
     public Dictionary<string, int> Ends { get; } = [];
@@ -56,6 +57,11 @@ internal sealed class GuardBehaviour(Navigator navigator, CoverMap covers, IRead
         Vector3 place = bot.Position();
         bool sees = snapshot.Position.DistanceTo(BotHandle.ToCore(friend.Position())) <= Settings.PostWithin && HasView(place, threat);
         CustomNavigationPoint? post = sees && bot.InCover() ? null : FindPost(bot, snapshot.Position, BotHandle.ToCore(friend.Position()), threat);
+        if (post is not null && !navigator.CanWalk(place, post.Position, LongestWay))
+        {
+            post = null;
+        }
+
         if (post is null && !sees)
         {
             NoPlace++;

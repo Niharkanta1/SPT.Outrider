@@ -17,7 +17,6 @@ internal sealed class PluginSettings
         Module(ModuleId.Magpie, true, "Looting. Bots search the bodies of those they killed and sometimes others, and looting takes a realistic time. The game's own looting goes on in any case. Takes effect in the next raid.");
         Module(ModuleId.Errand, true, "Objectives. PMCs loot, do tasks and hunt; scavs guard, roam a little and rarely change place. Takes effect in the next raid.");
         Module(ModuleId.Muster, true, "Bot placement. Brings new PMC and scav groups later in the raid, far from you and out of sight. The game itself still fills the map at the start. Not on the Lab and other special maps. Takes effect in the next raid.");
-        Module(ModuleId.Blackbox, true, "Records what every bot does, for the raid report. Changes no behaviour. Takes effect in the next raid.");
 
         Difficulty = config.Bind("Difficulty", "Bot skill", DifficultyPreset.Mixed,
             "How well bots see, react and shoot. Mixed: every bot draws its own level, in the shares below. Easy to VeryHard: all scavs and PMCs at that level. Custom: all scavs and PMCs exactly as the sliders below. Vanilla: the game's own values, untouched. Needs Overwatch. Takes effect in the next raid.");
@@ -46,6 +45,8 @@ internal sealed class PluginSettings
         SquadStyle = config.Bind("Squads", "Squad style", SquadChoice.Mixed,
             "The character of a group of two or more. Mixed: every group draws its own. Raiders push hard, Operators are calm and go round your side, Ghosts avoid fights, Rookies are loud and disorderly, Regulars are balanced. Off: every bot is itself. Needs Overwatch. Takes effect in the next raid.");
         Push = config.Bind("Modules", "Push weak enemies", true, "Bots run from cover to cover towards an enemy that reloads, heals, is badly hurt or stands alone against three. Bold ones do it more often. Part of Overwatch. Takes effect in the next raid.");
+        Corners = config.Bind("Modules", "Work corners", true, "Bosses, their guards and skilled PMCs no longer run round a corner at you. They hold the angle, or come round with the gun up and shoot a moment before they see you. Needs a difficulty other than Vanilla. Part of Overwatch. Takes effect in the next raid.");
+        HeadShots = Percent("Difficulty", "Bosses aim for the head, percent", 50, "How often bosses, their guards and other elites aim for the head when they see it. Very hard PMCs do it four fifths as often, hard ones half as often, others and scavs never. 0: as the game likes. Takes effect in the next raid.");
         Flank = config.Bind("Squads", "Go round the side", true, "While one member of a group keeps you busy, another one comes from the side. Needs a squad style. Takes effect in the next raid.");
         Leave = config.Bind("Objectives", "PMCs leave through exits", true,
             "PMCs and player scavs go to an open exit in the later part of the raid, wait there and are gone, like players. New groups then come as set under Placement. Takes effect in the next raid.");
@@ -62,12 +63,13 @@ internal sealed class PluginSettings
         GoalLoot = Percent("Objectives", "PMCs go looting, percent", 40, "How often a PMC sets out for a place with loot, mostly rich ones and those in hot zones. The three shares need not add up to 100. Takes effect in the next raid.");
         GoalQuest = Percent("Objectives", "PMCs go questing, percent", 50, "How often a PMC sets out for a place that belongs to a task.");
         GoalHunt = Percent("Objectives", "PMCs go hunting, percent", 10, "How often a single PMC sets out for airdrops, homes of bosses and the richest places. Groups do it twice as often. PMCs with a sniper rifle also watch from high places.");
+        PmcRun = Percent("Objectives", "PMCs run on their way, percent", 50, "How much of the time calm PMCs run on longer ways. They keep a reserve of stamina and walk near doors, the goal and enemies, so the real share is a little lower. 0: they walk. Takes effect in the next raid.");
         ScavRoam = Percent("Objectives", "Scavs roam and loot, percent", 20, "How often a scav strolls and loots near its post instead of guarding it. Takes effect in the next raid.");
         ScavMove = Percent("Objectives", "Scavs change place, percent", 10, "How often a scav moves to a neighbouring place, up to 200 m away, which becomes its new post.");
         LootTime = config.Bind("Looting", "Looting time, percent", 100,
             new ConfigDescription("100: 5 to 20 s for a container or a body, longer for bigger containers and backpacks. 0: as fast as the game does it. Needs Magpie. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 300)));
         LeastPmcs = config.Bind("Placement", "Fewest PMCs alive", 5,
-            new ConfigDescription("New PMC groups come, far from you and out of sight, so that at least this many are alive. From 3 on Outrider keeps one more, because a new group needs a minute or more. The number is for a large map; Factory gets 40 percent of it, Ground Zero 64, Reserve 90, Streets 110. Stops 15 minutes before the end. 0: none. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 12)));
+            new ConfigDescription("New PMC groups come, far from you and out of sight, so that at least this many are alive. From 3 on Outrider keeps one more, because a new group needs a minute or more. The number is for a large map; Factory gets 40 percent of it, Ground Zero 100, Reserve 90, Streets 110. Stops 15 minutes before the end. 0: none. Takes effect in the next raid.", new AcceptableValueRange<int>(0, 12)));
         LeastScavs = config.Bind("Placement", "Fewest scavs alive", 20,
             new ConfigDescription("The same for scavs, as far as the limit of all bots leaves room.", new AcceptableValueRange<int>(0, 30)));
         MostBots = config.Bind("Placement", "Most bots alive", 25,
@@ -83,11 +85,15 @@ internal sealed class PluginSettings
             new ConfigDescription("For Custom only.", new AcceptableValueRange<int>(0, 100)));
         MaxEvaluations = config.Bind("Performance", "Bot evaluations per frame", 4,
             new ConfigDescription("Upper limit. Lower spreads the work over more frames.", new AcceptableValueRange<int>(1, 20)));
-        RecordingSize = config.Bind("Blackbox", "Largest recording, MB", 96,
-            new ConfigDescription("Recording stops for that raid at this size.", new AcceptableValueRange<int>(1, 256)));
-        RecordingsKept = config.Bind("Blackbox", "Recordings to keep", 10,
-            new ConfigDescription("Older recordings are deleted when a raid starts. One takes about 2 to 5 MB. You can look at raids and delete them in your browser: the SPT server shows the address when it starts.", new AcceptableValueRange<int>(1, 100)));
+        RecordingSize = config.Bind("Developer", "Largest recording, MB", 96,
+            new ConfigDescription("For Record decisions. Recording stops for that raid at this size.", new AcceptableValueRange<int>(1, 256)));
+        RecordingsKept = config.Bind("Developer", "Recordings to keep", 10,
+            new ConfigDescription("For Record decisions. Older recordings and reports are deleted when a raid starts.", new AcceptableValueRange<int>(1, 100)));
 
+        // Its own key, because the file still holds "Blackbox = true" from the time when Outrider recorded every raid.
+        Module(ModuleId.Blackbox, false,
+            "Records every decision of every bot, to find faults in Outrider. Not needed for playing: to watch your raids again, use the mod Outrider 3D Replay, which records them itself. Takes effect in the next raid.",
+            "Developer", "Record decisions");
         Module(ModuleId.Developer, false,
             "Takes over idle bots one after another, moves them and gives them back. For testing only: bots will walk to random places.",
             "Developer", "Takeover test");
@@ -118,7 +124,7 @@ internal sealed class PluginSettings
         BodyCost = config.Bind("Developer", "Start the body cost test",
             new KeyboardShortcut(KeyCode.F3, KeyCode.LeftControl), "Removes the ordinary bots of this raid, brings 20 distant scavs and measures how much frame time their bodies cost. Stand still for about six minutes. Press again to stop. Solo or host only.");
         Photograph = config.Bind("Developer", "Photograph the map",
-            new KeyboardShortcut(KeyCode.F11, KeyCode.LeftControl), "Takes pictures of the whole map from above, one from outside and one per floor, for the raid page. They are saved in BepInEx/Outrider/maps. Stand still in a safe place for about a minute; the game stutters meanwhile. Press again to stop. Needed once per map. Solo or host only.");
+            new KeyboardShortcut(KeyCode.F11, KeyCode.LeftControl), "Takes pictures of the whole map from above, one from outside and one per floor, from which the maps of the replay and of Paper Maps are drawn. They are saved in BepInEx/Outrider/maps. Stand still in a safe place for about a minute; the game stutters meanwhile. Press again to stop. Needed once per map. Solo or host only.");
         TakeNearest = config.Bind("Developer", "Send nearest bot to aim point",
             new KeyboardShortcut(KeyCode.F5, KeyCode.LeftControl), "Needs the takeover test to be on. Solo or host only.");
         ReleaseAll = config.Bind("Developer", "Release all bots",
@@ -199,6 +205,10 @@ internal sealed class PluginSettings
 
     public ConfigEntry<SquadChoice> SquadStyle { get; }
 
+    public ConfigEntry<bool> Corners { get; }
+
+    public ConfigEntry<int> HeadShots { get; }
+
     public ConfigEntry<bool> Flank { get; }
 
     public ConfigEntry<bool> Push { get; }
@@ -226,6 +236,8 @@ internal sealed class PluginSettings
     public ConfigEntry<int> GoalQuest { get; }
 
     public ConfigEntry<int> GoalHunt { get; }
+
+    public ConfigEntry<int> PmcRun { get; }
 
     public ConfigEntry<int> ScavRoam { get; }
 

@@ -106,15 +106,15 @@ public static class DifficultyRules
         return skill?.Shift(((luck * 2) - 1) * PersonalShift);
     }
 
-    /// <summary>Scavs react almost like PMCs but shoot worse; trained bots are better in everything at the same level.</summary>
+    /// <summary>Scavs react almost like PMCs. They gain more aim speed and accuracy, because the game's own values for them are far worse: they still aim slower than PMCs.</summary>
     /// <param name="usual">Skill of a normal PMC.</param>
     public static Skill Of(SkillLevel level, BotGroup group, Skill usual) => usual + (level, group) switch
     {
         (SkillLevel.Deadly, _) => new(50, 35, 25, 8, 8),
         (SkillLevel.Easy, BotGroup.Scav) => new(-20, -25, -20, -15, -7),
-        (SkillLevel.Normal, BotGroup.Scav) => new(-2, -2, -5, -5, -2),
-        (SkillLevel.Hard, BotGroup.Scav) => new(15, 15, 8, 0, 3),
-        (SkillLevel.VeryHard, BotGroup.Scav) => new(30, 25, 20, 5, 8),
+        (SkillLevel.Normal, BotGroup.Scav) => new(-2, 12, -3, -5, -2),
+        (SkillLevel.Hard, BotGroup.Scav) => new(18, 35, 20, 0, 3),
+        (SkillLevel.VeryHard, BotGroup.Scav) => new(30, 45, 30, 5, 8),
         (SkillLevel.Easy, _) => new(-20, -25, -15, -10, -2),
         (SkillLevel.Normal, _) => default(Skill),
         (SkillLevel.Hard, _) => new(20, 20, 15, 4, 4),

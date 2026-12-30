@@ -6,8 +6,7 @@ Builds, tests and audits Outrider. Copies it into the game only when -Install is
 .\deploy.ps1 -Install        Copy to the game and the headless client.
 .\deploy.ps1 -Remove         Remove Outrider from both.
 .EXAMPLE
-.\deploy.ps1 -Collect        Copy raid reports, recordings and logs from both into the project's reports folder,
-                             and make a web page from each new recording.
+.\deploy.ps1 -Collect        Copy raid reports, recordings and logs from both into the project's reports folder.
 #>
 param(
     [string]$GamePath = 'F:\SPT-5.0',
@@ -44,23 +43,14 @@ function Invoke-DotNet([string[]]$Arguments) {
 if (@($Install, $Remove, $Collect | Where-Object { $_ }).Count -gt 1) { throw 'Use only one of -Install, -Remove or -Collect.' }
 
 if ($Collect) {
-    Invoke-DotNet @('build', "$source\Outrider.Tools", '-c', 'Release', '--nologo', '-v', 'q')
-    $tool = "$source\Outrider.Tools\bin\Release\net10.0\outrider.exe"
-    $maps = Join-Path $GamePath 'BepInEx\Outrider\maps'
-    if (Test-Path -LiteralPath $maps) { Copy-Item -LiteralPath $maps -Destination (Join-Path $PSScriptRoot 'reports') -Recurse -Force }
-    foreach ($look in @(@('ready', 'maps'), @('paper', 'maps-paper'))) {
-        $pictures = Join-Path $PSScriptRoot "reports\$($look[0])"
-        New-Item -ItemType Directory -Force -Path $pictures | Out-Null
-        Copy-Item -Path "$source\Outrider.Server\$($look[1])\*" -Destination $pictures -Recurse -Force
-    }
-    $pictures = @(Get-ChildItem -Path (Join-Path $PSScriptRoot 'reports\maps\*\map.json'), (Join-Path $PSScriptRoot 'reports\ready\*\map.json') -ErrorAction SilentlyContinue)
     foreach ($entry in @(@('game', $GamePath), @('headless', $HeadlessPath))) {
         $name, $root = $entry
         $target = Join-Path $PSScriptRoot "reports\$name"
         New-Item -ItemType Directory -Force -Path $target | Out-Null
-        $reports = Join-Path $root 'BepInEx\Outrider\reports'
         $count = 0
-        if (Test-Path -LiteralPath $reports) {
+        # The recordings of raids come from Outrider 3D Replay.
+        foreach ($reports in (Join-Path $root 'BepInEx\Outrider\reports'), (Join-Path $root 'BepInEx\Outrider3dReplay\recordings')) {
+            if (-not (Test-Path -LiteralPath $reports)) { continue }
             foreach ($file in Get-ChildItem -LiteralPath $reports -File) {
                 # Already here from before it was compressed.
                 if ($file.Name -like '*.jsonl.gz' -and (Test-Path -LiteralPath (Join-Path $target ($file.Name -replace '\.gz$', '')))) { continue }
@@ -74,13 +64,6 @@ if ($Collect) {
                 $stamp = (Get-Item -LiteralPath $log).LastWriteTime.ToString('yyyyMMdd-HHmmss')
                 Copy-Item -LiteralPath $log -Destination (Join-Path $target "$stamp-LogOutput.log") -Force
             }
-        }
-        foreach ($recording in Get-ChildItem -LiteralPath $target -File | Where-Object Name -match '\.jsonl(\.gz)?$') {
-            $page = $recording.FullName -replace '\.jsonl(\.gz)?$', '.html'
-            $newest = @($recording.LastWriteTime) + @($pictures | Where-Object { $recording.Name -like "*-$($_.Directory.Name)*" } | ForEach-Object { $_.LastWriteTime }) | Sort-Object | Select-Object -Last 1
-            if ((Test-Path -LiteralPath $page) -and (Get-Item -LiteralPath $page).LastWriteTime -ge $newest) { continue }
-            & $tool report $recording.FullName $page
-            if ($LASTEXITCODE -ne 0) { Write-Warning "No web page for $($recording.Name). A raid may still be running." }
         }
         Write-Host "Collected $count report file(s) and the available logs into $target"
     }
@@ -137,5 +120,6 @@ New-Item -ItemType Directory -Force -Path $folder | Out-Null
 $output = "$source\Outrider.Server\bin\Release\net10.0"
 foreach ($file in $serverFiles) { Copy-Item -LiteralPath (Join-Path $output $file) -Destination $folder -Force }
 if (-not (Test-Path -LiteralPath (Join-Path $folder 'config.json'))) { Copy-Item -LiteralPath (Join-Path $output 'config.json') -Destination $folder }
-foreach ($name in 'maps', 'maps-paper') { Copy-Item -LiteralPath "$source\Outrider.Server\$name" -Destination $folder -Recurse -Force }
+# Since 0.42.0 the raid pages with their maps belong to Outrider 3D Replay.
+foreach ($name in 'maps', 'maps-paper') { if (Test-Path -LiteralPath (Join-Path $folder $name)) { Remove-Item -LiteralPath (Join-Path $folder $name) -Recurse } }
 Write-Host "Installed to $folder"

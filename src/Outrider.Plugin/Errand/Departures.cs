@@ -41,7 +41,7 @@ internal sealed class Departures(float raidLength, DangerMap dangers, bool on, I
     /// <summary>Exits that bots can use at all, whether open now or not.</summary>
     public int Count => _exits.Count;
 
-    /// <summary>Every exit for the raid page: with its name in the game, where it really is, and whether bots use it.</summary>
+    /// <summary>Every exit for the recording: with its name in the game, where it really is, and whether bots use it.</summary>
     public List<(string Name, Vec3 Position, bool ForBots)> OnMap { get; } = [];
 
     public IEnumerable<ErrandPlace> Places => _exits.Select(entry => entry.Place);

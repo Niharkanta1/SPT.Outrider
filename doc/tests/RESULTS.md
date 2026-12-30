@@ -7,6 +7,85 @@ Everything measured so far, up to 2026-12-28. **Normal raids cover builds up to 
 - Most raids since 0.8.0 ran in practice mode: the player takes no damage. They say nothing about how hard fights are.
 - No raid was a clean repeat of another. Differences between two raids are hints; only large ones prove something.
 
+## Staged fights on Factory, 0.42.1 (2026-12-30, 460 s, automatic, twice three fights)
+
+- No Outrider errors. **The recorder of Outrider 3D Replay 0.6.0 ran in the game for the first time:** 445 s, 62 bots, shots, kills and what Outrider made each bot do; the server serves the raid in 2D and 3D. The headless is not tested.
+- **"Aim for the head" now has an effect.** Cause of the failure before: the game aims at the middle of the body whenever it can hit it and never reads the part that was set. The aim point was on the head in 624 of 1,297 looks after such a choice.
+- Bullets on the head: very hard PMCs 7 of 63 (11%), hard 5 of 226 (2%), normal 0 of 52, easy 1 of 51. On Customs before the fix: very hard 1 of 18, hard 0 of 41. Few bullets, and the spread stays as it was. Bosses have not been tested with the fix.
+- "Work a corner": 33 times, 16 saw the target with the gun up. Retreats: 3, none good.
+- Winners: hard Operators against hard Raiders 1 to 1, very hard against easy 2 to 0, normal against hard 1 to 1.
+
+## 0.41.2 on Customs (2026-12-30, 671 s, played by the user)
+
+- No Outrider errors, 43 bots, at most 25 at once. No corpse errors in the game log.
+- "Work a corner": 11 times, 8 with the target in sight and the gun up, held the angle first twice, one bot died. In 0.41.0 most had no way there.
+- "Go after your steps": 2 times, both saw the player. The first time that it came up.
+- **"Aim for the head" does not work:** 80 of 237 choices were the head, but bosses and guards hit it with 0 of 43 bullets and PMCs with 1 of 63. The counter works now (scavs hit players in the head with 2 of 4), so the game probably does not follow the choice.
+- "Cover a friend who heals" never came up. 5 stuck treatments were ended, 2 of them surgeries.
+
+## 0.41.1 on Customs (2026-12-30, 1,308 s, practice mode off, played by the user)
+
+- **No crash:** the player died at about 740 s and the raid went on for more than nine minutes to a normal end. The report was also written at the death (one frame of 91 ms). No Outrider errors; 0.07 ms of 7.5 ms per frame.
+- **Corners:** 27 times, 5 good. 16 ended with "no way there": no whole path to the enemy, and the bot stood for about 4 s. Nobody held an angle. All were PMCs; none was against the player. Covering a healing friend failed the same way in 11 of 12 cases. Changed in 0.41.2.
+- **Aim for the head:** 80 of 268 choices. The count of head hits is wrong (0 of about 120, although three bots died of head shots by bots). Changed in 0.41.2, so whether the game obeys is still open.
+- **A scav bled to death while switched off** (383 s): the game could not make its corpse and logged errors. The same error is in logs of 2026-12-28 and 2026-12-29. Changed in 0.41.2.
+- **PMCs running:** 52 % of the looks, stamina 90 % on average.
+- **PMCs alive after five minutes:** 5.9 on average. Partisan was the only boss and died to a BEAR at 158 s.
+
+## 0.41.0 on Customs (2026-12-30, 697 s recorded, practice mode off, played by the user; the game crashed)
+
+- **Crash:** the player died at 421 s and then watched bots. The game ended at about 697 s while switching to another bot, without an error in any log and without a crash file, so there is no raid report, only the recording.
+- **Sleeping scavs never woke after the death:** 7 of 20 bots were switched off until the end. A BEAR squad shot at one of them (bot 38) for more than three minutes. A camera on such a bot is switched off too; that this ended the game is likely, not proven. Changed in 0.41.1, not tested in the game.
+- **PMCs running (0.40.0):** without an enemy, on Outrider's ways, 54 % of the moving time faster than 3.6 m/s.
+- **Corners (0.41.0):** four times, all PMCs; one of them against the player (bot 9, for 6 s from 3 to 10 m away), killed by the player 3 s later. No Knight squad; the only boss was Partisan. Hits on heads were not saved, because the report is missing.
+- **Outrider errors:** none in the log. Outrider took 0.04 ms of 6.7 ms per frame.
+
+## 0.39.1 on Customs (2026-12-30, 1,872 s, practice mode off, played by the user)
+
+No Outrider errors, 7.8 ms per frame.
+
+- **PMCs walked:** calm PMCs ran 5% of the time they moved (measured from their positions), and 0 to 2% on most of Outrider's own trips. Changed in 0.40.0, not tested in the game: about half of the time, as far as their stamina allows.
+- **Scavs:** aimed in 0.7 s at up to 50 m instead of 0.9 s, first sight to first shot 2.2 s instead of 4.4 s. Bots that had lost the player heard steps 18 times and went after them 3 times, once with success. Calm bots noticed 28 times that they were shot at.
+- **Three bosses, killed by the player:** Knight, Big Pipe and Birdeye ran at the player round corners (native `runToEnemy` and `goToEnemy`, which never shoot) until 3 to 12 m. Knight fired no shot in his last minute, Big Pipe four from 67 m and none close up, Birdeye one. Changed in 0.41.0, not tested in the game.
+- **PMCs alive after five minutes:** 5.3 on average for a target of 5, six later groups between 505 and 1,140 s.
+- 25 of 93 trips got there.
+
+## 0.38.4 on Ground Zero (2026-12-30, 742 s, practice mode off, played by the user)
+
+No Outrider errors, 6.0 ms per frame, 0.03 ms of it Outrider. The user found scavs deaf and harmless and met no PMC.
+
+- **Scavs:** at least 12 were killed by the player. Nearly all of them already had the player as an enemy, but steps were only told to bots without an enemy: 2 times in 12 minutes. Unseen at 30 to 50 m they acted on news 36 s old (median), 19 m off, and mostly held their position. One stood still while the player ran at it from 43 m to 11 m.
+- Scavs aimed for 0.9 s, PMCs for 0.3 s at up to 50 m. First sight to first shot: 4.4 s for scavs, 1.5 s for PMCs (medians).
+- **PMCs:** ten came, all in the north, while the player was in the south. They fought each other, six died, and one passed 29 m from the player unseen. Four were left, which is just the number that refills keep on this map, so no new ones came.
+
+Changed in 0.39.0, not tested in the game: bots that lost their enemy hear steps and go there, scavs search sooner and up to four at once, more of them are aggressive, and they aim faster and better.
+
+## Staged fights on Factory, 0.38.4 (2026-12-30, 326 s, four USEC against four BEAR)
+
+| Fight | USEC | BEAR | Winner | Left | Took, s |
+|---|---|---|---|---:|---:|
+| 1 | Hard, Operators | Hard, Raiders | BEAR | 3 of 4 | 71 |
+| 2 | VeryHard, Operators | Easy, Rookies | USEC | 4 of 4 | 42 |
+| 3 | Normal, Ghosts | Hard, Raiders | BEAR | 1 of 4 | 106 |
+
+- No error of Outrider; 5.46 ms per frame on average.
+- Nobody shot during the countdown. Two bots shot half a second before it, while the last ones were still arriving.
+- No bot was killed by a friend; 28 hits on friends did no damage. One USEC died of its own grenade, the second such death in six fights.
+- Surgery waited for the end of a fight 13 times. One surgery took place, it worked and nobody was hit during it.
+
+### The same fights again, 0.38.4 (2026-12-30, 336 s)
+
+| Fight | USEC | BEAR | Winner | Left | Took, s |
+|---|---|---|---|---:|---:|
+| 1 | Hard, Operators | Hard, Raiders | USEC | 3 of 4 | 49 |
+| 2 | VeryHard, Operators | Easy, Rookies | USEC | 2 of 4 | 114 |
+| 3 | Normal, Ghosts | Hard, Raiders | USEC | 1 of 4 | 55 |
+
+- No error of Outrider; 5.47 ms per frame on average. No bot was killed by a friend or by itself; 2 hits on friends did no damage.
+- Three shots fell during the countdown of the first fight, none before the other two.
+- Surgery waited for the end of a fight 18 times; of 2 surgeries one worked and one was interrupted by a hit. Three stuck treatments were ended.
+- Both retreats failed to heal or reload, as in the run before.
+
 ## Staged fights on Factory, 0.38.3 (2026-12-30, 282 s, four USEC against four BEAR)
 
 | Fight | USEC | BEAR | Winner | Left | Took, s |

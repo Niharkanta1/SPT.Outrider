@@ -13,7 +13,7 @@ namespace Outrider.Server;
 
 /// <summary>Starts the server part: loadouts that fit the player's level, and boss chances.</summary>
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 1)]
-public sealed class ServerMod(Quartermaster quartermaster, TraderStock stock, RaidStarts starts, RaidPages pages, SelfTest test, LocationTable locations, PmcConfig pmcs, IReadOnlyList<SptMod> mods, ISptLogger<ServerMod> logger) : IOnLoad
+public sealed class ServerMod(Quartermaster quartermaster, TraderStock stock, RaidStarts starts, SelfTest test, LocationTable locations, PmcConfig pmcs, IReadOnlyList<SptMod> mods, ISptLogger<ServerMod> logger) : IOnLoad
 {
     private static readonly string[] Bosses = ["boss", "sectantPriest"];
     private static readonly string[] Rivals = ["progressivebotsystem", "apbs"];
@@ -36,7 +36,6 @@ public sealed class ServerMod(Quartermaster quartermaster, TraderStock stock, Ra
         }
 
         ServerSettings settings = quartermaster.Settings;
-        pages.Start(settings);
         ChangeBosses(settings.BossChancePercent);
         if (settings.OpenTerminal)
         {

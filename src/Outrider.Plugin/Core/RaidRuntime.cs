@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using BepInEx.Logging;
 using Comfort.Common;
 using EFT;
@@ -39,6 +40,8 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     private readonly Dictionary<int, BotHandle> _byId = [];
     private readonly List<IBotModule> _modules = [];
     private readonly List<BotHandle> _held = [];
+    private const float OwnCameraWithin = 10;
+    private bool _reported;
     private readonly List<Vector3> _humans = [];
     private readonly List<(Vec3 From, Vec3 Direction)> _aims = [];
     private readonly List<ActivityRequest> _requests = [];
@@ -52,6 +55,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     /// <summary>Seconds between two samples of what one bot knows about its target.</summary>
     private const float KnowledgeInterval = 0.5f;
     private Blackbox? _blackbox;
+    private IReadOnlyList<HotSpot> _hotZones = [];
     private PathMonitor? _paths;
     private PathGuard? _pathGuard;
     private DoorMap? _doors;
@@ -70,6 +74,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     private HealRescue? _rescue;
     private WoundWatch? _wounds;
     private StepWatch? _steps;
+    private HeadAim? _heads;
     private FallGuard? _falls;
     private Practice? _practice;
     private SenseOverlay? _senses;
@@ -152,7 +157,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
 
         ReadDangers();
-        _navigator = new Navigator(_dangers);
+        _navigator = new Navigator(_dangers, settings.PmcRun.Value);
         _doors = _on.Has(ModuleId.Blackbox) || _on.Has(ModuleId.Developer) ? new DoorMap() : null;
         _doorWatch = _on.Has(ModuleId.Developer) ? new DoorWatch(_doors!, text => Record(new NoteRecord(Now(), text))) : null;
         long start = Stopwatch.GetTimestamp();
@@ -196,6 +201,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
 
         _fights = _on.Has(ModuleId.Blackbox) ? new FightWatch(Record) : null;
         _friends = _role.RunsAi() && _on.Has(ModuleId.Overwatch) && !settings.FriendlyFire.Value ? new FriendlyFire() : null;
+        _heads = _role.RunsAi() && _on.Has(ModuleId.Overwatch) ? new HeadAim(settings.HeadShots.Value) : null;
         _alarm = _role.RunsAi() && _on.Has(ModuleId.Overwatch) ? new ShotAlarm(Note) : null;
         _shots = _role.RunsAi() && (_alarm is not null || _on.Has(ModuleId.Blackbox)) ? new ShotWatch(Now, Record, _alarm is null ? null : _alarm.Add, log) : null;
         _loot = _on.Has(ModuleId.Blackbox) ? new LootWatch(Record) : null;
@@ -215,7 +221,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         PrepareErrand();
         _waves = new BotWaves(() => _controller, text => Record(new NoteRecord(Now(), text)));
         PrepareMuster(controller);
-        _sleepers = _role.RunsAi() && settings.Sleep.Value && _on.Has(ModuleId.Muster) ? new Sleepers(_byId, _humans, ReadAims, (bot, reason) => Release(bot, reason, Now())) : null;
+        _sleepers = _role.RunsAi() && settings.Sleep.Value && _on.Has(ModuleId.Muster) ? new Sleepers(_byId, _humans, ReadAims, IsWatching, (bot, reason) => Release(bot, reason, Now())) : null;
         var access = new ScriptAccess(_byId, _waves, _muster, _covers, _dangers, _practice, _modules.OfType<Overwatch>().FirstOrDefault(), _modules.OfType<Magpie>().FirstOrDefault(),
                 _modules.OfType<Errand>().FirstOrDefault(), (bot, reason) => Release(bot, reason, Now()), text => Record(new NoteRecord(Now(), text)), settings.ScriptWaves.Value);
         _script = new ScriptedTest(access, log);
@@ -283,8 +289,10 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _bots.Clear();
         _byAgent.Clear();
         _byId.Clear();
+        _hotZones = [];
         _held.Clear();
         _humans.Clear();
+        _reported = false;
         _typesSeen.Clear();
         _layerQueue.Clear();
         _layers.Clear();
@@ -297,6 +305,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _rescue = null;
         _wounds = null;
         _steps = null;
+        _heads = null;
         _falls = null;
         _practice = null;
         _senses = null;
@@ -391,12 +400,18 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             runNative = _halted || !bot.Held;
             if (bot.Asleep || (bot.Waits && !_halted))
             {
-                // The game's own pause does not keep a waiting bot from shooting.
+                // The game's own pause does not keep a waiting bot from shooting, and a burst that has begun goes on by itself.
                 runNative = false;
+                if (bot.Waits)
+                {
+                    bot.EndShooting();
+                }
+
                 _stats.BrainUpdatesHeld++;
             }
             else if (runNative)
             {
+                AimForHead(bot);
                 bot.NativeUpdates++;
                 _thinking = bot;
                 if (_freeze is { } watch)
@@ -409,6 +424,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
                 _stats.BrainUpdatesHeld++;
                 if (bot.Shooting)
                 {
+                    AimForHead(bot);
                     Shoot(bot);
                 }
             }
@@ -416,6 +432,24 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
 
         _meter.AddOutrider(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
         return runNative;
+    }
+
+    private void AimForHead(BotHandle bot)
+    {
+        if (_heads is null)
+        {
+            return;
+        }
+
+        try
+        {
+            bot.AimForHead();
+        }
+        catch (Exception error)
+        {
+            LogError("[Overwatch] Aiming for the head failed; bots choose the part as the game does in this raid.", error);
+            _heads = null;
+        }
     }
 
     /// <summary>Runs the game's shooting action in the same place and rhythm as the brain it replaces.</summary>
@@ -467,8 +501,18 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     }
 
     /// <returns>False when a bot hit its friend.</returns>
-    public bool MayHurt(Player victim, DamageInfo damage)
+    public bool MayHurt(Player victim, DamageInfo damage, EBodyPart part)
     {
+        try
+        {
+            _heads?.CountHit(victim, damage, part, _byId.Values);
+        }
+        catch (Exception error)
+        {
+            LogError("[Overwatch] Counting hits failed; aiming for the head is off for this raid.", error);
+            _heads = null;
+        }
+
         if (_friends is null)
         {
             return true;
@@ -728,6 +772,8 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             WatchSteps(now);
             WatchShots(now);
             EndStep("hearing steps");
+            AimForHeads(now);
+            EndStep("aiming for heads");
             RunScript(script =>
             {
                 script.Update(now);
@@ -1129,6 +1175,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
 
         long start = Stopwatch.GetTimestamp();
         IReadOnlyList<HotSpot> zones = HotZones.For(_map, HotSpots.Read(Note).For(_map), settings.HotZoneSource.Value, settings.HotZonePull.Value);
+        _hotZones = zones;
         foreach (HotSpot zone in zones)
         {
             Record(new PlaceRecord(0, "hot zone", zone.Name, new Vec3(zone.X, zone.Y, zone.Z)));
@@ -1343,6 +1390,19 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
     }
 
+    private void AimForHeads(float now)
+    {
+        try
+        {
+            _heads?.Update(_byId.Values, now);
+        }
+        catch (Exception error)
+        {
+            LogError("[Overwatch] Aiming for the head failed; bots choose the part as the game does in this raid.", error);
+            _heads = null;
+        }
+    }
+
     private void WatchSteps(float now)
     {
         try
@@ -1444,6 +1504,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _practice?.EverySecond();
         ReadTasks(now);
         ReadHumans(now);
+        ReportEarly(now);
         RecordForMap(now);
         _shots?.EverySecond();
         int alive = 0;
@@ -1536,6 +1597,35 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
     }
 
+    /// <summary>The person at this computer is dead or out of the raid, or flies a free camera.</summary>
+    private bool IsWatching()
+    {
+        if (_role == RaidRole.Headless)
+        {
+            return false;
+        }
+
+        if (Singleton<GameWorld>.Instance.MainPlayer is not { } player || player == null || !(player.HealthController?.IsAlive ?? false))
+        {
+            return true;
+        }
+
+        return Camera.main is { } camera && camera != null && Vector3.Distance(camera.transform.position, player.Position) > OwnCameraWithin;
+    }
+
+    /// <summary>After your death a crash would otherwise take the whole report with it. The end of the raid writes it again.</summary>
+    private void ReportEarly(float now)
+    {
+        if (_reported || !_role.RunsAi() || _role == RaidRole.Headless || Singleton<GameWorld>.Instance.MainPlayer is not { } player || player == null
+            || (player.HealthController?.IsAlive ?? true))
+        {
+            return;
+        }
+
+        _reported = true;
+        RaidSummary.Write(Summarise(now), log, final: false);
+    }
+
     private void ReadHumans(float now)
     {
         _humans.Clear();
@@ -1577,6 +1667,29 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         string? name = _playersRecorded.ContainsKey(id) ? null : NameOf(player);
         _playersRecorded[id] = (position, now);
         Record(new PlayerRecord(now, id, player.IsYourPlayer, BotHandle.ToCore(position), name));
+    }
+
+    /// <summary>For <see cref="OutriderInfo"/>.</summary>
+    public string? DoingOf(int body) => FindBody(body)?.Mind.Lease is { } lease ? $"{lease.Owner}: {lease.Reason}" : null;
+
+    /// <summary>For <see cref="OutriderInfo"/>. The numbers of the bot and the time are left out, because the caller has its own.</summary>
+    public string? CharacterOf(int body) =>
+        FindBody(body)?.Description is { } description ? JsonSerializer.Serialize(description with { Bot = 0, Time = 0 }, RecordJson.Options)[1..^1] : null;
+
+    /// <summary>For <see cref="OutriderInfo"/>.</summary>
+    public string HotZonesAsText() => JsonSerializer.Serialize(_hotZones.Select(zone => new { name = zone.Name, x = zone.X, y = zone.Y, z = zone.Z }));
+
+    private BotHandle? FindBody(int body)
+    {
+        foreach (BotHandle bot in _byId.Values)
+        {
+            if (bot.HasBody(body))
+            {
+                return bot;
+            }
+        }
+
+        return null;
     }
 
     private void RecordProfile(BotHandle bot)
@@ -1624,7 +1737,6 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
     }
 
-    /// <summary>Squads and exits, which only the raid page needs.</summary>
     /// <summary>Ways to other maps, with the name of that map.</summary>
     private void RecordPassages(float now)
     {
@@ -1646,6 +1758,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
     }
 
+    /// <summary>Squads, exits and dangerous ground, which only a replay needs.</summary>
     private void RecordForMap(float now)
     {
         if (_blackbox is null)
@@ -1760,7 +1873,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             if (_on.Has(id))
             {
                 _modules.Add(id == ModuleId.Overwatch
-                    ? new Overwatch(_navigator, new Characters(settings, _casting, Record), new Squads(settings.SquadStyle.Value, _casting, Note), _covers, _byId, settings.Peek.Value, settings.Flank.Value, settings.Push.Value, IsPlayerAlive)
+                    ? new Overwatch(_navigator, new Characters(settings, _casting, Record), new Squads(settings.SquadStyle.Value, _casting, Note), _covers, _byId, settings.Peek.Value, settings.Flank.Value, settings.Push.Value, settings.Corners.Value, IsPlayerAlive)
                     : id == ModuleId.Errand ? new Errand(settings, _navigator, _controller?.CoversData, _covers, new Departures(RaidLength(), _dangers, settings.Leave.Value, _byId, _humans, () => _waves?.SpawnPoints ?? [], (bot, reason) => Release(bot, reason, Now()), Note), Note)
                     : new Magpie(_navigator, _pace = new LootPace(new LootTime(settings.LootTime.Value))));
             }
@@ -1835,7 +1948,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         patches.SetHits(PatchTargets.BrainMeter.Id, _stats.BrainPasses);
         patches.SetHits(PatchTargets.FindPath.Id, _paths?.Requests ?? 0);
         return new SummaryData(_name, _map, _role, _on, duration, _bots.Count, _errors, _halted, _stats, _meter, _paths,
-            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault(), _modules.OfType<Overwatch>().FirstOrDefault(), _navigator, _doors, _doorWatch, _fights, _rescue, _falls, _modules.OfType<Errand>().FirstOrDefault(), _practice?.WasOn ?? false, _modules.OfType<Magpie>().FirstOrDefault(), _loot, _script, _muster, _turnedOff.ToArray(), _blackbox?.Truncated ?? false, _sleepers, _senses?.Use ?? default, _wounds, _steps, _alarm, _staged, _unseen is { WasOn: true } ? _unseen.Forgotten : null, _friends);
+            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault(), _modules.OfType<Overwatch>().FirstOrDefault(), _navigator, _doors, _doorWatch, _fights, _rescue, _falls, _modules.OfType<Errand>().FirstOrDefault(), _practice?.WasOn ?? false, _modules.OfType<Magpie>().FirstOrDefault(), _loot, _script, _muster, _turnedOff.ToArray(), _blackbox?.Truncated ?? false, _sleepers, _senses?.Use ?? default, _wounds, _steps, _alarm, _staged, _unseen is { WasOn: true } ? _unseen.Forgotten : null, _friends, _heads);
     }
 }
 

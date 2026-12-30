@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outrider settings</title>
+<style>
+:root { color-scheme:dark; --page:#0e1013; --surface:#15191d; --raised:#20262c; --text:#eceff1; --muted:#98a3ac; --line:#2b333a; --accent:#338ced; --bad:#ff7a6b; }
+* { box-sizing:border-box; } [hidden] { display:none !important; }
+body { margin:0 auto; padding:26px 20px 100px; max-width:1000px; background:var(--page); color:var(--text); font:14px/1.45 "Segoe UI", system-ui, sans-serif; }
+a { color:var(--accent); } h1 { font-size:26px; font-weight:650; margin:2px 0 0; line-height:1.2; } h2 { font-size:16px; font-weight:650; margin:0 0 4px; } p { margin:4px 0 0; color:var(--muted); }
+header { display:flex; flex-wrap:wrap; gap:14px 24px; align-items:flex-end; justify-content:space-between; } .tools { display:flex; flex-wrap:wrap; gap:8px; }
+section { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-top:14px; }
+button, select, input[type=number] { font:inherit; color:inherit; background:var(--raised); border:1px solid var(--line); border-radius:6px; padding:5px 10px; } button, select { cursor:pointer; } button:hover, select:hover, input:hover { border-color:var(--muted); } button:disabled { opacity:.5; cursor:default; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; } button.first { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+input[type=number] { width:74px; padding-right:4px; font-variant-numeric:tabular-nums; } input[type=checkbox] { width:18px; height:18px; margin:0; accent-color:var(--accent); cursor:pointer; } input:invalid { border-color:var(--bad); }
+.row { display:grid; grid-template-columns:1fr auto; gap:2px 20px; align-items:center; padding:10px 0; border-top:1px solid var(--line); } h2 + .row { border-top:0; } .row label { font-weight:600; } .row small { grid-column:1; color:var(--muted); font-size:13px; } .row > :nth-child(2) { grid-row:1 / span 2; grid-column:2; }
+.band { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:3px 0; } .quiet { background:none; border-color:transparent; color:var(--muted); padding:5px 8px; }
+.map { border-top:1px solid var(--line); padding:12px 0; } .map > div { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin-top:8px; } .map > label { display:flex; gap:10px; align-items:center; font-weight:600; cursor:pointer; } .map label { white-space:nowrap; }
+.boss { display:flex; gap:6px; align-items:center; background:var(--raised); border-radius:6px; padding:3px 4px 3px 10px; } .boss input { width:62px; background:var(--page); }
+#bar { position:fixed; left:0; right:0; bottom:0; display:flex; gap:14px; align-items:center; justify-content:center; padding:12px 20px; background:var(--surface); border-top:1px solid var(--line); } #message { color:var(--text); margin:0; } #message.bad { color:var(--bad); }
+</style>
+</head>
+<body>
+<header><div><a href="/">Server page</a><h1>Outrider settings</h1><p id="intro"></p></div>
+  <div class="tools"><button id="export" type="button">Export preset</button><button id="import" type="button">Import preset</button><input id="file" type="file" accept=".json,application/json" hidden><button id="defaults" type="button">Defaults</button></div></header>
+<main id="all"></main>
+<div id="bar"><p id="message" role="status"></p><button id="undo" type="button">Discard changes</button><button id="save" class="first" type="button">Save</button></div>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const data = JSON.parse(document.getElementById("data").textContent), $ = id => document.getElementById(id), copy = value => JSON.parse(JSON.stringify(value));
+const MAPS = { bigmap: "Customs", factory4_day: "Factory, day", factory4_night: "Factory, night", interchange: "Interchange", laboratory: "The Lab", lighthouse: "Lighthouse", rezervbase: "Reserve", sandbox: "Ground Zero", sandbox_high: "Ground Zero, level 21+", shoreline: "Shoreline", tarkovstreets: "Streets of Tarkov", woods: "Woods" };
+const BOSSES = { bossBully: "Reshala", bossKilla: "Killa", bossTagilla: "Tagilla", bossKojaniy: "Shturman", bossGluhar: "Glukhar", bossSanitar: "Sanitar", bossKnight: "The Goons", bossZryachiy: "Zryachiy", bossBoar: "Kaban", bossBoarSniper: "Kaban's snipers", bossKolontay: "Kolontay", bossPartisan: "Partisan", sectantPriest: "Cultists", arenaFighterEvent: "Bloodhounds" };
+/* Section, then: key, title, text, and for numbers the lowest and highest value, for choices the choices. */
+const FORM = [
+  ["Loadouts", ["preset", "Loadouts", "How good the gear of PMCs is for their level. Hardcore: better, Relaxed: worse, Server: Outrider changes nothing.", ["Fair", "Hardcore", "Relaxed", "Server"]],
+    ["traderGear", "PMCs carry what traders sell at their level", "Off: the server's own lists, which hold hardly any cheap gear."],
+    ["silencersFromLevel", "Silencers from PMC level", "", 1, 100], ["scavs", "Cheap gear for scavs", "A little better when your level is higher. Off: the server's own choice."],
+    ["secondGunPercent", "PMCs with a pistol, percent", "-1: the server's own choice, a pistol for everybody.", -1, 100], ["leastMagazines", "Spare magazines, at least", "As far as they have room. 0: the server's own choice.", 0, 10], ["looseAmmo", "20 to 30 loose rounds", "For the first weapon of every bot."]],
+  ["PMC levels", ["pmcLevels", "Outrider chooses the level of PMCs", "Off: the server or another mod does."], ["headlessLevel", "Whose level counts on a headless", "With several players in the raid.", ["Average", "Highest"]], "bands"],
+  ["Start of a raid", ["largerPmcGroups", "PMC groups of up to four", "Off: alone or in pairs."], ["bossChancePercent", "Bosses on maps not listed below, percent", "Of the server's own chance.", 0, 100], ["openTerminal", "Open Terminal", "An experiment: SPT keeps this map switched off."], "maps"],
+];
+let now = copy(data.settings), saved = JSON.stringify(now);
+
+function el(tag, attributes = {}, ...content) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attributes)) if (key.startsWith("on")) node.addEventListener(key.slice(2), value); else node.setAttribute(key, value);
+  node.append(...content);
+  return node;
+}
+function number(value, low, high, name, change, whole = true) {
+  const node = el("input", { type: "number", min: low, max: high, step: whole ? 1 : "any", required: "", "aria-label": name, oninput: () => { if (node.validity.valid) change(Number(node.value)); look(); } });
+  node.value = value;
+  return node;
+}
+function field([key, title, text, low, high]) {
+  let input;
+  if (Array.isArray(low)) { input = el("select", { onchange: () => { now[key] = input.value; look(); } }, ...low.map(name => el("option", {}, name))); input.value = now[key]; }
+  else if (low === undefined) { input = el("input", { type: "checkbox", onchange: () => { now[key] = input.checked; look(); } }); input.checked = now[key]; }
+  else input = number(now[key], low, high, title, value => { now[key] = value; });
+  input.id = key;
+  return el("div", { class: "row" }, el("label", { for: key }, title), input, el("small", {}, text));
+}
+function bands() {
+  const node = el("div", { class: "map" }, el("b", {}, "How far their levels lie from yours"));
+  now.pmcLevelBands.forEach((band, i) => node.append(el("span", { class: "band" }, number(band.percent, 0, 100, "Percent", value => { band.percent = value; }, false), "percent from", number(band.from, -100, 100, "Lowest", value => { band.from = value; }), "to", number(band.to, -100, 100, "Highest", value => { band.to = value; }),
+    el("button", { type: "button", class: "quiet", onclick: () => { now.pmcLevelBands.splice(i, 1); draw(); } }, "Remove"))));
+  node.append(el("button", { type: "button", onclick: () => { now.pmcLevelBands.push({ percent: 0, from: 0, to: 0 }); draw(); } }, "Add a range"));
+  return node;
+}
+function map(name) {
+  const start = now.maps[name], box = el("input", { type: "checkbox", onchange: () => { if (box.checked) now.maps[name] = copy(data.settings.maps[name] || data.defaults.maps[name]); else delete now.maps[name]; draw(); } }), node = el("div", { class: "map" }, el("label", {}, box, MAPS[name] || name));
+  box.checked = Boolean(start);
+  if (!start) { node.append(el("p", {}, "The server's own start.")); return node; }
+  const add = el("select", { "aria-label": "Add a boss", onchange: () => { start.bosses[add.value] = 30; draw(); } }, el("option", { value: "" }, "Add a boss..."), ...Object.entries(BOSSES).filter(([key]) => !(key in start.bosses)).map(([key, title]) => el("option", { value: key }, title)));
+  node.append(el("div", {}, el("span", {}, "PMCs ", number(start.pmcs[0], 0, 30, "Fewest PMCs", value => { start.pmcs[0] = value; }), " to ", number(start.pmcs[1], 0, 30, "Most PMCs", value => { start.pmcs[1] = value; })), el("span", {}, "Scavs at once ", number(start.startScavs, 0, 30, "Scavs at the start", value => { start.startScavs = value; }))),
+    el("div", {}, ...Object.entries(start.bosses).map(([key, chance]) => el("span", { class: "boss" }, BOSSES[key] || key, number(chance, 0, 100, `Chance of ${BOSSES[key] || key}`, value => { start.bosses[key] = value; }, false), "%", el("button", { type: "button", class: "quiet", "aria-label": `Remove ${BOSSES[key] || key}`, onclick: () => { delete start.bosses[key]; draw(); } }, "\u00d7"))), add));
+  return node;
+}
+function draw() {
+  $("all").replaceChildren(...FORM.map(([title, ...parts]) => el("section", {}, el("h2", {}, title), ...parts.flatMap(part => part === "bands" ? [bands()] : part === "maps" ? [...new Set([...Object.keys(data.defaults.maps), ...Object.keys(now.maps)])].map(map) : [field(part)]))));
+  look();
+}
+function fault() {
+  if (document.querySelector("input:invalid")) return "A number is missing or outside its range.";
+  const sum = now.pmcLevelBands.reduce((all, band) => all + band.percent, 0);
+  if (Math.abs(sum - 100) > 0.01) return `The ranges of PMC levels add up to ${+sum.toFixed(2)} percent instead of 100.`;
+  if (now.pmcLevelBands.some(band => band.from > band.to)) return "In a range of PMC levels, the first number is higher than the second.";
+  const wrong = Object.entries(now.maps).find(([, start]) => start.pmcs[0] > start.pmcs[1]);
+  return wrong ? `${MAPS[wrong[0]] || wrong[0]}: the fewest PMCs are more than the most.` : "";
+}
+function say(text, bad) { $("message").textContent = text; $("message").classList.toggle("bad", Boolean(bad)); }
+function look() {
+  const changed = JSON.stringify(now) !== saved, wrong = fault();
+  $("save").disabled = !data.maySave || !changed || Boolean(wrong);
+  $("undo").disabled = !changed && !document.querySelector("input:invalid");
+  $("export").disabled = Boolean(wrong);
+  say(wrong || (changed ? "Not saved yet." : ""), wrong);
+}
+/* Every value of a file is checked before the page takes it. What the file lacks stays as it is. */
+function accept(given) {
+  const next = copy(now), whole = value => Number.isInteger(value), part = (value, high = 100) => typeof value === "number" && value >= 0 && value <= high, object = value => value !== null && typeof value === "object" && !Array.isArray(value);
+  let taken = 0;
+  const take = (key, good) => { if (!(key in given)) return; if (!good(given[key])) throw new Error(`"${key}" has a value that does not fit`); next[key] = copy(given[key]); taken++; };
+  for (const [, ...parts] of FORM) for (const entry of parts) if (Array.isArray(entry)) { const [key, , , low, high] = entry; take(key, value => Array.isArray(low) ? low.includes(value) : low === undefined ? typeof value === "boolean" : whole(value) && value >= low && value <= high); }
+  take("pmcLevelBands", list => Array.isArray(list) && list.length > 0 && list.every(band => object(band) && part(band.percent) && whole(band.from) && whole(band.to)));
+  take("maps", maps => object(maps) && Object.values(maps).every(start => object(start) && Array.isArray(start.pmcs) && start.pmcs.length === 2 && start.pmcs.every(count => whole(count) && part(count, 30)) && whole(start.startScavs) && part(start.startScavs, 30) && object(start.bosses) && Object.values(start.bosses).every(chance => part(chance))));
+  if (!taken) throw new Error("it holds no settings of Outrider");
+  return next;
+}
+$("export").addEventListener("click", () => {
+  const link = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify({ outrider: data.version, settings: now }, null, 2)], { type: "application/json" })), download: "outrider-preset.json" });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+});
+$("import").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", async () => {
+  const file = $("file").files[0];
+  $("file").value = "";
+  if (!file) return;
+  try {
+    if (file.size > 200000) throw new Error("it is too large");
+    let read;
+    try { read = JSON.parse(await file.text()); } catch { throw new Error("it is not a preset file"); }
+    now = accept(read && typeof read.settings === "object" && read.settings ? read.settings : Object(read));
+    draw();
+    if (!fault()) say(JSON.stringify(now) === saved ? `${file.name} is the same as your settings.` : `${file.name} is loaded. Look at it, then press Save.`);
+  } catch (error) { say(`${file.name} was not loaded: ${error.message}.`, true); }
+});
+$("defaults").addEventListener("click", () => { now = copy(data.defaults); draw(); });
+$("undo").addEventListener("click", () => { now = JSON.parse(saved); draw(); });
+$("save").addEventListener("click", async () => {
+  const sent = JSON.stringify(now);
+  $("save").disabled = true;
+  try {
+    const answer = await fetch("/outrider/save", { method: "POST", headers: { "Content-Type": "application/json", "X-Outrider": "1" }, body: sent }), text = await answer.text();
+    if (!answer.ok) throw new Error(text);
+    saved = sent;
+    data.settings = JSON.parse(sent);
+    look();
+    say(text);
+  } catch (error) { look(); say(`Not saved: ${error.message}`, true); }
+});
+addEventListener("beforeunload", event => { if (JSON.stringify(now) !== saved) event.preventDefault(); });
+$("intro").textContent = data.maySave || data.problem ? "Bots, loadouts and maps on the server. Changes count after a restart of the server. Skill, modules and keys are in the game, under F12." : "You can look at the settings here. They can be changed only on the computer of the server.";
+draw();
+if (data.problem) say(data.problem, true);
+</script>
+</body>
+</html>

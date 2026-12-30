@@ -26,6 +26,7 @@ internal sealed class BotHandle(BotOwner owner, int id)
     /// <summary>Longer than the time between two looks at the hands.</summary>
     private const float SurgeryWait = 0.5f;
     private ShootFromPlace? _shooter;
+    private (EnemyPartVision Sight, Vector3 Found, Vector3 Set)? _bodyPoint;
     private float _ownPause = -1;
     private float _gamePause;
 
@@ -61,7 +62,7 @@ internal sealed class BotHandle(BotOwner owner, int id)
 
     private const int MostSkills = 12;
 
-    /// <summary>In the order in which the raid page shows them.</summary>
+    /// <summary>In the order in which a replay shows them.</summary>
     private static readonly EquipmentSlot[] ShownSlots =
     [
         EquipmentSlot.FirstPrimaryWeapon, EquipmentSlot.SecondPrimaryWeapon, EquipmentSlot.Holster, EquipmentSlot.ArmorVest, EquipmentSlot.TacticalVest,
@@ -93,10 +94,19 @@ internal sealed class BotHandle(BotOwner owner, int id)
     /// <summary>Character of its group; null while it is alone.</summary>
     public Squad? Squad { get; set; }
 
+    /// <summary>Its personality and skill as other mods can read them; null until they are chosen.</summary>
+    public CharacterRecord? Description { get; set; }
+
     public Personality Personality { get; set; } = new(PersonalityProfile.Tactical, 50, 50, 50, 50);
 
     /// <summary>The last enemy it knew about. Lasts longer than the game's own memory.</summary>
     public ContactMemory Contact { get; } = new();
+
+    /// <summary>Null when the bot keeps the game's own values.</summary>
+    public SkillLevel? Rank { get; set; }
+
+    /// <summary>Steps heard while its enemy was out of sight.</summary>
+    public HeardSteps? Heard { get; set; }
 
     /// <summary>Seconds from a clear line of fire until it must be shooting.</summary>
     public float ReactionTime { get; set; } = Outrider.Core.Skill.Vanilla.ReactionTime;
@@ -216,6 +226,9 @@ internal sealed class BotHandle(BotOwner owner, int id)
     /// <summary>For reports: why the bot cannot run.</summary>
     public string RunFlags() => $"can sprint {owner.CanSprintPlayer}, sprint forbidden {owner.Mover.NoSprint}, lies {owner.BotLay is { IsLay: true }}, legs {PartHealth(EBodyPart.LeftLeg):P0}/{PartHealth(EBodyPart.RightLeg):P0}";
 
+    /// <summary>For running, 0 to 1.</summary>
+    public float StaminaLeft() => owner.GetPlayer?.Physical?.Stamina?.NormalValue ?? 0;
+
     public void Halt() => owner.Mover.Stop();
 
     public void KeepRunning()
@@ -251,6 +264,75 @@ internal sealed class BotHandle(BotOwner owner, int id)
     /// <summary>What to do about an enemy that the game has forgotten.</summary>
     public ContactPlan PlanForContact(float now) =>
         ContactRules.Choose(Contact, Personality, now, ToCore(owner.Position), Health(), Contact.Place.DistanceTo(Home), SearchLimit);
+
+    /// <summary>Metres to the current target; very large without one.</summary>
+    public float TargetDistance() => owner.Memory?.GoalEnemy?.Distance ?? 1000;
+
+    public void LookAt(Vector3 point) => owner.Steering.LookToPoint(point);
+
+    /// <summary>Call often: the game decides when the finger really moves.</summary>
+    public void PullTrigger() => owner.ShootData?.Shoot();
+
+    public void ReleaseTrigger() => owner.ShootData?.EndShoot();
+
+    /// <summary>0 to 1; 1 when unknown.</summary>
+    public float MagazineShare() => owner.WeaponManager?.Reload is { MaxBulletCount: > 0 } reload ? reload.BulletCount / (float)reload.MaxBulletCount : 1;
+
+    /// <summary>Chosen by <see cref="HeadAim"/>: the bot aims for the head while it can hit it.</summary>
+    public bool WantsHead { get; set; }
+
+    /// <summary>
+    /// Runs right before the game aims. The game takes the middle of the body whenever it can hit it and never looks for another part,
+    /// so the point on the body moves to where the head is open. Afterwards, the old point comes back.
+    /// </summary>
+    public void AimForHead()
+    {
+        if (!WantsHead && _bodyPoint is null)
+        {
+            return;
+        }
+
+        if (WantsHead && owner.Memory?.GoalEnemy is { } enemy && enemy.Distance <= HeadRules.Farthest
+            && enemy.TryGetEnemyPartVision(BodyPartType.head, out EnemyPartVision sight) && sight is { Visible: true, CanShoot: true }
+            && enemy.TryGetEnemyPartVision(BodyPartType.body, out EnemyPartVision target) && target is { CanShoot: true }
+            && enemy.TryGetEnemyPart(BodyPartType.head, out EnemyPart head) && head?._bifacialTransform is { } skull
+            && enemy.TryGetEnemyPart(BodyPartType.body, out EnemyPart body) && body?._bifacialTransform is { } chest)
+        {
+            if (_bodyPoint is { } old && old.Sight.Pointer != target.Pointer)
+            {
+                ReturnBodyPoint();
+            }
+
+            // The game measures the point anew all the time; what it found last is what comes back.
+            Vector3 found = target.LastShootCastOffsetLocal;
+            if (_bodyPoint is not { } now || found != now.Set)
+            {
+                _bodyPoint = (target, found, found);
+            }
+
+            Vector3 point = chest.InverseTransformVector(skull.position + skull.TransformVector(sight.LastShootCastOffsetLocal) - chest.position);
+            target.LastShootCastOffsetLocal = point;
+            _bodyPoint = _bodyPoint!.Value with { Set = target.LastShootCastOffsetLocal };
+            return;
+        }
+
+        ReturnBodyPoint();
+    }
+
+    private void ReturnBodyPoint()
+    {
+        if (_bodyPoint is { } point && point.Sight.LastShootCastOffsetLocal == point.Set)
+        {
+            point.Sight.LastShootCastOffsetLocal = point.Found;
+        }
+
+        _bodyPoint = null;
+    }
+
+    /// <summary>Metres between the point that the bot aims at, without its spread, and the head of its target.</summary>
+    public float? AimsBesideHead() =>
+        owner.AimingManager?.CurrentAiming is { } aiming && owner.Memory?.GoalEnemy is { } enemy
+        && enemy.TryGetEnemyPart(BodyPartType.head, out EnemyPart head) && head is not null ? Vector3.Distance(aiming.RealTargetPoint, head.Position) : null;
 
     /// <summary>The bot sees its enemy and nothing stands in the line of fire.</summary>
     public bool HasClearShot() => owner.Memory?.GoalEnemy is { IsVisible: true, CanShoot: true };
@@ -469,6 +551,12 @@ internal sealed class BotHandle(BotOwner owner, int id)
         if (Asleep)
         {
             WakeUp();
+        }
+
+        // Somebody may be watching through this bot. The game destroys the body with everything on it.
+        if (Camera.main is { } camera && camera != null && camera.transform.IsChildOf(owner.transform))
+        {
+            camera.transform.SetParent(null, true);
         }
 
         owner.LeaveData.RemoveFromMap();
@@ -1155,7 +1243,7 @@ internal sealed class BotHandle(BotOwner owner, int id)
         }
     }
 
-    /// <summary>Level, gear and character skills, for the raid page.</summary>
+    /// <summary>Level, gear and character skills, for the recording.</summary>
     public ProfileRecord? ReadProfile(float now)
     {
         if (owner.GetPlayer?.Profile is not { } profile)

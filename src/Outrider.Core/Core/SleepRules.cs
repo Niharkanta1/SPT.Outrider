@@ -16,6 +16,14 @@ public static class SleepRules
     private const float FarthestAim = 700;
     private const float AimCosine = 0.97f;
 
+    /// <summary>
+    /// The camera of somebody who watches after the own death hangs on a bot and may jump to any other one. On a switched-off body
+    /// the camera is off as well. Without players nobody would wake the sleepers, and other bots shoot at them without effect.
+    /// </summary>
+    /// <param name="players">Living humans.</param>
+    /// <param name="watching">The person at this computer looks at the raid from somewhere else than the own body.</param>
+    public static bool MaySleep(int players, bool watching) => players > 0 && !watching;
+
     /// <param name="toPlayer">Metres to the nearest human.</param>
     /// <param name="toTraveller">Metres to the nearest bot that crosses the map, such as a PMC.</param>
     /// <returns>Whether the bot should sleep now. The two limits lie apart, so that it does not change all the time.</returns>

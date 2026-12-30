@@ -24,24 +24,6 @@ public sealed record MapPicture(string Map, float MinX, float MinZ, float Width,
 {
     public const string FileName = "map.json";
 
-    /// <summary>Floors closer than this are the same one.</summary>
-    private const float SameFloor = 0.9f;
-
-    /// <summary>These pictures, and from the others only those that these lack.</summary>
-    public MapPicture Before(MapPicture others)
-    {
-        var area = new MapArea(others.MinX, others.MinZ, others.Width, others.Height);
-        return this with
-        {
-            Images = [.. Images, .. others.Images.Where(other => !Images.Any(own => IsSame(own.Floor, other.Floor))).Select(other => other with { Area = other.Area ?? area })],
-            Shaded = Shaded || others.Shaded,
-            Stacks = Stacks ?? others.Stacks,
-            StackCell = Stacks is null ? others.StackCell : StackCell,
-        };
-    }
-
-    private static bool IsSame(float? one, float? other) => one is { } a && other is { } b ? Math.Abs(a - b) < SameFloor : one is null && other is null;
-
     /// <summary>Variants of one place share their pictures.</summary>
     public static string Folder(string map)
     {

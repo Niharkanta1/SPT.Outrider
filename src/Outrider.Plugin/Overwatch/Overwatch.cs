@@ -11,11 +11,13 @@ internal sealed class Overwatch : IBotModule
     private const float MemoryCheck = 1;
     private readonly ICombatBehaviour[] _behaviours;
     private readonly ICombatBehaviour[] _calm;
+    private readonly ICombatBehaviour[] _duel;
+    private readonly bool _angles;
     private readonly Func<int, bool> _isAlive;
     private readonly IReadOnlyDictionary<int, BotHandle> _bots;
     private readonly Dictionary<int, State> _states = [];
 
-    public Overwatch(Navigator navigator, Characters characters, Squads squads, CoverMap covers, IReadOnlyDictionary<int, BotHandle> bots, bool peeks, bool flanks, bool pushes, Func<int, bool> isAlive)
+    public Overwatch(Navigator navigator, Characters characters, Squads squads, CoverMap covers, IReadOnlyDictionary<int, BotHandle> bots, bool peeks, bool flanks, bool pushes, bool angles, Func<int, bool> isAlive)
     {
         _isAlive = isAlive;
         _bots = bots;
@@ -28,9 +30,16 @@ internal sealed class Overwatch : IBotModule
         Standoff = new StandoffBehaviour(navigator);
         Shelter = new ShelterBehaviour(navigator, covers);
 
+        Angle = new AngleBehaviour(navigator, bots);
+        ICombatBehaviour[] corner = angles ? [Angle] : [];
+
         // Most urgent first.
-        _behaviours = [Shelter, Standoff, Snap, Cover, .. pushes ? [Push] : Array.Empty<ICombatBehaviour>(), .. flanks ? [Flank] : Array.Empty<ICombatBehaviour>(), Search, .. peeks ? [Peek] : Array.Empty<ICombatBehaviour>()];
+        _behaviours = [Shelter, Standoff, Snap, Cover, .. pushes ? [Push] : Array.Empty<ICombatBehaviour>(), .. flanks ? [Flank] : Array.Empty<ICombatBehaviour>(), .. corner, Search, .. peeks ? [Peek] : Array.Empty<ICombatBehaviour>()];
         _calm = [Tend, Cover, Search, Watch];
+
+        // For bosses and their guards, who otherwise fight as the game likes.
+        _duel = angles ? [Snap, Angle] : [];
+        _angles = angles;
     }
 
     public ModuleId Id => ModuleId.Overwatch;
@@ -43,6 +52,9 @@ internal sealed class Overwatch : IBotModule
 
     /// <summary>Watches while a friend treats itself.</summary>
     public GuardBehaviour Cover { get; }
+
+    /// <summary>Corners: hold the angle, or walk round with the gun up.</summary>
+    public AngleBehaviour Angle { get; }
 
     public PushBehaviour Push { get; }
 
@@ -77,12 +89,18 @@ internal sealed class Overwatch : IBotModule
         {
             // Without a request the engine ends the lease, and Stop gets this reason.
             state.Ended ??= active.Interruption(bot, snapshot)
-                ?? (active is SearchBehaviour or PushBehaviour or FlankBehaviour or WatchBehaviour && Cover.IsNeeded(bot, snapshot) ? "a friend needs cover" : null);
-            return state.Ended is null ? Request(state.Reason, active == Tend) : null;
+                ?? (active is SearchBehaviour or PushBehaviour or FlankBehaviour or WatchBehaviour && Cover.IsNeeded(bot, snapshot) ? "a friend needs cover" : null)
+                ?? (_angles && active is SearchBehaviour && Angle.IsNeeded(bot, snapshot) ? "close to a corner" : null);
+            return state.Ended is null ? Request(state.Reason, active == Tend, snapshot.Protected) : null;
         }
 
         state.Wanted = null;
-        if (snapshot.Protected || (!snapshot.HasEnemy && snapshot.UnderFire))
+        if (snapshot.Protected)
+        {
+            return snapshot.HasEnemy && BotTypes.MayDuel(bot.BotType) ? Ask(_duel, bot, state, snapshot) : null;
+        }
+
+        if (!snapshot.HasEnemy && snapshot.UnderFire)
         {
             return null;
         }
@@ -126,7 +144,7 @@ internal sealed class Overwatch : IBotModule
         foreach (ICombatBehaviour behaviour in behaviours)
         {
             // Going home comes first: no hunting, and no waiting for an enemy to show up again.
-            if (bot.GoesHome && behaviour is (SearchBehaviour or PushBehaviour or FlankBehaviour or PeekBehaviour or WatchBehaviour))
+            if (bot.GoesHome && behaviour is (SearchBehaviour or PushBehaviour or FlankBehaviour or PeekBehaviour or WatchBehaviour or AngleBehaviour))
             {
                 continue;
             }
@@ -135,7 +153,7 @@ internal sealed class Overwatch : IBotModule
             {
                 state.Wanted = behaviour;
                 state.Reason = reason;
-                return Request(reason, behaviour == Tend);
+                return Request(reason, behaviour == Tend, snapshot.Protected);
             }
         }
 
@@ -191,7 +209,7 @@ internal sealed class Overwatch : IBotModule
         Shelter.EndAll(now);
     }
 
-    private static ActivityRequest Request(string reason, bool patient) => new(ModuleId.Overwatch, Activity.Combat, reason, patient);
+    private static ActivityRequest Request(string reason, bool patient, bool duel) => new(ModuleId.Overwatch, Activity.Combat, reason, patient, duel);
 
     private sealed class State
     {
