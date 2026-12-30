@@ -2,6 +2,7 @@ using System.Diagnostics;
 using BepInEx.Logging;
 using Comfort.Common;
 using EFT;
+using EFT.Ballistics;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using Outrider.Core;
 using Outrider.Core.Recording;
@@ -75,6 +76,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     private MapCamera? _mapCamera;
     private ShotWatch? _shots;
     private ShotAlarm? _alarm;
+    private FriendlyFire? _friends;
     private readonly Dictionary<int, (Vector3 Position, float Time)> _playersRecorded = [];
     private readonly Dictionary<int, int> _leaders = [];
     private bool _exitsRecorded;
@@ -193,6 +195,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
 
         _fights = _on.Has(ModuleId.Blackbox) ? new FightWatch(Record) : null;
+        _friends = _role.RunsAi() && _on.Has(ModuleId.Overwatch) && !settings.FriendlyFire.Value ? new FriendlyFire() : null;
         _alarm = _role.RunsAi() && _on.Has(ModuleId.Overwatch) ? new ShotAlarm(Note) : null;
         _shots = _role.RunsAi() && (_alarm is not null || _on.Has(ModuleId.Blackbox)) ? new ShotWatch(Now, Record, _alarm is null ? null : _alarm.Add, log) : null;
         _loot = _on.Has(ModuleId.Blackbox) ? new LootWatch(Record) : null;
@@ -311,6 +314,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _cost = null;
         _staged = null;
         _unseen = null;
+        _friends = null;
         _casting.Clear();
         _pathGuard = null;
         _doors = null;
@@ -385,8 +389,9 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         if (_byAgent.TryGetValue(agent, out BotHandle? bot))
         {
             runNative = _halted || !bot.Held;
-            if (bot.Asleep)
+            if (bot.Asleep || (bot.Waits && !_halted))
             {
+                // The game's own pause does not keep a waiting bot from shooting.
                 runNative = false;
                 _stats.BrainUpdatesHeld++;
             }
@@ -457,6 +462,27 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         catch (Exception error)
         {
             LootPaceFailed(error);
+            return true;
+        }
+    }
+
+    /// <returns>False when a bot hit its friend.</returns>
+    public bool MayHurt(Player victim, DamageInfo damage)
+    {
+        if (_friends is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            patches.Hit(PatchTargets.Damage.Id);
+            return !_friends.Spares(victim, damage, _byId.Values);
+        }
+        catch (Exception error)
+        {
+            LogError("[Overwatch] Sparing friends failed; bots can hurt each other in this raid.", error);
+            _friends = null;
             return true;
         }
     }
@@ -1809,7 +1835,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         patches.SetHits(PatchTargets.BrainMeter.Id, _stats.BrainPasses);
         patches.SetHits(PatchTargets.FindPath.Id, _paths?.Requests ?? 0);
         return new SummaryData(_name, _map, _role, _on, duration, _bots.Count, _errors, _halted, _stats, _meter, _paths,
-            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault(), _modules.OfType<Overwatch>().FirstOrDefault(), _navigator, _doors, _doorWatch, _fights, _rescue, _falls, _modules.OfType<Errand>().FirstOrDefault(), _practice?.WasOn ?? false, _modules.OfType<Magpie>().FirstOrDefault(), _loot, _script, _muster, _turnedOff.ToArray(), _blackbox?.Truncated ?? false, _sleepers, _senses?.Use ?? default, _wounds, _steps, _alarm, _staged, _unseen is { WasOn: true } ? _unseen.Forgotten : null);
+            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault(), _modules.OfType<Overwatch>().FirstOrDefault(), _navigator, _doors, _doorWatch, _fights, _rescue, _falls, _modules.OfType<Errand>().FirstOrDefault(), _practice?.WasOn ?? false, _modules.OfType<Magpie>().FirstOrDefault(), _loot, _script, _muster, _turnedOff.ToArray(), _blackbox?.Truncated ?? false, _sleepers, _senses?.Use ?? default, _wounds, _steps, _alarm, _staged, _unseen is { WasOn: true } ? _unseen.Forgotten : null, _friends);
     }
 }
 

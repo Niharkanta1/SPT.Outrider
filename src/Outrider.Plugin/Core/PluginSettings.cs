@@ -41,6 +41,8 @@ internal sealed class PluginSettings
         Peek = config.Bind("Combat", "Peek", true, "Bots in cover lean out or look over it when they lost sight of their enemy.");
         LeaveLightWounds = config.Bind("Combat", "Fight on with light wounds", true,
             "Bots do not treat a light wound while they see an enemy or are shot at, and stop when one shows up. Heavy bleeding, less than half health, or a badly hurt head or chest are treated as in the unmodded game. Part of Overwatch. Takes effect in the next raid.");
+        FriendlyFire = config.Bind("Combat", "Bots hurt their friends", false,
+            "Off: shots and grenades of a bot do no damage to its own squad and to bots of its kind that are not its enemies. Enemy squads of the same side still hurt each other, and a bot can still die of its own grenade. On: as in the unmodded game. Never changes damage to or from players. Needs Overwatch. Takes effect in the next raid.");
         SquadStyle = config.Bind("Squads", "Squad style", SquadChoice.Mixed,
             "The character of a group of two or more. Mixed: every group draws its own. Raiders push hard, Operators are calm and go round your side, Ghosts avoid fights, Rookies are loud and disorderly, Regulars are balanced. Off: every bot is itself. Needs Overwatch. Takes effect in the next raid.");
         Push = config.Bind("Modules", "Push weak enemies", true, "Bots run from cover to cover towards an enemy that reloads, heals, is badly hurt or stands alone against three. Bold ones do it more often. Part of Overwatch. Takes effect in the next raid.");
@@ -192,6 +194,8 @@ internal sealed class PluginSettings
     public ConfigEntry<bool> Peek { get; }
 
     public ConfigEntry<bool> LeaveLightWounds { get; }
+
+    public ConfigEntry<bool> FriendlyFire { get; }
 
     public ConfigEntry<SquadChoice> SquadStyle { get; }
 

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using EFT;
+using EFT.Ballistics;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using Outrider.Core;
 using UnityEngine;
@@ -137,6 +138,9 @@ internal static class GameHooks
     public static bool LootPointReached(PatrolLootPointsData __instance) => Runtime?.MayTakeLoot(__instance) ?? true;
 
     public static void BodySearchStarted(BotDeadBodyWork __instance, DeadBody body) => Runtime?.OnBodySearch(__instance, body);
+
+    /// <summary>Returning false leaves the body unhurt.</summary>
+    public static bool DamageComing(Player __instance, DamageInfo damageInfo) => Runtime?.MayHurt(__instance, damageInfo) ?? true;
 
     private static void Guard(string id, Action<RaidRuntime> action)
     {

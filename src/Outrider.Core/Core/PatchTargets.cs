@@ -19,6 +19,7 @@ public sealed record PatchTarget(
     {
         PatchUse.WithBrainHook => modules.NeedsBrainHook,
         PatchUse.ForLooting => modules.Has(ModuleId.Magpie),
+        PatchUse.ForFights => modules.Has(ModuleId.Overwatch),
         PatchUse.ForPaths => modules.Has(ModuleId.Trailhead) || modules.Has(ModuleId.Blackbox),
         _ => true,
     };
@@ -30,6 +31,7 @@ public enum PatchUse
     WithBrainHook,
     ForPaths,
     ForLooting,
+    ForFights,
 }
 
 public static class PatchTargets
@@ -71,8 +73,12 @@ public static class PatchTargets
         "loot-body", "BotDeadBodyWork", "StartLook", ["DeadBody"], "Void",
         "The same for a body, by the size of its backpack", false, Use: PatchUse.ForLooting);
 
+    public static readonly PatchTarget Damage = new(
+        "damage", "EFT.Player", "ApplyDamageInfo", ["DamageInfo", "EBodyPart", "EBodyPartColliderType", "Single"], "Void",
+        "Bots do not hurt their friends", false, Use: PatchUse.ForFights);
+
     public static readonly IReadOnlyList<PatchTarget> All =
-        [BrainUpdate, BotActivate, BotDispose, RaidStart, RaidEnd, BrainMeter, FindPath, LootPoint, LootBody];
+        [BrainUpdate, BotActivate, BotDispose, RaidStart, RaidEnd, BrainMeter, FindPath, LootPoint, LootBody, Damage];
 }
 
 public enum AuditVerdict

@@ -10,7 +10,7 @@
 | Category | Bots |
 | Source code | https://github.com/Niharkanta1/SPT.Outrider |
 | License | MIT |
-| Version | 0.38.2 |
+| Version | 0.38.4 |
 | SPT version | `~5.0.0` |
 | Fika | Compatible (the AI runs on the host or headless) |
 | Dependencies | None |

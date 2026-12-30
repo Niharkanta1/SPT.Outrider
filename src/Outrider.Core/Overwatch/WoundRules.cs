@@ -18,9 +18,19 @@ public static class WoundRules
 
     /// <summary>First aid takes 6 s. Close to its end, stopping costs as much time as finishing.</summary>
     private const float NearlyDone = 4;
+    private const float FightLasts = 20;
+    private const float FightReach = 60;
 
     /// <summary>A light bleeding can wait: a fight rarely lasts long enough for it to matter.</summary>
     public static bool CanWait(WoundState wounds) => !wounds.HeavyBleeding && wounds.Health >= LeastHealth && wounds.Vital >= LeastVital;
+
+    /// <summary>
+    /// Surgery takes about 20 s without a weapon. In all recordings up to 2026-12-30 bots were hit during 17 of 83 surgeries begun within
+    /// 20 s of seeing an enemy, but during 6 of 101 begun later.
+    /// </summary>
+    /// <param name="sinceSeen">Seconds since the bot or its group last saw the enemy.</param>
+    public static bool IsTooCloseForSurgery(float sinceSeen, float distance, bool underFire) =>
+        underFire || (sinceSeen < FightLasts && distance < FightReach);
 
     public static bool ShouldStop(WoundState wounds, float running) => CanWait(wounds) && running < NearlyDone;
 }

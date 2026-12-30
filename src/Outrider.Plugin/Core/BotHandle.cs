@@ -78,6 +78,9 @@ internal sealed class BotHandle(BotOwner owner, int id)
     /// <summary>On its way out of the raid, so it stops for nothing but enemies.</summary>
     public bool GoesHome { get; set; }
 
+    /// <summary>It was brought for a staged fight: it only fights, without errands and without going home.</summary>
+    public bool Staged { get; set; }
+
     /// <summary>The type whose skills and character it gets. Player scavs think like PMCs; only their gear is poor.</summary>
     public string MindType => Wanders && Group == BotGroup.Scav ? "pmcUSEC" : BotType;
 
@@ -809,25 +812,28 @@ internal sealed class BotHandle(BotOwner owner, int id)
     /// <summary>Surgery may begin; see <see cref="HandsWatch"/>.</summary>
     private bool _handsFree = true;
     private float _handsSeenAt;
+    private bool _fightIsClose;
 
     /// <summary>About ten times a second. Keeps the game from operating too early, by lengthening its own pause before surgery.</summary>
-    /// <returns>True when a surgery that the bot needs has to wait.</returns>
-    public bool WatchHands(float now)
+    /// <returns>Whether a surgery that the bot needs has to wait for its hands, or for the end of the fight.</returns>
+    public (bool Hands, bool Fight) WatchHands(float now)
     {
         if (owner.Medecine is not { SurgicalKit: { } surgery } medicine)
         {
-            return false;
+            return default;
         }
 
         _handsSeenAt = Time.time;
         _handsFree = _hands.See(medicine.Using || medicine.FirstAid.Using || surgery.Using, IsWeaponReady(), now);
-        if (_handsFree || surgery.Using)
+        _fightIsClose = owner.Memory is { GoalEnemy: { } enemy } memory
+            && WoundRules.IsTooCloseForSurgery(enemy.HaveSeen ? Time.time - enemy.TimeLastSeenReal : float.MaxValue, enemy.Distance, memory.IsUnderFire);
+        if ((_handsFree && !_fightIsClose) || surgery.Using)
         {
-            return false;
+            return default;
         }
 
         surgery._nextPosibleUseTime = Math.Max(surgery._nextPosibleUseTime, Time.time + SurgeryWait);
-        return surgery.Damaged;
+        return surgery.Damaged ? (!_handsFree, _fightIsClose) : default;
     }
 
     public PartHealth[] ReadParts()
@@ -863,9 +869,10 @@ internal sealed class BotHandle(BotOwner owner, int id)
         Meds? tools = medicine.SurgicalKit.CurUsingMeds;
         int? broken = tools is null ? null : PartRules.ForSurgery(parts, part => CanTreat(tools, part));
         HealStep step = HealRules.Next(wound is not null, medicine.FirstAid.CanUseByTime(), broken is not null);
-        if (step == HealStep.Surgery && !_handsFree && Time.time - _handsSeenAt < 2)
+        if (step == HealStep.Surgery && Time.time - _handsSeenAt < 2)
         {
-            step = HealStep.Wait;
+            // In a fight nothing is left to do for now, so that nobody hides just to wait for it.
+            step = _fightIsClose ? HealStep.Done : _handsFree ? step : HealStep.Wait;
         }
 
         return (step, (EBodyPart)((step == HealStep.Surgery ? broken : wound) ?? (int)EBodyPart.Common));

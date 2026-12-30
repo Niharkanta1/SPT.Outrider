@@ -239,6 +239,7 @@ internal sealed class StagedFights(ScriptAccess raid, Unseen unseen, IDictionary
             bot.PutAt(fighter.Place);
             bot.PauseThinking(true);
             bot.Waits = true;
+            bot.Staged = true;
         }
 
         bool failed = _groups.Exists(group => group.Error is not null);

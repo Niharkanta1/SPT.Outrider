@@ -7,6 +7,25 @@ Everything measured so far, up to 2026-12-28. **Normal raids cover builds up to 
 - Most raids since 0.8.0 ran in practice mode: the player takes no damage. They say nothing about how hard fights are.
 - No raid was a clean repeat of another. Differences between two raids are hints; only large ones prove something.
 
+## Staged fights on Factory, 0.38.3 (2026-12-30, 282 s, four USEC against four BEAR)
+
+| Fight | USEC | BEAR | Winner | Left | Took, s |
+|---|---|---|---|---:|---:|
+| 1 | Hard, Operators | Hard, Raiders | USEC | 2 of 4 | 61 |
+| 2 | VeryHard, Operators | Easy, Rookies | BEAR | 1 of 4 | 82 |
+| 3 | Normal, Ghosts | Hard, Raiders | USEC | 3 of 4 | 33 |
+
+- No error of Outrider; the whole frame took 4.98 ms on average.
+- The levels arrived: reaction time 0.07 to 0.11 s for VeryHard and about 0.42 s for Easy. One fight of each kind says nothing about who wins on average.
+- **The fights were not fair.** The waiting fighters shot before the signal: 2, 5 and 8 recorded bursts. Fixed in 0.38.4.
+- A BEAR was shot in the head by its own side in fight 2, another BEAR died of its own grenade in fight 3. In all recordings kept, 6 of 256 kills by bots hit the own squad and 3 the bot itself; 28 more were between squads of the same side, which may be enemies.
+- Of 5 surgeries, 3 ended with a hit and one hung. In all recordings kept, 17 of 83 surgeries begun within 20 s of seeing an enemy were interrupted by a hit, and 31 restored the part; of 101 begun later than 60 s, 6 and 52. Since 0.38.4 surgery waits.
+
+## 0.38.1 on Customs (2026-12-30, 806 s, practice mode on for a part, played by the user)
+
+- No error of Outrider, 56 bots, at most 25 at once. Outrider 0.094 ms per frame on average, whole frame 9.15 ms.
+- 132 frames over 50 ms, 12 of them because of Outrider, the longest 4.5 s. Most of them began at 558 s, in the minute in which maps were being drawn on the same computer with three programs at once. **Do not compare the frame times of this raid with others.**
+
 ## 0.36.0 on Shoreline, Factory and Customs (2026-12-30, played by the user)
 
 | Map | Outrider errors | Whole frame, average ms | Frames over 50 ms (because of Outrider) | Calm bots noticed shots | Friends warned |

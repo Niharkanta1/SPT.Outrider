@@ -12,7 +12,7 @@ internal sealed record SummaryData(
     RaidStats Stats, FrameMeter Meter, PathMonitor? Paths, int MaxBacklog, long Dropped,
     IReadOnlyDictionary<string, long> Hits, TakeoverTest? Test, Overwatch? Overwatch, Navigator Navigator, DoorMap? Doors, DoorWatch? DoorWatch, FightWatch? Fights, HealRescue? Rescue,
     FallGuard? Falls, Errand? Errand, bool Practice, Magpie? Magpie, LootWatch? Loot, ScriptedTest? Script, Muster? Muster,
-    IReadOnlyList<string> TurnedOff, bool Truncated, Sleepers? Sleepers, (long Frames, double MsPerFrame) Senses, WoundWatch? Wounds, StepWatch? Steps, ShotAlarm? Alarm, StagedFights? Staged, int? Unseen);
+    IReadOnlyList<string> TurnedOff, bool Truncated, Sleepers? Sleepers, (long Frames, double MsPerFrame) Senses, WoundWatch? Wounds, StepWatch? Steps, ShotAlarm? Alarm, StagedFights? Staged, int? Unseen, FriendlyFire? Friends);
 
 /// <summary>Writes a short Markdown summary per raid and adds one line to the benchmark table.</summary>
 internal static class RaidSummary
@@ -188,10 +188,16 @@ internal static class RaidSummary
             Row("Fight on with a light wound", wounds.Postponed + wounds.Stopped, wounds.Postponed + wounds.Stopped, $"not begun {wounds.Postponed}, stopped {wounds.Stopped}; what became of treatments in a fight is in the recording");
         }
 
+        if (raid.Friends is { } friends)
+        {
+            Row("Bots do not hurt their friends", friends.Spared, friends.Spared, "hits without damage; every pellet and fragment counts");
+        }
+
         if (raid.Rescue is { } rescue)
         {
             Row("Stuck treatment ended", rescue.Rescued, rescue.Rescued, $"each one is a bot that could not fight or heal; surgeries among them: {rescue.Hung}");
             Row("Surgery waits for free hands", rescue.Waited, rescue.Waited, "begun right after first aid, it would be wasted");
+            Row("Surgery waits for the end of a fight", rescue.WaitedForFight, rescue.WaitedForFight, "an enemy was seen close by within 20 s; a bot that operates then is often shot");
         }
 
         if (raid.Errand is { } errand)

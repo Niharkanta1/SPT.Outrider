@@ -15,6 +15,7 @@ internal sealed class HealRescue(Action<BlackboxRecord> record)
     private readonly StuckWatch _surgery = new(StuckWatch.SurgeryPatience);
 
     private readonly HashSet<int> _waiting = [];
+    private readonly HashSet<int> _fighting = [];
 
     public int Rescued { get; private set; }
 
@@ -30,17 +31,17 @@ internal sealed class HealRescue(Action<BlackboxRecord> record)
     /// <summary>Times a surgery had to wait until the hands were free. Begun too early, it is wasted.</summary>
     public int Waited { get; private set; }
 
+    /// <summary>Times a surgery had to wait because an enemy was close a moment ago.</summary>
+    public int WaitedForFight { get; private set; }
+
     /// <summary>About ten times a second for every bot.</summary>
     public void SeeHands(BotHandle bot, float now)
     {
-        if (!bot.WatchHands(now))
-        {
-            _waiting.Remove(bot.Id);
-        }
-        else if (_waiting.Add(bot.Id))
-        {
-            Waited++;
-        }
+        (bool hands, bool fight) = bot.WatchHands(now);
+        Waited += Begins(_waiting, hands) ? 1 : 0;
+        WaitedForFight += Begins(_fighting, fight) ? 1 : 0;
+
+        bool Begins(HashSet<int> bots, bool waits) => waits ? bots.Add(bot.Id) : bots.Remove(bot.Id) && false;
     }
 
     /// <summary>About once a second for every bot.</summary>
@@ -87,5 +88,6 @@ internal sealed class HealRescue(Action<BlackboxRecord> record)
         _slow.Remove(bot);
         _surgery.Remove(bot);
         _waiting.Remove(bot);
+        _fighting.Remove(bot);
     }
 }

@@ -14,6 +14,14 @@ public class WoundTests
     public void Only_light_wounds_wait(float health, float vital, bool heavy, bool waits) =>
         Assert.Equal(waits, WoundRules.CanWait(new WoundState(health, vital, heavy)));
 
+    [Theory]
+    [InlineData(5, 15, false, true)]
+    [InlineData(25, 15, false, false)]
+    [InlineData(5, 90, false, false)]
+    [InlineData(300, 90, true, true)]
+    public void Surgery_waits_until_the_fight_is_over(float sinceSeen, float distance, bool underFire, bool waits) =>
+        Assert.Equal(waits, WoundRules.IsTooCloseForSurgery(sinceSeen, distance, underFire));
+
     [Fact]
     public void A_treatment_is_stopped_early_or_not_at_all()
     {

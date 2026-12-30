@@ -69,6 +69,11 @@ internal sealed class PatchRegistry(Harmony harmony, ManualLogSource log)
             Apply(PatchTargets.LootBody, postfix: nameof(GameHooks.BodySearchStarted));
         }
 
+        if (PatchTargets.Damage.NeededBy(modules) && !_hits.ContainsKey(PatchTargets.Damage.Id))
+        {
+            Apply(PatchTargets.Damage, prefix: nameof(GameHooks.DamageComing));
+        }
+
         return !PatchTargets.BrainUpdate.NeededBy(modules)
             || _hits.ContainsKey(PatchTargets.BrainUpdate.Id)
             || Apply(PatchTargets.BrainUpdate, prefix: nameof(GameHooks.BrainUpdating));

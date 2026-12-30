@@ -230,7 +230,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
     public ActivityRequest? Propose(BotHandle bot, in BotSnapshot snapshot)
     {
-        if (snapshot.Protected || bot.Group is not (BotGroup.Pmc or BotGroup.Scav) || departures.Left.ContainsKey(bot.Id))
+        if (snapshot.Protected || bot.Staged || bot.Group is not (BotGroup.Pmc or BotGroup.Scav) || departures.Left.ContainsKey(bot.Id))
         {
             return null;
         }
