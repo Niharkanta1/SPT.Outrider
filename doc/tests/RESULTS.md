@@ -1,6 +1,6 @@
 # Test results
 
-Everything measured so far, up to 2026-12-31 and build 0.45.6. **1.0.0 has not run in a raid yet**; it adds hot zones for the Labyrinth and a fix for scans of flat maps.
+Everything measured so far, up to 2026-12-31 and build 0.45.6. 1.0.0 ran in four raids on Customs without errors.
 
 - 122 raids, about 24 hours, on all maps except Icebreaker. All on one computer, some of them on a Fika headless.
 - Two raids had an Outrider error, with 0.12.1 and 0.18.0. The module switched itself off, as it should; both are fixed. None of the 60 raids since 0.19.8 had one.
@@ -38,6 +38,24 @@ Added up from the reports of 60 raids with 0.19.8 to 0.45.6 (11 hours, among the
 
 - Leaving was counted on Interchange, Ground Zero and Customs. On Lighthouse five PMCs left as well, but the report missed them.
 - "Trips" are not in the table: before 0.45.1 each stop counted as a new trip. In the last four long raids 54 of 112 arrived.
+
+## 1.0.0 on Customs, four raids, the last with SAIN (2026-12-31, practice mode off, played by the user)
+
+The release build, without errors in all four. "Bursts" are what the replay mod records: shots of one bot less than 0.25 s apart count once.
+
+| Raid | Length, s | Player died at, s | Bursts of bots per minute | Bursts in the first 3 minutes | Bots killed | Whole frame, ms |
+|---|---:|---:|---:|---:|---:|---:|
+| 20:12 | 526 | - | 24 | 33 | 13 | 6.5 |
+| 20:23 | 454 | 223 | 28 | 60 | 12 | 7.4 |
+| 22:36 | 174 | 67 | 28 | 74 | 9 | 9.5 |
+| 23:00, with SAIN 5.0.0 RC5.1 and BigBrain 2.0.0 | 677 | 159 | 6 | 47 | 17 | 11.2 |
+
+- **Outrider and SAIN run together.** Overwatch stepped back, no errors in either. SAIN counted 49 fights and 172 bullets, three fights with the player, who was killed in one. PMCs did 9 of 12 trips and looted.
+- **"Nobody shoots" (report of a player) was not reproduced,** with or without SAIN. With SAIN the shooting fell to 2 or 3 bursts a minute, but only after the player's death. Why is not known.
+- **Members were 77 m from their leader** on average with SAIN, against 9 m in the raid at 20:12; leaders waited 3 times in vain. One raid only.
+- Not tested with SAIN: going home, because the raid ended before.
+- Frame times differ too much between the raids without SAIN to say what SAIN costs.
+- **No refills after the last player died** (`MusterPlaces.Score` allows no place without a living player). In the report they look like failures: "no good place". The same in earlier raids.
 
 ## Staged fights with 0.45.6 on Streets, Ground Zero and Shoreline (2026-12-31)
 

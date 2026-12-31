@@ -186,7 +186,7 @@ It takes IP addresses, your Windows user name and the names of players out. Look
 
 **Without it,** send these two files:
 
-- the newest `.txt` file from `BepInEx\Outrider\reports`
+- the newest `.md` file from `BepInEx\Outrider\reports`
 - `BepInEx\LogOutput.log`
 
 For a headless client, take both files from the headless folder.

@@ -328,7 +328,7 @@ There may be no SPT 5.0 build of SAIN, Waypoints or Questing Bots to compare aga
 
 ## 12. Other mods
 
-Outrider detects these and turns the overlapping module off, with a warning in the log: SAIN (Overwatch), Looting Bots (Magpie), Questing Bots, ORBIT and Phobos (Errand), several spawn mods (Muster), APBS (Quartermaster). Not detected: Waypoints and other mods built on BigBrain. **No combination was tried in a raid.**
+Outrider detects these and turns the overlapping module off, with a warning in the log: SAIN (Overwatch), Looting Bots (Magpie), Questing Bots, ORBIT and Phobos (Errand), several spawn mods (Muster), APBS (Quartermaster). Not detected: Waypoints and other mods built on BigBrain. Only SAIN was tried, in one raid on Customs: both ran without errors ([results](tests/RESULTS.md)).
 
 **Butter** (performance, 0.32.0) does no work of ours, so nothing switches off. Compared by reading its source on 2026-12-31:
 
