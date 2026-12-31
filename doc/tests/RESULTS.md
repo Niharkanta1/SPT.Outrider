@@ -7,6 +7,20 @@ Everything measured so far, up to 2026-12-28. **Normal raids cover builds up to 
 - Most raids since 0.8.0 ran in practice mode: the player takes no damage. They say nothing about how hard fights are.
 - No raid was a clean repeat of another. Differences between two raids are hints; only large ones prove something.
 
+## Staged fights with 0.45.6 on Streets, Ground Zero and Shoreline (2026-12-31)
+
+No Outrider errors in four raids (Streets 487 s, Ground Zero 278 s, Shoreline 567 s, Labyrinth 182 s), practice mode on. The first two hold a map scan, so their frame times do not count.
+
+| Map | Hard Operators : Hard Raiders | Very hard Operators : easy Rookies | Normal Ghosts : hard Raiders |
+|---|---|---|---|
+| Streets | 2 : 0 | 1 : 0 | 3 : 0 |
+| Ground Zero | 0 : 2 | 3 : 0 | 0 : 4 |
+| Shoreline | 0 : 4 | 0 : 4 | 2 : 0 |
+
+- The numbers are those left of 4. The rookies on Shoreline stood 3 m higher with cover beside them. Three fights of each kind on uneven ground say little about skill.
+- Shoot on first sight 30 of 40, 0.17 to 0.27 s. Retreats only 2 of 10. Grenades 4 of 5; mostly no way to throw.
+- The scan of the Labyrinth found no floor, because nothing lies above anything else there, and so measured no walls. Fixed in 0.45.7, needs one more scan.
+
 ## Raid with 0.45.6 on Lighthouse (2026-12-31, 2,045 s, played by the user, practice mode off)
 
 - No Outrider errors, no native errors. 79 bots, at most 25 at once. Frames 9.8 ms on average, Outrider 0.06 ms (p95 0.20, one frame of 77 ms).

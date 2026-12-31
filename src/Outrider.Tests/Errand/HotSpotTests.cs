@@ -80,6 +80,7 @@ public class HotSpotTests
     [InlineData("Sandbox", 7, 3)]
     [InlineData("Sandbox_high", 7, 3)]
     [InlineData("laboratory", 6, 2)]
+    [InlineData("Labyrinth", 6, 3)]
     public void Ranked_maps_have_zones_of_every_rank_and_none_twice(string map, int count, int ranks)
     {
         IReadOnlyList<HotSpot> zones = HotZones.For(map, [], HotZoneChoice.BuiltIn, HotZonePull.Normal);

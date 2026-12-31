@@ -105,6 +105,21 @@ public class MapPictureTests
     }
 
     [Fact]
+    public void A_map_with_a_single_level_has_that_floor()
+    {
+        // The Labyrinth: without a floor its walls were not measured.
+        var finder = new FloorFinder();
+        for (int i = 0; i < 40; i++)
+        {
+            finder.Add(new Vec3(i * 4, 0.1f, 0));
+        }
+
+        finder.Add(new Vec3(0, -3, 50));
+        Assert.Equal([0.1f], finder.Find(12, new Vec3(0, -3, 50)));
+        Assert.Empty(finder.Stacks());
+    }
+
+    [Fact]
     public void New_records_survive_the_file()
     {
         BlackboxRecord[] records =

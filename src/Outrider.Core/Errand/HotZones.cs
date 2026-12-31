@@ -131,6 +131,15 @@ public static class HotZones
             new("testing", -134, 0.1f, -346, 1, 2),
             new("technical level", -165, -4, -322, 1, 2),
         ],
+        ["Labyrinth"] =
+        [
+            new("assembly room", -6.5f, 0.1f, 30.2f, 1, 1),
+            new("central hall", -1.8f, 0.1f, 38.5f, 1, 1),
+            new("hall with the tractor", -4.7f, 0.1f, 18.2f, 1, 2),
+            new("shrine, north", -25.1f, 0.1f, 19.4f, 1, 2),
+            new("shrine, south", 16.3f, 0.1f, 17.6f, 1, 2),
+            new("before the observation room", 9.1f, 0.1f, 9.2f, 1, 3),
+        ],
         ["Sandbox"] = GroundZero,
         ["Sandbox_high"] = GroundZero,
         ["factory4_day"] = Factory,

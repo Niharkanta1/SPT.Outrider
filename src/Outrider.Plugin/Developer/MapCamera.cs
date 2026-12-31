@@ -206,7 +206,7 @@ internal sealed class MapCamera(string map, Func<IEnumerable<Vec3>> walkable, Ma
 
         water.Save(Path.Combine(folder, WaterFile));
         var meta = new MapPicture(MapPicture.Folder(map), frame.MinX, frame.MinZ, frame.Width, frame.Height, _images, Shaded: _shaded > 0,
-            _heights!.Lowest, MapHeights.Step, _cells.Wide, _cells.High, HeightCell, _planWide, _planHigh, WallCell, WaterFile, true, _finder!.Stacks(), FloorFinder.Cell);
+            _heights!.Lowest, MapHeights.Step, _cells.Wide, _cells.High, HeightCell, _planWide, _planHigh, WallCell, WaterFile, true, _finder!.Stacks() is { Count: > 0 } stacks ? stacks : null, FloorFinder.Cell);
         File.WriteAllText(Path.Combine(folder, MapPicture.FileName), JsonSerializer.Serialize(meta, RecordJson.Options));
         log.LogInfo($"[Map] {_shaded} tiles of floors shaded by height.");
         log.LogInfo(FormattableString.Invariant($"[Map] Done in {Stopwatch.GetElapsedTime(start).TotalSeconds:F0} s: {folder}"));

@@ -107,6 +107,13 @@ public sealed class FloorFinder
     public IReadOnlyList<float> Find(int most, Vec3? wanted = null)
     {
         List<float> heights = [.. Found().Values.SelectMany(floors => floors).Order()];
+        if (heights.Count == 0)
+        {
+            // Nothing lies above anything else, as in the Labyrinth: one floor for the whole map, so that its walls are measured.
+            heights = [.. _cells.Values.SelectMany(places => places).Select(place => place.Y).Order()];
+            most = Math.Min(most, 1);
+        }
+
         var found = new List<float>();
         if (wanted is { } here && Found().ContainsKey(CellOf(here)))
         {

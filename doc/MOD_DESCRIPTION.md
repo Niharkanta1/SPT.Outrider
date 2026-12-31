@@ -10,7 +10,7 @@
 | Category | Bots |
 | Source code | https://github.com/Niharkanta1/SPT.Outrider |
 | License | MIT |
-| Version | 0.45.6 |
+| Version | 1.0.0 |
 | SPT version | `~5.0.0` |
 | Fika | Compatible (the AI runs on the host or headless) |
 | Dependencies | None |
@@ -141,7 +141,7 @@ When Outrider finds another mod for bot combat, looting, quests, spawns or loado
 - PMCs often don't reach their goal. A fight ends many trips
 - Bots that lost you often ignore your steps
 - Healing can get stuck because of a fault in the game. Outrider ends it and gives the bot the health it should have got; this is new and not proven yet
-- Icebreaker, Labyrinth and Terminal have no built-in hot zones. There PMCs go for the richest loot and boss areas, or for zones you mark
+- Icebreaker and Terminal have no built-in hot zones. There PMCs go for the richest loot and boss areas, or for zones you mark
 - Tested mostly on Customs, Interchange and Factory. Many newer features have had few raids
 - A full Fika raid with a joining client is not tested yet
 - It doesn't promise more frames. Outrider itself takes less than 1% of a frame, but more living bots cost more

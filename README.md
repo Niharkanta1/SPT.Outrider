@@ -49,7 +49,7 @@ Raids differ, and these numbers come from different builds. They show the direct
 - **Bots that lost you often ignore your steps.** In that raid they heard you 18 times and came 3 times.
 - **Treatment can hang** because of a fault in the game. Outrider ends a stuck one and gives the bot the health it should have got. New in 0.44.0, not proven yet.
 - **No looting of loose items and containers.** That stays with the game.
-- **No built-in hot zones for Icebreaker, Labyrinth and Terminal.** There PMCs go for rich loot and boss areas, or for zones you mark.
+- **No built-in hot zones for Icebreaker and Terminal.** There PMCs go for rich loot and boss areas, or for zones you mark.
 - **Little tested:** most raids were on Customs, Interchange and Factory. A full Fika raid with a joining client is still open.
 - **No promise of more frames.** Outrider itself is cheap, but more living bots cost more.
 - **Less depth than the specialists.** SAIN, Questing Bots, Looting Bots and ORBIT each go further in their own field: see [below](#how-it-differs-from-other-mods).
@@ -220,7 +220,7 @@ Server settings: open `https://127.0.0.1:6969/outrider` while the server runs. T
 
 The same settings are in `config.json` in the server part, with the presets `Fair`, `Hardcore`, `Relaxed` and `Server` (change nothing). If another mod sets the level of PMCs, set `pmcLevels` to `false`; `pmcLevelBands` sets the ranges, `traderGear` whether PMCs carry what traders sell at their level, `silencersFromLevel` who may have a silencer. `leastMagazines` and `looseAmmo` set the spare ammunition of all bots, `secondGunPercent` how many PMCs have a pistol.
 
-Hot zones: nine on Reserve, seven each on Interchange, Customs, Shoreline, Lighthouse and Ground Zero, six each on Woods, Streets and the Lab and three on Factory are built in. Add your own with the key; they go to `BepInEx\config\Outrider.hotzones.json`, where you can edit names, priorities (1 attracts most) and weights (0 turns one off). In F12, "Hot zones" chooses built-in, yours, both or none, and "Hot zone pull" how much they attract.
+Hot zones: nine on Reserve, seven each on Interchange, Customs, Shoreline, Lighthouse and Ground Zero, six each on Woods, Streets, the Lab and Labyrinth and three on Factory are built in. Add your own with the key; they go to `BepInEx\config\Outrider.hotzones.json`, where you can edit names, priorities (1 attracts most) and weights (0 turns one off). In F12, "Hot zones" chooses built-in, yours, both or none, and "Hot zone pull" how much they attract.
 
 Press Ctrl+F9 to mark a hot zone where you stand.
 
