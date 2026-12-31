@@ -45,7 +45,7 @@ internal sealed class PeekBehaviour : ICombatBehaviour
 
         state.NextTry = snapshot.Time + CheckInterval;
         if (!bot.InCover() || bot.IsHealing() || bot.IsReloading() || bot.Health() < PeekRules.HealthNeeded
-            || bot.ReadKnowledge(snapshot.Time) is not { } known
+            || bot.ReadGuess(snapshot.Time) is not { } known
             || !PeekRules.IsTime(known.SinceOwn, known.SinceGroup)
             || snapshot.Position.DistanceTo(known.Believed) is < PeekRules.Nearest or > PeekRules.Farthest
             || bot.ReadCoverEdges() is not { } edges)
@@ -54,7 +54,15 @@ internal sealed class PeekBehaviour : ICombatBehaviour
         }
 
         Vector3 place = BotHandle.ToUnity(known.Believed);
-        (bool side, bool low) = PeekRules.Useful((edges.Side != 0, edges.Low), Sees(bot, place, 0, edges.Low ? LowEyes : Eyes), Sees(bot, place, edges.Side, Eyes), Sees(bot, place, 0, Eyes));
+        bool aside = Sees(bot, place, edges.Side, Eyes);
+        if (!aside && edges.Both && Sees(bot, place, -edges.Side, Eyes))
+        {
+            // The game names one side for each cover place, whatever side the enemy is on.
+            edges.Side = -edges.Side;
+            aside = true;
+        }
+
+        (bool side, bool low) = PeekRules.Useful((edges.Side != 0, edges.Low), Sees(bot, place, 0, edges.Low ? LowEyes : Eyes), aside, Sees(bot, place, 0, Eyes));
         if (PeekRules.Choose(bot.Personality, side, low, UnityEngine.Random.value) is not { } kind)
         {
             Useless++;

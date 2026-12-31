@@ -169,6 +169,19 @@ public class ShelterTests
         Assert.True(watch.IsStuck(1, true, 24));
     }
 
+    [Theory]
+    [InlineData(null, true)] // Surgery, or nothing at all.
+    [InlineData(5f, true)]
+    [InlineData(30f, false)]
+    public void ATimerOnlyEndsItsOwnFirstAid(float? running, bool forgotten) => Assert.Equal(forgotten, HealRules.IsForgottenTimer(running));
+
+    [Fact]
+    public void FirstAidWaitsLongerAfterAWholeSurgery()
+    {
+        Assert.True(HealRules.PauseAfterSurgery(18.8f) > 4.5f);
+        Assert.True(HealRules.PauseAfterSurgery(3) < 2);
+    }
+
     [Fact]
     public void SurgeryWaitsUntilTheWeaponIsBack()
     {
@@ -208,11 +221,48 @@ public class ShelterTests
     }
 
     [Theory]
+    [InlineData(5, 40, true)]
+    [InlineData(30, 40, false)]
+    [InlineData(5, 200, false)]
+    public void OtherEnemiesCountWhileTheirPlaceIsFreshAndNear(float sinceSeen, float distance, bool counts) =>
+        Assert.Equal(counts, ShelterRules.AlsoThreatens(sinceSeen, distance));
+
+    [Fact]
+    public void AHurtBotThatIsFoundMovesOnButNotForeverAndNotInFrontOfTheEnemy()
+    {
+        Assert.True(ShelterRules.MovesOn(ShelterKind.Retreat, 0, 30, Settings));
+        Assert.False(ShelterRules.MovesOn(ShelterKind.Retreat, 2, 30, Settings));
+        Assert.False(ShelterRules.MovesOn(ShelterKind.Retreat, 0, 5, Settings));
+        Assert.False(ShelterRules.MovesOn(ShelterKind.Cover, 0, 30, Settings));
+    }
+
+    [Fact]
+    public void APlaceMustNotBeNextToAnotherEnemy()
+    {
+        Assert.False(ShelterRules.IsClearOf(default, [new Vec3(50, 0, 0), new Vec3(5, 0, 0)], Settings));
+        Assert.True(ShelterRules.IsClearOf(default, [new Vec3(50, 0, 0)], Settings));
+        Assert.True(ShelterRules.IsClearOf(default, [], Settings));
+    }
+
+    [Fact]
+    public void AFarEnemyMayStepAsideFurtherButNotWithoutEnd()
+    {
+        Assert.Equal(2, ShelterRules.StepAside(20), 3);
+        Assert.Equal(6, ShelterRules.StepAside(120), 3);
+    }
+
+    [Theory]
     [InlineData(20, 20, true)]
     [InlineData(2, 20, false)]
     [InlineData(20, 2, false)]
     public void CalmBotsTreatWoundsOnceItIsQuiet(float sinceHit, float sinceEnemy, bool starts) =>
         Assert.Equal(starts, TendRules.IsQuiet(sinceHit, sinceEnemy));
+
+    [Theory]
+    [InlineData(14, 9999, false)]
+    [InlineData(15, 9999, true)]
+    [InlineData(2, 30, true)]
+    public void HealingThatDoesNotBeginIsNoticed(float idle, float sinceStall, bool stalled) => Assert.Equal(stalled, TendRules.HasStalled(idle, sinceStall));
 
     [Fact]
     public void AnInterruptedTreatmentIsTriedAgainSoon()

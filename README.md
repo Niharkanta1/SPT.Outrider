@@ -47,9 +47,9 @@ Raids differ, and these numbers come from different builds. They show the direct
 - **Retreats are weak.** Of 90 retreats of badly hurt bots, only 24 ended with a recovery. Most others were found, hit or killed. 0.43.0 chooses better cover, but that is not proven yet.
 - **Many trips don't arrive.** In a long raid on Customs 25 of 93 did. A fight ends many of them.
 - **Bots that lost you often ignore your steps.** In that raid they heard you 18 times and came 3 times.
-- **Treatment can hang.** Outrider ends a stuck one, but the time is lost.
+- **Treatment can hang** because of a fault in the game. Outrider ends a stuck one and gives the bot the health it should have got. New in 0.44.0, not proven yet.
 - **No looting of loose items and containers.** That stays with the game.
-- **Built-in hot zones only for Interchange.** On other maps PMCs go for rich loot and boss areas, or for zones you mark.
+- **No built-in hot zones for Icebreaker, Labyrinth and Terminal.** There PMCs go for rich loot and boss areas, or for zones you mark.
 - **Little tested:** most raids were on Customs, Interchange and Factory. A full Fika raid with a joining client is still open.
 - **No promise of more frames.** Outrider itself is cheap, but more living bots cost more.
 - **Less depth than the specialists.** SAIN, Questing Bots, Looting Bots and ORBIT each go further in their own field: see [below](#how-it-differs-from-other-mods).
@@ -220,9 +220,13 @@ Server settings: open `https://127.0.0.1:6969/outrider` while the server runs. T
 
 The same settings are in `config.json` in the server part, with the presets `Fair`, `Hardcore`, `Relaxed` and `Server` (change nothing). If another mod sets the level of PMCs, set `pmcLevels` to `false`; `pmcLevelBands` sets the ranges, `traderGear` whether PMCs carry what traders sell at their level, `silencersFromLevel` who may have a silencer. `leastMagazines` and `looseAmmo` set the spare ammunition of all bots, `secondGunPercent` how many PMCs have a pistol.
 
-Hot zones: seven on Interchange are built in. Add your own with the key; they go to `BepInEx\config\Outrider.hotzones.json`, where you can edit names, priorities (1 attracts most) and weights (0 turns one off). In F12, "Hot zones" chooses built-in, yours, both or none, and "Hot zone pull" how much they attract.
+Hot zones: nine on Reserve, seven each on Interchange, Customs, Shoreline, Lighthouse and Ground Zero, six each on Woods, Streets and the Lab and three on Factory are built in. Add your own with the key; they go to `BepInEx\config\Outrider.hotzones.json`, where you can edit names, priorities (1 attracts most) and weights (0 turns one off). In F12, "Hot zones" chooses built-in, yours, both or none, and "Hot zone pull" how much they attract.
 
-To see what bots notice, switch on "Show senses" with Ctrl+F10: it draws their field of view and hearing range around you. For testing only.
+Press Ctrl+F9 to mark a hot zone where you stand.
+
+### Developer options
+
+The release for players leaves these out. They are there when you build Outrider yourself with `deploy.ps1`, under "Developer" in F12. "Show senses" draws the field of view and hearing range of bots around you.
 
 | Key | Action |
 |---|---|
@@ -230,11 +234,10 @@ To see what bots notice, switch on "Show senses" with Ctrl+F10: it draws their f
 | Ctrl+F6 | Give all bots back to the game's AI |
 | Ctrl+F7 | Mark this moment, when "Record decisions" is on |
 | Ctrl+F8 | Start or stop the scripted test |
-| Ctrl+F9 | Mark a hot zone where you stand |
 | Ctrl+F10 | Show or hide what bots near you see and hear |
 | Ctrl+F11 | Scan the map, for drawing maps of the replay and of Paper Maps |
 
-**Found a bot that behaves oddly?** Switch on "Record decisions" under Developer in F12, play again and press Ctrl+F7 next to it. The recording and a short report are in `BepInEx\Outrider\reports`.
+**Found a bot that behaves oddly?** Send the report of that raid from `BepInEx\Outrider\reports` and `BepInEx\LogOutput.log`, with the map and what you saw.
 
 ## More
 

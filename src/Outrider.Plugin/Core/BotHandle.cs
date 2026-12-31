@@ -18,6 +18,13 @@ internal sealed class BotHandle(BotOwner owner, int id)
     private const float StandingPose = 1f;
     private const float ReachDistance = 0.7f;
     private const float FullLean = 5;
+
+    /// <summary>A bot counts as fighting this long after the last sight of an enemy, in seconds.</summary>
+    private const float FightLasts = 25;
+
+    /// <summary>Metres. Farther away an enemy does not make the bot break off its surgery.</summary>
+    private const float SurgeryDanger = 80;
+    private static readonly AIGreandeAng[] ThrowAngles = [AIGreandeAng.ang25, AIGreandeAng.ang35, AIGreandeAng.ang45, AIGreandeAng.ang15, AIGreandeAng.ang55];
     private BotSettingsInGameModif? _skill;
     private BotSettingsInGameModif? _panic;
     private BotSettingsInGameModif? _senses;
@@ -251,15 +258,123 @@ internal sealed class BotHandle(BotOwner owner, int id)
 
     public void LookAtTarget()
     {
-        if (owner.Memory?.GoalEnemy is { } enemy)
+        if (Guess() is { } guess)
         {
-            owner.Steering.LookToPoint(enemy.EnemyLastPosition + Vector3.up);
+            owner.Steering.LookToPoint(guess.Place + Vector3.up);
         }
         else if (Contact.IsOpen)
         {
             owner.Steering.LookToPoint(ToUnity(Contact.Place) + Vector3.up);
         }
     }
+
+    /// <summary>
+    /// Keeps the game from forgetting an enemy that lives and is near, and moves the place where the bot and its group take it to be
+    /// closer to the real one. How long ago it was really seen stays as it is.
+    /// </summary>
+    /// <param name="feel">Also a new place, not only the clock.</param>
+    public (bool Kept, bool Felt) Track(bool feel)
+    {
+        if (owner.Memory?.GoalEnemy is not { HaveSeen: true, GroupInfo: { } group, Person: { } person } enemy || Sees(enemy) || !IsPlayerAlive(person)
+            || owner.Settings?.FileSettings?.Mind is not { } mind)
+        {
+            return default;
+        }
+
+        float now = Time.time;
+        float seen = now - enemy.TimeLastSeenReal;
+        Vector3 real = enemy.CurrPosition;
+        float distance = Vector3.Distance(real, owner.Position);
+        if (!SixthSense.Keeps(seen, distance, Personality.MemoryTime))
+        {
+            return default;
+        }
+
+        bool kept = false;
+        if (SixthSense.Age(now - group.EnemyLastSeenTimeSense, mind.TIME_TO_FORGOR_ABOUT_ENEMY_SEC) is { } age)
+        {
+            group.EnemyLastSeenTimeSense = now - age;
+            kept = true;
+        }
+
+        if (!feel || seen < SixthSense.From)
+        {
+            return (kept, false);
+        }
+
+        Vector3 place = ToUnity(SixthSense.Place(ToCore(real), SixthSense.Error(Rank, distance), UnityEngine.Random.value, UnityEngine.Random.value));
+
+        // On ground that can be walked, and not on another floor.
+        if (!NavMesh.SamplePosition(place, out NavMeshHit ground, 3, NavMesh.AllAreas) || Mathf.Abs(ground.position.y - real.y) > 1.5f)
+        {
+            if (!NavMesh.SamplePosition(real, out ground, 3, NavMesh.AllAreas))
+            {
+                return (kept, false);
+            }
+        }
+
+        // The field, because the property would also count as a new sight.
+        group._enemyLastPosition = ground.position;
+        group.IsLastPositionChecked = false;
+        return (kept, true);
+
+        static bool IsPlayerAlive(IPlayer person) => person.HealthController is { IsAlive: true };
+    }
+
+    /// <summary>Tells the enemies of different groups apart.</summary>
+    public IntPtr EnemyKey() => owner.Memory?.GoalEnemy?.GroupInfo?.Pointer ?? IntPtr.Zero;
+
+    /// <summary>The bot gets the small helps of <see cref="GuessRules"/> and <see cref="CreditRules"/>.</summary>
+    public bool Helped { get; set; }
+
+    /// <summary>Where the bot takes its target to be, and seconds since the last news of it. Null without a target.</summary>
+    public (Vector3 Place, float Since)? Guess()
+    {
+        if (owner.Memory?.GoalEnemy is not { } enemy)
+        {
+            return null;
+        }
+
+        float since = enemy.HaveSeen ? Time.time - enemy.TimeLastSeenReal : float.MaxValue;
+        Vector3 believed = enemy.EnemyLastPosition;
+        return (Helped ? ToUnity(GuessRules.Place(ToCore(believed), ToCore(enemy.CurrPosition), since, Rank)) : believed, since);
+    }
+
+    /// <summary>Like <see cref="ReadKnowledge"/>, with the guess in place of what the game believes. For looking and aiming.</summary>
+    public KnowledgeRecord? ReadGuess(float time) => ReadKnowledge(time) is { } known ? Helped ? GuessRules.Sharpen(known, Rank) : known : null;
+
+    /// <summary>The place that the bot must look at although the game looks elsewhere, see <see cref="FightHelp"/>.</summary>
+    public Vector3? Faces { get; set; }
+
+    /// <summary>A grenade that explodes into fragments is at hand, and the bot is not throwing.</summary>
+    public bool HasFragGrenade() => owner.WeaponManager?.Grenades is { ThrowindNow: false, grenade: { } item } && item.ThrowType == ThrowWeapType.frag_grenade;
+
+    public bool IsThrowing() => owner.WeaponManager?.Grenades is { ThrowindNow: true };
+
+    /// <summary>Looks for a curve on which a grenade gets there, the flat ones first, because they are quicker.</summary>
+    /// <returns>False when a wall is in the way of all of them.</returns>
+    public bool AimGrenade(Vector3 target)
+    {
+        if (owner.WeaponManager?.Grenades is not { } grenades || owner.GetPlayer?.PlayerBones?.BodyTransform is not { } body
+            || owner.Settings?.FileSettings?.Grenade is not { } values)
+        {
+            return false;
+        }
+
+        Vector3 from = body.position;
+        foreach (AIGreandeAng angle in ThrowAngles)
+        {
+            if (AIGrenadeHelper.CanThrowGrenade2(from, target, grenades.MaxPower, angle, -1, values.MIN_THROW_DIST_PERCENT_0_1) is { CanThrow: true } way)
+            {
+                return grenades.SetThrowData(way);
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Turns to where the grenade must go and throws once it looks there. Call until <see cref="IsThrowing"/>.</summary>
+    public void ThrowGrenade() => owner.WeaponManager?.Grenades?.DoThrow();
 
     /// <summary>What to do about an enemy that the game has forgotten.</summary>
     public ContactPlan PlanForContact(float now) =>
@@ -343,6 +458,30 @@ internal sealed class BotHandle(BotOwner owner, int id)
 
     public float SinceTrigger() => Time.time - LastTrigger();
 
+    /// <summary>Where to aim at an enemy in the open: the head for a bot that wants it, else the chest, else what can be hit. Null without a line of fire.</summary>
+    public Vector3? ShotPoint()
+    {
+        if (owner.Memory?.GoalEnemy is not { } enemy || HasLostTarget())
+        {
+            return null;
+        }
+
+        Vector3? head = Open(BodyPartType.head);
+        return WantsHead && head is not null ? head : Open(BodyPartType.body) ?? head;
+
+        Vector3? Open(BodyPartType type)
+        {
+            if (!enemy.TryGetEnemyPartVision(type, out EnemyPartVision sight) || sight is not { Visible: true, CanShoot: true }
+                || !enemy.TryGetEnemyPart(type, out EnemyPart part) || part is null)
+            {
+                return null;
+            }
+
+            Vector3 place = part.Position;
+            return place;
+        }
+    }
+
     /// <summary>Until <see cref="EndShooting"/>, the game's own action for shooting from the spot runs instead of the native brain.</summary>
     public void BeginShooting()
     {
@@ -412,7 +551,7 @@ internal sealed class BotHandle(BotOwner owner, int id)
     public void TakeCoverPoint(CustomNavigationPoint point) => owner.Memory.SetCoverPoints(point, "Outrider");
 
     /// <summary>Which side of its cover the bot can lean around (-1 left, 1 right, 0 none), and whether it can look over it.</summary>
-    public (int Side, bool Low)? ReadCoverEdges()
+    public (int Side, bool Low, bool Both)? ReadCoverEdges()
     {
         if (owner.Memory?.CurCustomCoverPoint is not { } point)
         {
@@ -423,7 +562,7 @@ internal sealed class BotHandle(BotOwner owner, int id)
             : point.CanLookLeft ? -1
             : point.CanLookRight ? 1
             : 0;
-        return (side, point.CoverLevel != CoverLevel.Stay);
+        return (side, point.CoverLevel != CoverLevel.Stay, point.CanLookLeft && point.CanLookRight);
     }
 
     /// <param name="side">-1 left, 1 right, 0 upright.</param>
@@ -873,6 +1012,12 @@ internal sealed class BotHandle(BotOwner owner, int id)
 
     internal readonly record struct Belongings(int Items, float Value, string? Weapon);
 
+    /// <summary>A magazine is left and the hands are free for it.</summary>
+    public bool CanReload() => owner.WeaponManager is { IsWeaponReady: true, Reload: { Reloading: false } reload } && reload.CanReload(false);
+
+    /// <summary>The bot needs surgery, which has to wait for the end of the fight. Known since the last <see cref="NextTreatment"/>.</summary>
+    public bool SurgeryWaits { get; private set; }
+
     public bool IsReloading() => owner.WeaponManager?.Reload?.Reloading ?? false;
 
     /// <param name="below">Reloads only with less than this share of a magazine left.</param>
@@ -900,7 +1045,54 @@ internal sealed class BotHandle(BotOwner owner, int id)
     /// <summary>Surgery may begin; see <see cref="HandsWatch"/>.</summary>
     private bool _handsFree = true;
     private float _handsSeenAt;
+    private float? _aidSince;
+    private float? _surgerySince;
+
+    /// <summary>First aid waits until then, because it would hang so soon after surgery.</summary>
+    private float _aidFrom;
+
+    /// <summary>Outrider itself ends first aid now.</summary>
+    private bool _endsFirstAid;
     private bool _fightIsClose;
+
+    /// <summary>In raid time: when the bot or its group last saw an enemy or was shot at, and how far away the enemy was.</summary>
+    private float _fightAt = float.MinValue;
+    private float _fightDistance;
+
+    /// <summary>In raid time: when the bot itself last saw an enemy or was hit.</summary>
+    private float _dangerAt = float.MinValue;
+
+    /// <summary>In raid time: the last shot within <see cref="WoundRules.ShotsWithin"/>, by anybody.</summary>
+    public float ShotsNearAt { get; set; } = float.MinValue;
+
+    /// <summary>Surgeries that Outrider broke off because a fight came.</summary>
+    public int BrokenSurgeries { get; private set; }
+
+    /// <summary>Seconds since the bot itself saw an enemy or was hit.</summary>
+    public float SinceDanger(float now) => now - _dangerAt;
+
+    /// <summary>The bot or its group was in a fight a moment ago.</summary>
+    public bool IsFighting(float now) => now - _fightAt < FightLasts;
+
+    private void WatchFight(float now)
+    {
+        if (owner.Memory is not { } memory)
+        {
+            return;
+        }
+
+        EnemyInfo? enemy = memory.GoalEnemy;
+        if ((enemy is not null && Sees(enemy)) || memory.IsUnderFire || SinceHit() < 1)
+        {
+            _fightAt = _dangerAt = now;
+            _fightDistance = enemy?.Distance ?? 0;
+        }
+        else if (enemy is { HaveSeen: true } && now - (Time.time - enemy.TimeLastSeenReal) is var seen && seen > _fightAt)
+        {
+            _fightAt = seen;
+            _fightDistance = enemy.Distance;
+        }
+    }
 
     /// <summary>About ten times a second. Keeps the game from operating too early, by lengthening its own pause before surgery.</summary>
     /// <returns>Whether a surgery that the bot needs has to wait for its hands, or for the end of the fight.</returns>
@@ -912,16 +1104,136 @@ internal sealed class BotHandle(BotOwner owner, int id)
         }
 
         _handsSeenAt = Time.time;
+        _aidSince = medicine.FirstAid.Using ? _aidSince ?? Time.time : null;
+        PauseAfterSurgery(medicine, surgery.Using);
         _handsFree = _hands.See(medicine.Using || medicine.FirstAid.Using || surgery.Using, IsWeaponReady(), now);
-        _fightIsClose = owner.Memory is { GoalEnemy: { } enemy } memory
-            && WoundRules.IsTooCloseForSurgery(enemy.HaveSeen ? Time.time - enemy.TimeLastSeenReal : float.MaxValue, enemy.Distance, memory.IsUnderFire);
-        if ((_handsFree && !_fightIsClose) || surgery.Using)
+        WatchFight(now);
+        _fightIsClose = WoundRules.IsTooCloseForSurgery(now - _fightAt, _fightDistance, now - ShotsNearAt, TargetDistance(), owner.Memory is { IsUnderFire: true });
+        if (surgery.Using)
+        {
+            if (!surgery._lastIsCanceled && _surgerySince is { } began
+                && WoundRules.ShouldStopSurgery(now - _dangerAt < 0.3f && _fightDistance < SurgeryDanger, Time.time - began))
+            {
+                BrokenSurgeries++;
+                surgery.CancelCurrent();
+            }
+
+            return default;
+        }
+
+        if (_handsFree && !_fightIsClose)
         {
             return default;
         }
 
         surgery._nextPosibleUseTime = Math.Max(surgery._nextPosibleUseTime, Time.time + SurgeryWait);
         return surgery.Damaged ? (!_handsFree, _fightIsClose) : default;
+    }
+
+    /// <summary>Set already during the surgery, because the game may begin first aid in the same frame in which it ends.</summary>
+    private void PauseAfterSurgery(BotMedecine medicine, bool operating)
+    {
+        if (!operating)
+        {
+            _surgerySince = null;
+            return;
+        }
+
+        _surgerySince ??= Time.time;
+        _aidFrom = Time.time + HealRules.PauseAfterSurgery(Time.time - _surgerySince.Value);
+        medicine.FirstAid._nextPosibleUseTime = Math.Max(medicine.FirstAid._nextPosibleUseTime, _aidFrom);
+        if (medicine.Stimulators is { } injector)
+        {
+            injector._nextPosibleUseTime = Math.Max(injector._nextPosibleUseTime, _aidFrom);
+        }
+    }
+
+    /// <summary>Whether this is the bot's own first aid, and what the game's timer would break.</summary>
+    /// <returns>Null when the first aid belongs to another bot, or when it may end.</returns>
+    public string? ShieldsTreatment(BotFirstAid ending)
+    {
+        if (_endsFirstAid || owner.Medecine is not { FirstAid: { } aid } medicine || aid.Pointer != ending.Pointer
+            || !HealRules.IsForgottenTimer(aid.Using ? Time.time - (_aidSince ?? Time.time) : null))
+        {
+            return null;
+        }
+
+        return medicine.SurgicalKit.Using ? "surgery" : aid.Using ? "first aid" : "nothing";
+    }
+
+    /// <summary>Takes an injector if the bot has one, with the game's own animation.</summary>
+    /// <returns>True when it began.</returns>
+    public bool TryInjector()
+    {
+        if (owner.Medecine is not { Stimulators: { _stimulator: not null, Using: false } injector } || IsHealing() || IsReloading() || IsThrowing()
+            || !IsWeaponReady() || !_handsFree || !injector.CanUseNow())
+        {
+            return false;
+        }
+
+        injector.TryApply(false, null, null);
+        return injector.Using;
+    }
+
+    public bool HasInjector() => owner.Medecine?.Stimulators?._stimulator is not null;
+
+    /// <summary>What the game gives several bosses at the start of a fight: the pain is gone, so hurt legs can run.</summary>
+    public void TakePainkiller() => owner.GetPlayer?.ActiveHealthController?.DoPainKiller();
+
+    public bool HasDestroyedPart() => ReadParts().Any(part => part.Destroyed);
+
+    /// <summary>Gives the bot what a whole treatment should have done, and takes it out of its kit.</summary>
+    /// <returns>What was missing, for the report; null when nothing was.</returns>
+    public string? GiveTreatment(Treatment before)
+    {
+        if (owner.GetPlayer?.ActiveHealthController is not { IsAlive: true } health)
+        {
+            return null;
+        }
+
+        EBodyPart part = before.Part;
+        if (before.Kind == "surgery")
+        {
+            if (part == EBodyPart.Common || !health.IsBodyPartDestroyed(part) || !health.RestoreBodyPart(part, CreditRules.LeftBySurgery))
+            {
+                return null;
+            }
+
+            Pay(before.Item, 1);
+            return $"surgery on {part}";
+        }
+
+        bool bled = before.Bleeding && owner.Medecine.FirstAid.IsBleeding;
+        if (bled)
+        {
+            for (EBodyPart each = EBodyPart.Head; each < EBodyPart.Common; each++)
+            {
+                health.RemoveBleedingEffects(each);
+            }
+        }
+
+        if (part == EBodyPart.Common || health.IsBodyPartDestroyed(part))
+        {
+            part = (EBodyPart)ReadParts().Where(one => !one.Destroyed).OrderBy(one => one.Health).Select(one => one.Part).FirstOrDefault((int)EBodyPart.Chest);
+        }
+
+        var state = health.GetBodyPartHealth(part, false);
+        float points = CreditRules.Health(state.Maximum - state.Current, before.Item?.MedKitComponent?.HpResource ?? 0);
+        if (points > 0)
+        {
+            health.ChangeHealth(part, points, new DamageInfo { DamageType = EDamageType.Medicine });
+            Pay(before.Item, points);
+        }
+
+        return points > 0 || bled ? FormattableString.Invariant($"first aid on {part}: {points:F0} health{(bled ? ", bleeding" : "")}") : null;
+    }
+
+    private static void Pay(Meds? item, float points)
+    {
+        if (item?.MedKitComponent is { } kit)
+        {
+            kit.HpResource = Math.Max(Math.Min(kit.HpResource, CreditRules.LeastInKit), kit.HpResource - points);
+        }
     }
 
     public PartHealth[] ReadParts()
@@ -957,6 +1269,7 @@ internal sealed class BotHandle(BotOwner owner, int id)
         Meds? tools = medicine.SurgicalKit.CurUsingMeds;
         int? broken = tools is null ? null : PartRules.ForSurgery(parts, part => CanTreat(tools, part));
         HealStep step = HealRules.Next(wound is not null, medicine.FirstAid.CanUseByTime(), broken is not null);
+        SurgeryWaits = broken is not null && _fightIsClose;
         if (step == HealStep.Surgery && Time.time - _handsSeenAt < 2)
         {
             // In a fight nothing is left to do for now, so that nobody hides just to wait for it.
@@ -977,10 +1290,23 @@ internal sealed class BotHandle(BotOwner owner, int id)
         return $"first aid left {(kit is null ? "none" : $"{kit.MedKitComponent?.HpResource ?? 0:F0}")}; {string.Join(", ", parts)}";
     }
 
+    /// <summary>The game looks for wounds again every 20 s, but until then its bot goes on instead of waiting for a treatment.</summary>
+    public void DropHealWish()
+    {
+        if (owner.Medecine is { FirstAid: { } aid, SurgicalKit: { } surgery } && !IsHealing())
+        {
+            aid.Damaged = false;
+            surgery.Damaged = false;
+        }
+    }
+
+    /// <summary>For reports: why the game wants to heal and does not begin.</summary>
+    public string StallFlags() => FormattableString.Invariant($"wound {owner.Medecine.FirstAid.Damaged}, may begin {owner.Medecine.FirstAid.ShallStartUse()}; {CareFlags()}; surgery: {SurgeryFlags()}; waits for the end of a fight {_fightIsClose}, for the hands {!_handsFree}");
+
     /// <summary>Ends the game's pause between two treatments early, but not before the hands are free.</summary>
     public void ShortenPause()
     {
-        if (owner.Medecine?.FirstAid is { Using: false } medicine && !IsHealing() && IsWeaponReady() && Time.time - medicine.LastEndTime >= LeastPause)
+        if (owner.Medecine?.FirstAid is { Using: false } medicine && !IsHealing() && IsWeaponReady() && Time.time >= _aidFrom && Time.time - medicine.LastEndTime >= LeastPause)
         {
             medicine._nextPosibleUseTime = Math.Min(medicine._nextPosibleUseTime, Time.time);
         }
@@ -1107,7 +1433,24 @@ internal sealed class BotHandle(BotOwner owner, int id)
     public bool IsFirstAidRunning() => owner.Medecine is { } medicine && !medicine.SurgicalKit.Using && (medicine.Using || medicine.FirstAid.Using);
 
     /// <summary>Ends first aid like the game does; the weapon comes back.</summary>
-    public void EndFirstAid() => owner.Medecine.FirstAid.StopUse();
+    public void EndFirstAid()
+    {
+        _endsFirstAid = true;
+        try
+        {
+            if (owner.Medecine.Stimulators is { Using: true } injector)
+            {
+                injector._using = false;
+                injector._callback?.Invoke(false);
+            }
+
+            owner.Medecine.FirstAid.StopUse();
+        }
+        finally
+        {
+            _endsFirstAid = false;
+        }
+    }
 
     public string TreatmentFlags()
     {
@@ -1123,7 +1466,7 @@ internal sealed class BotHandle(BotOwner owner, int id)
         BotMedecine medicine = owner.Medecine;
         if (medicine.FirstAid.Using && medicine.FirstAid._lastIsCanceled)
         {
-            medicine.FirstAid.StopUse();
+            EndFirstAid();
         }
 
         if (medicine.SurgicalKit.Using && medicine.SurgicalKit._lastIsCanceled)
@@ -1393,6 +1736,39 @@ internal sealed class BotHandle(BotOwner owner, int id)
             Held ? null : Decision());
 
         static float Round(float value) => MathF.Round(value, 1);
+    }
+
+    /// <summary>Where the bot or its squad last saw enemies other than its target, the nearest first. For rare decisions only.</summary>
+    public void OtherThreats(List<Vec3> found)
+    {
+        found.Clear();
+        if (owner.EnemiesController?.EnemyInfos is not { } enemies)
+        {
+            return;
+        }
+
+        int target = owner.Memory?.GoalEnemy?.Person?.Id ?? -1;
+        Vec3 here = ToCore(Position());
+        float now = Time.time;
+        var living = Comfort.Common.Singleton<GameWorld>.Instance.AllAlivePlayersList;
+        for (int i = 0; i < living.Count; i++)
+        {
+            Player player = living[i];
+            if (player.Id != target && enemies.TryGetValue(player.Cast<IPlayer>(), out EnemyInfo enemy) && enemy is { HaveSeen: true })
+            {
+                Vec3 place = ToCore(enemy.EnemyLastPosition);
+                if (ShelterRules.AlsoThreatens(now - enemy.TimeLastSeenReal, here.DistanceTo(place)))
+                {
+                    found.Add(place);
+                }
+            }
+        }
+
+        found.Sort((left, right) => here.DistanceTo(left).CompareTo(here.DistanceTo(right)));
+        if (found.Count > ShelterRules.MostOthers)
+        {
+            found.RemoveRange(ShelterRules.MostOthers, found.Count - ShelterRules.MostOthers);
+        }
     }
 
     /// <summary>Copies everything one evaluation needs. Game objects are not read again until the next one.</summary>

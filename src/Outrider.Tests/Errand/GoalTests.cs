@@ -103,6 +103,22 @@ public class GoalTests
     }
 
     [Fact]
+    public void SoonAfterOneStopTheNextIsShort()
+    {
+        Assert.Equal(3, NoiseRules.Settled(15, 20));
+        Assert.Equal(2, NoiseRules.Settled(2, 20));
+        Assert.Equal(15, NoiseRules.Settled(15, 60));
+        Assert.Equal(15, NoiseRules.Settled(15, float.PositiveInfinity));
+    }
+
+    [Theory]
+    [InlineData(40, 5, false)]
+    [InlineData(5, 0, false)]
+    [InlineData(5, 4, true)]
+    public void OnlyACarThatComesCloseIsFeared(float distance, float speed, bool feared) =>
+        Assert.Equal(feared, VehicleRules.ShouldFear(distance, speed));
+
+    [Fact]
     public void ABotInAHurryStopsOnlyForWhatIsClose()
     {
         Assert.False(NoiseRules.MattersInHurry(Who(50), 60, float.PositiveInfinity));
@@ -121,6 +137,13 @@ public class GoalTests
         Assert.True(FollowRules.ShouldFollow(true, 20));
         Assert.False(FollowRules.ShouldFollow(true, 8));
     }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 20)]
+    [InlineData(2, 40)]
+    [InlineData(9, 80)]
+    public void MembersThatAreLedAwayAgainStayLonger(int returns, float seconds) => Assert.Equal(seconds, FollowRules.Stay(returns));
 
     [Fact]
     public void LeadersWaitForMembersButNotForever()

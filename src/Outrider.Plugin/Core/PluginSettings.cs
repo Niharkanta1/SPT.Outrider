@@ -10,8 +10,16 @@ internal sealed class PluginSettings
 {
     private readonly Dictionary<ModuleId, ConfigEntry<bool>> _modules = [];
 
+#if RELEASE_BUILD
+    private const bool HidesDeveloper = true;
+#else
+    private const bool HidesDeveloper = false;
+#endif
+
     public PluginSettings(ConfigFile config)
     {
+        // Players get a build without the options for testing: they keep their defaults in a file that is never written, and their keys do nothing.
+        ConfigFile developer = HidesDeveloper ? new ConfigFile(Path.Combine(BepInEx.Paths.ConfigPath, "Outrider.hidden"), false) { SaveOnConfigSet = false } : config;
         Module(ModuleId.Trailhead, true, "Navigation. Skips path searches that are bound to fail, which freeze the game on large maps. Takes effect in the next raid.");
         Module(ModuleId.Overwatch, true, "Combat. Bots run to cover under fire, peek out of it, retreat to heal when badly hurt, and look for a target they lost. Takes effect in the next raid.");
         Module(ModuleId.Magpie, true, "Looting. Bots search the bodies of those they killed and sometimes others, and looting takes a realistic time. The game's own looting goes on in any case. Takes effect in the next raid.");
@@ -45,6 +53,9 @@ internal sealed class PluginSettings
         SquadStyle = config.Bind("Squads", "Squad style", SquadChoice.Mixed,
             "The character of a group of two or more. Mixed: every group draws its own. Raiders push hard, Operators are calm and go round your side, Ghosts avoid fights, Rookies are loud and disorderly, Regulars are balanced. Off: every bot is itself. Needs Overwatch. Takes effect in the next raid.");
         Push = config.Bind("Modules", "Push weak enemies", true, "Bots run from cover to cover towards an enemy that reloads, heals, is badly hurt or stands alone against three. Bold ones do it more often. Part of Overwatch. Takes effect in the next raid.");
+        Grenades = config.Bind("Combat", "Throw grenades", true, "PMCs and scavs with a fragmentation grenade throw it at an enemy behind cover, or between the two of them to run away when they are hurt or low on ammunition. Never near friends. The game's own throws stay. Part of Overwatch. Takes effect in the next raid.");
+        Suppress = config.Bind("Combat", "Suppressing fire", true, "A squad member shoots short bursts at the place where an enemy hides, while a friend goes round it, pushes, searches or gets away. Part of Overwatch. Takes effect in the next raid.");
+        FairHelp = config.Bind("Combat", "Fair help for bots", true, "Bots guess better where a lost enemy is than the game tells them: for 20 s they look towards its real place, never exactly, the skilled ones closest. They do not forget an enemy within 120 m for up to 4 minutes and feel roughly where it goes. They turn round when an enemy is close behind them, take a painkiller for a destroyed limb, and get the health when the game's own treatment did nothing although they went through all of it. Off: only what the game gives them. Needs Overwatch. Takes effect in the next raid.");
         Corners = config.Bind("Modules", "Work corners", true, "Bosses, their guards and skilled PMCs no longer run round a corner at you. They hold the angle, or come round with the gun up and shoot a moment before they see you. Needs a difficulty other than Vanilla. Part of Overwatch. Takes effect in the next raid.");
         HeadShots = Percent("Difficulty", "Bosses aim for the head, percent", 50, "How often bosses, their guards and other elites aim for the head when they see it. Very hard PMCs do it four fifths as often, hard ones half as often, others and scavs never. 0: as the game likes. Takes effect in the next raid.");
         Flank = config.Bind("Squads", "Go round the side", true, "While one member of a group keeps you busy, another one comes from the side. Needs a squad style. Takes effect in the next raid.");
@@ -53,7 +64,7 @@ internal sealed class PluginSettings
         MarkHotSpot = config.Bind("Objectives", "Mark a hot zone here",
             new KeyboardShortcut(KeyCode.F9, KeyCode.LeftControl), "Adds the place where you stand to BepInEx/config/Outrider.hotzones.json. PMCs, most of all groups, then like to go there. The first place you mark on a map gets priority 1, the highest, the next one 2, and so on. You can edit names, priorities and weights in the file, or delete places. Solo or host only.");
         HotZoneSource = config.Bind("Objectives", "Hot zones", HotZoneChoice.BuiltInAndMine,
-            "Which hot zones PMCs visit. BuiltIn: those that come with Outrider, so far seven on Interchange. Mine: those in Outrider.hotzones.json. One of yours replaces a built-in one at the same place; with weight 0 it turns it off. Takes effect in the next raid.");
+            "Which hot zones PMCs visit. BuiltIn: those that come with Outrider, so far on Interchange, Customs, Woods and Factory. Mine: those in Outrider.hotzones.json. One of yours replaces a built-in one at the same place; with weight 0 it turns it off. Takes effect in the next raid.");
         HotZonePull = config.Bind("Objectives", "Hot zone pull", Outrider.Core.HotZonePull.Normal,
             "How much hot zones attract compared with other places. Low: half. High: twice, so that more fights happen there. Takes effect in the next raid.");
         ScavLeash = config.Bind("Objectives", "Scavs stay within, metres", 60,
@@ -85,9 +96,9 @@ internal sealed class PluginSettings
             new ConfigDescription("For Custom only.", new AcceptableValueRange<int>(0, 100)));
         MaxEvaluations = config.Bind("Performance", "Bot evaluations per frame", 4,
             new ConfigDescription("Upper limit. Lower spreads the work over more frames.", new AcceptableValueRange<int>(1, 20)));
-        RecordingSize = config.Bind("Developer", "Largest recording, MB", 96,
+        RecordingSize = developer.Bind("Developer", "Largest recording, MB", 96,
             new ConfigDescription("For Record decisions. Recording stops for that raid at this size.", new AcceptableValueRange<int>(1, 256)));
-        RecordingsKept = config.Bind("Developer", "Recordings to keep", 10,
+        RecordingsKept = developer.Bind("Developer", "Recordings to keep", 10,
             new ConfigDescription("For Record decisions. Older recordings and reports are deleted when a raid starts.", new AcceptableValueRange<int>(1, 100)));
 
         // Its own key, because the file still holds "Blackbox = true" from the time when Outrider recorded every raid.
@@ -97,44 +108,46 @@ internal sealed class PluginSettings
         Module(ModuleId.Developer, false,
             "Takes over idle bots one after another, moves them and gives them back. For testing only: bots will walk to random places.",
             "Developer", "Takeover test");
-        TestCount = config.Bind("Developer", "Takeovers per raid", 20,
+        TestCount = developer.Bind("Developer", "Takeovers per raid", 20,
             new ConfigDescription("Number of completed takeovers to aim for.", new AcceptableValueRange<int>(1, 100)));
-        TestConcurrency = config.Bind("Developer", "Bots at once", 3,
+        TestConcurrency = developer.Bind("Developer", "Bots at once", 3,
             new ConfigDescription("How many bots may be under test together.", new AcceptableValueRange<int>(1, 10)));
-        Practice = config.Bind("Developer", "Practice mode", false,
+        Practice = developer.Bind("Developer", "Practice mode", false,
             "For testing: you take no damage and your stamina does not run out. Bots still see you and shoot. Works at once, in solo or as host only. The raid report says that it was on.");
-        Unseen = config.Bind("Developer", "Bots ignore you", false,
+        Unseen = developer.Bind("Developer", "Bots ignore you", false,
             "For testing: no bot counts you as an enemy, so you can watch them. Works at once, in solo or as host only. The raid report says that it was on.");
-        StagedFights = config.Bind("Developer", "Start the staged fights",
-            new KeyboardShortcut(KeyCode.F2, KeyCode.LeftControl), "Removes the ordinary bots of this raid and lets four USEC fight four BEAR, one fight after another, while you watch. Bots ignore you and you take no damage until you leave the raid. Press again to stop. Made for Factory. Solo or host only.");
-        FightList = config.Bind("Developer", "Staged fights", FightPlan.Default,
+        StagedFights = developer.Bind("Developer", "Start the staged fights",
+            Shortcut(KeyCode.F2), "Removes the ordinary bots of this raid and lets four USEC fight four BEAR, one fight after another, while you watch. Bots ignore you and you take no damage until you leave the raid. Press again to stop. Made for Factory. Solo or host only.");
+        FightList = developer.Bind("Developer", "Staged fights", FightPlan.Default,
             "USEC against BEAR, separated by semicolons. Skill: Easy, Normal, Hard, VeryHard, Deadly. Style: Raiders, Operators, Ghosts, Rookies, Regulars. Takes effect in the next raid.");
-        ShowSenses = config.Bind("Developer", "Show senses", false,
+        ShowSenses = developer.Bind("Developer", "Show senses", false,
             "For testing: draws around bots near you what they can see, green to red as they notice you, and how far they hear your last step (blue) and shot (violet), with a text over each bot. Shows bots through walls and costs frame time. Works at once, in solo or as host only. The raid report says that it was on.");
-        SenseRange = config.Bind("Developer", "Show senses within, metres", 100,
+        SenseRange = developer.Bind("Developer", "Show senses within, metres", 100,
             new ConfigDescription("Bots farther from you are not shown.", new AcceptableValueRange<int>(20, 200)));
-        ToggleSenses = config.Bind("Developer", "Show senses on or off",
-            new KeyboardShortcut(KeyCode.F10, KeyCode.LeftControl), "Switches the setting above.");
-        Mark = config.Bind("Developer", "Mark this moment",
-            new KeyboardShortcut(KeyCode.F7, KeyCode.LeftControl), "Press when a bot does something odd. The recording then names the time, the place and the nearest bots. Solo or host only.");
-        Script = config.Bind("Developer", "Start the scripted test",
-            new KeyboardShortcut(KeyCode.F8, KeyCode.LeftControl), "Removes the ordinary bots of this raid and sends waves of test bots, each to check one feature. You take no damage meanwhile. Press again to stop. Solo or host only.");
-        ScriptWaves = config.Bind("Developer", "Only these waves of the scripted test", "",
+        ToggleSenses = developer.Bind("Developer", "Show senses on or off",
+            Shortcut(KeyCode.F10), "Switches the setting above.");
+        Mark = developer.Bind("Developer", "Mark this moment",
+            Shortcut(KeyCode.F7), "Press when a bot does something odd. The recording then names the time, the place and the nearest bots. Solo or host only.");
+        Script = developer.Bind("Developer", "Start the scripted test",
+            Shortcut(KeyCode.F8), "Removes the ordinary bots of this raid and sends waves of test bots, each to check one feature. You take no damage meanwhile. Press again to stop. Solo or host only.");
+        ScriptWaves = developer.Bind("Developer", "Only these waves of the scripted test", "",
             "Parts of wave names, separated by commas, such as: Peek, Retreat. Empty: all waves. Takes effect in the next raid.");
-        BodyCost = config.Bind("Developer", "Start the body cost test",
-            new KeyboardShortcut(KeyCode.F3, KeyCode.LeftControl), "Removes the ordinary bots of this raid, brings 20 distant scavs and measures how much frame time their bodies cost. Stand still for about six minutes. Press again to stop. Solo or host only.");
-        Photograph = config.Bind("Developer", "Photograph the map",
-            new KeyboardShortcut(KeyCode.F11, KeyCode.LeftControl), "Takes pictures of the whole map from above, one from outside and one per floor, from which the maps of the replay and of Paper Maps are drawn. They are saved in BepInEx/Outrider/maps. Stand still in a safe place for about a minute; the game stutters meanwhile. Press again to stop. Needed once per map. Solo or host only.");
-        TakeNearest = config.Bind("Developer", "Send nearest bot to aim point",
-            new KeyboardShortcut(KeyCode.F5, KeyCode.LeftControl), "Needs the takeover test to be on. Solo or host only.");
-        ReleaseAll = config.Bind("Developer", "Release all bots",
-            new KeyboardShortcut(KeyCode.F6, KeyCode.LeftControl), "Returns every controlled bot to the game's AI.");
+        BodyCost = developer.Bind("Developer", "Start the body cost test",
+            Shortcut(KeyCode.F3), "Removes the ordinary bots of this raid, brings 20 distant scavs and measures how much frame time their bodies cost. Stand still for about six minutes. Press again to stop. Solo or host only.");
+        Photograph = developer.Bind("Developer", "Photograph the map",
+            Shortcut(KeyCode.F11), "Takes pictures of the whole map from above, one from outside and one per floor, from which the maps of the replay and of Paper Maps are drawn. They are saved in BepInEx/Outrider/maps. Stand still in a safe place for about a minute; the game stutters meanwhile. Press again to stop. Needed once per map. Solo or host only.");
+        TakeNearest = developer.Bind("Developer", "Send nearest bot to aim point",
+            Shortcut(KeyCode.F5), "Needs the takeover test to be on. Solo or host only.");
+        ReleaseAll = developer.Bind("Developer", "Release all bots",
+            Shortcut(KeyCode.F6), "Returns every controlled bot to the game's AI.");
 
         Version = config.Bind("Internal", "Settings version", 0, "Outrider uses this to renew old default values once. Do not change it.");
         Renew();
 
         void Module(ModuleId id, bool on, string text, string section = "Modules", string? key = null) =>
-            _modules[id] = config.Bind(section, key ?? id.ToString(), on, text);
+            _modules[id] = (section == "Developer" ? developer : config).Bind(section, key ?? id.ToString(), on, text);
+
+        static KeyboardShortcut Shortcut(KeyCode key) => HidesDeveloper ? KeyboardShortcut.Empty : new KeyboardShortcut(key, KeyCode.LeftControl);
 
         ConfigEntry<int> Percent(string section, string key, int percent, string text) => config.Bind(section, key, percent,
             new ConfigDescription(text, new AcceptableValueRange<int>(0, 100)));
@@ -206,6 +219,12 @@ internal sealed class PluginSettings
     public ConfigEntry<SquadChoice> SquadStyle { get; }
 
     public ConfigEntry<bool> Corners { get; }
+
+    public ConfigEntry<bool> Grenades { get; }
+
+    public ConfigEntry<bool> FairHelp { get; }
+
+    public ConfigEntry<bool> Suppress { get; }
 
     public ConfigEntry<int> HeadShots { get; }
 

@@ -30,10 +30,13 @@ public static class AngleRules
     private const int MostBursts = 3;
 
     /// <summary>It shoots at a guess only while the last news are this young, in seconds.</summary>
-    private const float SureFor = 8;
+    private const float SureFor = 14;
     private const float CloseToCorner = 3;
     private const float Lead = 0.5f;
     private const float LongestLead = 2;
+
+    /// <summary>Sine of the angle between the walk and the enemy. Straight ahead there is no side to lean to.</summary>
+    private const float LeansFrom = 0.15f;
 
     /// <summary>Share of the magazine that must be left for shots at a guess.</summary>
     public const float LeastMagazine = 0.3f;
@@ -61,6 +64,34 @@ public static class AngleRules
     /// <param name="toCorner">While it holds: metres from the enemy's supposed place to where it must appear; null on the way.</param>
     public static bool FiresAhead(bool opens, float sinceNews, float? toCorner, int bursts) =>
         opens && bursts < MostBursts && sinceNews <= (toCorner is null ? SureFor : PursuitRules.HearsNow) && toCorner is null or <= CloseToCorner;
+
+    /// <summary>
+    /// Which way to lean while walking round a corner: to the side on which the view opens, so that the gun comes round before the body.
+    /// A lean goes by where the bot looks, not by where it walks. It looks at the enemy, so an enemy to the right of its way is reached
+    /// round an edge on the left of its gun.
+    /// </summary>
+    /// <param name="walk">Direction of the walk.</param>
+    /// <param name="toEnemy">From the bot to the place where the enemy should be.</param>
+    /// <param name="blocked">A wall still hides that place.</param>
+    /// <param name="left">Leaning to the left would show it.</param>
+    /// <param name="right">Leaning to the right would show it.</param>
+    /// <returns>-1 left, 1 right, 0 upright.</returns>
+    public static int Lean(Vec3 walk, Vec3 toEnemy, bool blocked, bool left = false, bool right = false)
+    {
+        if (blocked && left != right)
+        {
+            return left ? -1 : 1;
+        }
+
+        float size = MathF.Sqrt(((walk.X * walk.X) + (walk.Z * walk.Z)) * ((toEnemy.X * toEnemy.X) + (toEnemy.Z * toEnemy.Z)));
+        if (!blocked || size < 0.0001f)
+        {
+            return 0;
+        }
+
+        float side = ((walk.X * toEnemy.Z) - (walk.Z * toEnemy.X)) / size;
+        return side > LeansFrom ? 1 : side < -LeansFrom ? -1 : 0;
+    }
 
     /// <summary>Where somebody who walks on will be when the bullet arrives.</summary>
     /// <param name="walk">Metres per second.</param>

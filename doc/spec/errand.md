@@ -34,6 +34,7 @@ Decided by the user (2026-12-27): a PMC always has a goal, and scavs mostly guar
 - **Going home (0.19.8, not tested in a raid).** On the way to an exit a PMC ignores noises as it does on the way inwards, waits for members at most 20 s in all, and stops to treat itself only when it bleeds, has lost a leg or has less than 60% health.
 - **Going home comes first (0.19.9, not tested in a raid).** From the time a group goes home its bots end the errand they are on, no longer search, push, flank or watch for a remembered enemy, and leave an enemy behind that nobody in the group has seen for 8 s, that has not hit them for 8 s and that they believe at least 15 m away. An enemy in sight still comes first. While all exits are closed, bots go on as before and look again every 30 s.
 - **Latecomers (0.19.9, not tested in a raid).** Groups that come less than 5 minutes before the first ones go home, or later, only loot something close by, hurry, and set off after 3 minutes: not before the first groups, and by 10 minutes before the end where they came early enough.
+- **Members led away again (0.45.6, not tested in a raid).** While a leader stands still, the game sends members away as soon as Errand gives them back. One that is more than 25 m away again within 90 s of its return stays crouched with its leader for 20 s, then 40 s, then 80 s.
 - **Members sent away by the game (0.19.4, not confirmed).** The game sends calm members to a point far from their leader (`PcReq:goToPoint`). More than 25 m away they go back to the leader.
 - An airdrop is searched with the game's own looting code (0.14.0, not tested in a raid).
 - **Who goes to an airdrop (0.20.0, not tested in a raid).** When it lies on the ground, the two nearest free PMC groups or single PMCs within 600 m drop their errand and hurry there; for 5 minutes others may take their place. Going home waits for it until 10 minutes before the end of the raid, not longer. Before, only PMCs out to hunt chose it, and nobody went.
@@ -41,6 +42,12 @@ Decided by the user (2026-12-27): a PMC always has a goal, and scavs mostly guar
 ### Duties of scavs
 
 Every 90 to 240 s a calm scav draws anew: guard 70%, roam and loot within its leash 20%, move to a place up to 200 m away 10%. That place is its new post.
+
+### Trips on Streets (0.45.1, not tested in the game)
+
+- **The armoured car:** the game sends every bot within 40 m of it into cover until it is gone, and it stops for minutes. PMCs and scavs now hide only when it drives and is within 12 m (`VehicleRules`, `VehicleCalm`, patch on `BotBewareBTR.ShallRunAway`). The field `_endPeriodOfIgnore` looks fitting, but that method never reads it.
+- **Listening again and again:** within 45 s of one stop a PMC listens for at most 3 s (`NoiseRules.Settled`).
+- **Counting:** a trip that goes on after a fight or a stop is one trip, not a new one. The report names what stopped bots on the way.
 
 ### Noises
 
@@ -57,6 +64,8 @@ Every 4 to 7 minutes one or two free bots within 450 m, mostly PMCs, go to a pla
 Not tested in a raid.
 
 - **Exits:** PMC groups and player scavs set off between 15 and 10 minutes before the end of the raid (since 0.15.0, decided by the user; before, from 30% of the raid on). They then stop only for enemies. On raids of 20 minutes it begins in the middle. They go to an open exit, near ones first, wait there as long as a player (5 to 30 s) and are gone without a body. Exits with a price, a switch or a car are for players. After three exits without a way they stay.
+- **Exits with a switch (0.45.4, the switch worked in a raid on Reserve).** On Reserve every exit has a condition, so bots could never leave. Exits that need nothing but a switch (`WorldEvent`; there `EXFIL_Bunker` and `EXFIL_Bunker_D2`) now count: the leader goes to the first switch of the chain, works there for 4 s, and from then on the exit is open for all bots until the end of the raid. Bots choose this only when no other exit is open to them. The game's own switch and exit stay as they are, so nothing opens for players and Fika has nothing to pass on; if a player switches the exit on, bots use it at once.
+- **One group per switch (0.45.5, not tested in a raid).** On Reserve all groups set off within half a minute for the same switch, met there and died. Now only the first group that chooses an exit goes to its switch, or another one when that leader is dead. The others go to the exit itself and wait there. When nobody has worked the switch after 60 s of waiting at the exit, it opens for bots anyway. The table "Ways home" of the report lists every step.
 - **Exits beyond the walkable ground (0.19.7, not tested in a raid).** On Interchange no bot in 12 recordings came closer than 61 m to the railway exit or 71 m to Emercom, because the ground that bots can walk on ends there; Outrider looked only 30 m around an exit. Now it looks up to 100 m away for the nearest safe ground with a complete way to a place where the game puts bots, or takes that place itself if it is within 130 m. Bots leave there only while no player within 400 m can see them. Exits that need a flare ("flare" or "sniper" in the name) are for players if they are that far away.
 - **Hot zones:** Ctrl+F9 adds the place where you stand to `BepInEx/config/Outrider.hotzones.json`. A weight from 0 (off) to 10 says how much it attracts. PMCs, most of all groups, go there.
 - **Fights at a hot zone count (0.19.6; PMCs were at 6 of 7 zones in a raid).** A visit counted only when the trip ended in peace, and fights often begin right at the zone. Now every PMC within 20 m on the same floor has been there (`HotZones.IsAt`). A PMC whose trip a fight stops there has arrived: the zone rests as after any visit, and the PMC no longer hurries inwards.

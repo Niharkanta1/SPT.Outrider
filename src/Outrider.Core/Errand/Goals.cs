@@ -97,6 +97,12 @@ public static class NoiseRules
         !matters ? listened ? 2 : 4 + ((100 - who.Aggression) * 0.06f)
         : (scav ? 20 : 10) + ((100 - who.Aggression) * 0.15f);
 
+    /// <summary>Where many shoot, a PMC would stand and listen again and again. Shortly after one stop the next one is short.</summary>
+    /// <param name="sinceListened">Seconds since it last stopped for a noise.</param>
+    public static float Settled(float patience, float sinceListened) => sinceListened < StaysSettled ? Math.Min(patience, ShortStop) : patience;
+
+    private const float ShortStop = 3;
+
     /// <summary>A bot that is on its way somewhere stops only for noises closer than this.</summary>
     public static float Near(Personality who) => 40 + ((100 - who.Aggression) * 0.4f);
 
@@ -128,6 +134,19 @@ public static class FollowRules
     public static bool ShouldFollow(bool following, float distance) => distance > (following ? Together : FallsBehind);
 
     public static bool NeedsNewWay(float goalToLeader) => goalToLeader > Drift;
+
+    /// <summary>
+    /// Seconds that a member stays with its leader before the game gets it back. While the leader stands still, the game sends members
+    /// away at once, and they would walk back and forth for the rest of the raid.
+    /// </summary>
+    /// <param name="returns">Times in a row that it was led away again soon after it had come back.</param>
+    public static float Stay(int returns) => returns <= 0 ? 0 : Math.Min(20 * MathF.Pow(2, Math.Min(returns - 1, 4)), LongestStay);
+
+    /// <summary>Whether it was led away again, instead of falling behind once more.</summary>
+    public static bool WasLedAway(float sinceReturn) => sinceReturn < LedAwayWithin;
+
+    private const float LongestStay = 80;
+    private const float LedAwayWithin = 90;
 }
 
 /// <summary>A leader on its way waits for members that fell behind, but not for the whole raid.</summary>

@@ -20,6 +20,7 @@ public sealed record PatchTarget(
         PatchUse.WithBrainHook => modules.NeedsBrainHook,
         PatchUse.ForLooting => modules.Has(ModuleId.Magpie),
         PatchUse.ForFights => modules.Has(ModuleId.Overwatch),
+        PatchUse.ForTrips => modules.Has(ModuleId.Errand),
         PatchUse.ForPaths => modules.Has(ModuleId.Trailhead) || modules.Has(ModuleId.Blackbox),
         _ => true,
     };
@@ -32,6 +33,7 @@ public enum PatchUse
     ForPaths,
     ForLooting,
     ForFights,
+    ForTrips,
 }
 
 public static class PatchTargets
@@ -77,8 +79,16 @@ public static class PatchTargets
         "damage", "EFT.Player", "ApplyDamageInfo", ["DamageInfo", "EBodyPart", "EBodyPartColliderType", "Single"], "Void",
         "Bots do not hurt their friends", false, Use: PatchUse.ForFights);
 
+    public static readonly PatchTarget StopFirstAid = new(
+        "stop-first-aid", "BotFirstAid", "StopUse", [], "Void",
+        "A forgotten timer of an earlier first aid does not end the present treatment", false, Use: PatchUse.ForFights);
+
+    public static readonly PatchTarget FearVehicle = new(
+        "fear-vehicle", "BotBewareBTR", "ShallRunAway", [], "Boolean",
+        "Bots do not hide for minutes from the armoured car that stands 40 m away", false, Use: PatchUse.ForTrips);
+
     public static readonly IReadOnlyList<PatchTarget> All =
-        [BrainUpdate, BotActivate, BotDispose, RaidStart, RaidEnd, BrainMeter, FindPath, LootPoint, LootBody, Damage];
+        [BrainUpdate, BotActivate, BotDispose, RaidStart, RaidEnd, BrainMeter, FindPath, LootPoint, LootBody, Damage, StopFirstAid, FearVehicle];
 }
 
 public enum AuditVerdict

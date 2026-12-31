@@ -74,6 +74,16 @@ internal sealed class PatchRegistry(Harmony harmony, ManualLogSource log)
             Apply(PatchTargets.Damage, prefix: nameof(GameHooks.DamageComing));
         }
 
+        if (PatchTargets.StopFirstAid.NeededBy(modules) && !_hits.ContainsKey(PatchTargets.StopFirstAid.Id))
+        {
+            Apply(PatchTargets.StopFirstAid, prefix: nameof(GameHooks.FirstAidEnding));
+        }
+
+        if (PatchTargets.FearVehicle.NeededBy(modules) && !_hits.ContainsKey(PatchTargets.FearVehicle.Id))
+        {
+            Apply(PatchTargets.FearVehicle, postfix: nameof(GameHooks.VehicleFeared));
+        }
+
         return !PatchTargets.BrainUpdate.NeededBy(modules)
             || _hits.ContainsKey(PatchTargets.BrainUpdate.Id)
             || Apply(PatchTargets.BrainUpdate, prefix: nameof(GameHooks.BrainUpdating));

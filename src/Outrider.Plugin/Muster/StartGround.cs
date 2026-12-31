@@ -13,6 +13,9 @@ internal sealed class StartGround(BotWaves waves, DangerMap dangers, Action<stri
     private const float SampleRadius = 5;
     private const float WayAtLeast = 60;
     private const int MostWays = 6;
+
+    /// <summary>A group appears spread over several metres and then looks for cover, so the first try keeps well away from mines.</summary>
+    private const float DangerMargin = 20;
     private readonly NavMeshPath _way = new();
     private readonly List<Vec3> _places = [];
     private readonly List<float> _moved = [];
@@ -64,16 +67,21 @@ internal sealed class StartGround(BotWaves waves, DangerMap dangers, Action<stri
             return null;
         }
 
+        return Find(start, to.position, DangerMargin) ?? Find(start, to.position, DangerMap.WalkMargin);
+    }
+
+    private Vec3? Find(Vec3 start, Vector3 end, float margin)
+    {
         int ways = 0;
         foreach (Vec3 point in StartRules.Around(start))
         {
             if (!NavMesh.SamplePosition(BotHandle.ToUnity(point), out NavMeshHit ground, SampleRadius, NavMesh.AllAreas)
-                || dangers.IsNear(BotHandle.ToCore(ground.position), DangerMap.WalkMargin))
+                || dangers.IsNear(BotHandle.ToCore(ground.position), margin))
             {
                 continue;
             }
 
-            if (NavMesh.CalculatePath(ground.position, to.position, NavMesh.AllAreas, _way) && _way.corners is { Length: > 0 } corners
+            if (NavMesh.CalculatePath(ground.position, end, NavMesh.AllAreas, _way) && _way.corners is { Length: > 0 } corners
                 && MusterPlaces.LeadsOut(_way.status == NavMeshPathStatus.PathComplete, Vector3.Distance(ground.position, corners[corners.Length - 1])))
             {
                 return BotHandle.ToCore(ground.position);

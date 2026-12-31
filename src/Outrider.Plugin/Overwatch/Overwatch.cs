@@ -13,28 +13,34 @@ internal sealed class Overwatch : IBotModule
     private readonly ICombatBehaviour[] _calm;
     private readonly ICombatBehaviour[] _duel;
     private readonly bool _angles;
+    private readonly bool _grenades;
     private readonly Func<int, bool> _isAlive;
     private readonly IReadOnlyDictionary<int, BotHandle> _bots;
     private readonly Dictionary<int, State> _states = [];
 
-    public Overwatch(Navigator navigator, Characters characters, Squads squads, CoverMap covers, IReadOnlyDictionary<int, BotHandle> bots, bool peeks, bool flanks, bool pushes, bool angles, Func<int, bool> isAlive)
+    public Overwatch(Navigator navigator, Characters characters, Squads squads, CoverMap covers, IReadOnlyDictionary<int, BotHandle> bots, bool peeks, bool flanks, bool pushes, bool angles, bool grenades, bool suppresses, FightHelp? help, Func<int, bool> isAlive)
     {
         _isAlive = isAlive;
         _bots = bots;
         Characters = characters;
+        Help = help;
         Squads = squads;
-        Flank = new FlankBehaviour(navigator, bots);
+        Shots = new FirstShot(bots);
+        Flank = new FlankBehaviour(navigator, Shots, bots);
         Cover = new GuardBehaviour(navigator, covers, bots);
-        Push = new PushBehaviour(navigator, covers, bots);
+        Push = new PushBehaviour(navigator, covers, Shots, bots);
         Search = new SearchBehaviour(navigator);
         Standoff = new StandoffBehaviour(navigator);
-        Shelter = new ShelterBehaviour(navigator, covers);
+        Shelter = new ShelterBehaviour(navigator, covers, help);
 
-        Angle = new AngleBehaviour(navigator, bots);
+        Angle = new AngleBehaviour(navigator, Shots, bots);
+        Grenade = new GrenadeBehaviour(navigator, bots);
+        _grenades = grenades;
+        Suppress = new SuppressBehaviour(bots);
         ICombatBehaviour[] corner = angles ? [Angle] : [];
 
         // Most urgent first.
-        _behaviours = [Shelter, Standoff, Snap, Cover, .. pushes ? [Push] : Array.Empty<ICombatBehaviour>(), .. flanks ? [Flank] : Array.Empty<ICombatBehaviour>(), .. corner, Search, .. peeks ? [Peek] : Array.Empty<ICombatBehaviour>()];
+        _behaviours = [.. grenades ? [Grenade] : Array.Empty<ICombatBehaviour>(), Shelter, Standoff, Snap, .. suppresses ? [Suppress] : Array.Empty<ICombatBehaviour>(), Cover, .. pushes ? [Push] : Array.Empty<ICombatBehaviour>(), .. flanks ? [Flank] : Array.Empty<ICombatBehaviour>(), .. corner, Search, .. peeks ? [Peek] : Array.Empty<ICombatBehaviour>()];
         _calm = [Tend, Cover, Search, Watch];
 
         // For bosses and their guards, who otherwise fight as the game likes.
@@ -48,6 +54,11 @@ internal sealed class Overwatch : IBotModule
 
     public Squads Squads { get; }
 
+    public FightHelp? Help { get; }
+
+    /// <summary>The first moment after a pushing bot sees its enemy.</summary>
+    public FirstShot Shots { get; }
+
     public FlankBehaviour Flank { get; }
 
     /// <summary>Watches while a friend treats itself.</summary>
@@ -56,7 +67,13 @@ internal sealed class Overwatch : IBotModule
     /// <summary>Corners: hold the angle, or walk round with the gun up.</summary>
     public AngleBehaviour Angle { get; }
 
+    /// <summary>On an enemy behind cover, or to get away.</summary>
+    public GrenadeBehaviour Grenade { get; }
+
     public PushBehaviour Push { get; }
+
+    /// <summary>Shots at a hidden enemy while a friend moves.</summary>
+    public SuppressBehaviour Suppress { get; }
 
     public SearchBehaviour Search { get; }
 
@@ -90,6 +107,7 @@ internal sealed class Overwatch : IBotModule
             // Without a request the engine ends the lease, and Stop gets this reason.
             state.Ended ??= active.Interruption(bot, snapshot)
                 ?? (active is SearchBehaviour or PushBehaviour or FlankBehaviour or WatchBehaviour && Cover.IsNeeded(bot, snapshot) ? "a friend needs cover" : null)
+                ?? (_grenades && active is SearchBehaviour or PeekBehaviour or PushBehaviour && Grenade.IsNeeded(bot, snapshot) ? "a grenade is better" : null)
                 ?? (_angles && active is SearchBehaviour && Angle.IsNeeded(bot, snapshot) ? "close to a corner" : null);
             return state.Ended is null ? Request(state.Reason, active == Tend, snapshot.Protected) : null;
         }
@@ -144,7 +162,7 @@ internal sealed class Overwatch : IBotModule
         foreach (ICombatBehaviour behaviour in behaviours)
         {
             // Going home comes first: no hunting, and no waiting for an enemy to show up again.
-            if (bot.GoesHome && behaviour is (SearchBehaviour or PushBehaviour or FlankBehaviour or PeekBehaviour or WatchBehaviour or AngleBehaviour))
+            if (bot.GoesHome && behaviour is (SearchBehaviour or PushBehaviour or FlankBehaviour or PeekBehaviour or WatchBehaviour or AngleBehaviour or GrenadeBehaviour or SuppressBehaviour))
             {
                 continue;
             }

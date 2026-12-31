@@ -7,6 +7,181 @@ Everything measured so far, up to 2026-12-28. **Normal raids cover builds up to 
 - Most raids since 0.8.0 ran in practice mode: the player takes no damage. They say nothing about how hard fights are.
 - No raid was a clean repeat of another. Differences between two raids are hints; only large ones prove something.
 
+## Raid with 0.45.6 on Lighthouse (2026-12-31, 2,045 s, played by the user, practice mode off)
+
+- No Outrider errors, no native errors. 79 bots, at most 25 at once. Frames 9.8 ms on average, Outrider 0.06 ms (p95 0.20, one frame of 77 ms).
+- **PMCs go home and get out.** Two groups set off at 1,817 and 1,845 s and walked 250 to 300 m to the Northern Checkpoint. All five PMCs still alive (bots 45, 48, 49, 44, 46) left there between 1,960 and 2,014 s. The report counts 0, because the game's own layer "Exfiltration" takes the last steps and Outrider does not see the end of the trip.
+- Healing that the game does not begin: 3 times, all sent on (the two that can be read were bot 14). The head stood at 0% and counted as damaged, so the game wanted surgery again and again without beginning it. This may also be what held Faupi on Reserve.
+- Members led away again and kept with their leader: 9 times. Trips 23 of 39. Retreats 11 of 17. Shoot on first sight 11 of 12, 0.22 s. Surgery 9 of 10. Hot zones 3 of 7. Grenades 3 of 3.
+- PaperMaps 0.5.3: the train was awaited, arrived, stood and left. The stop worked out from the rails lay 7 m from the real one.
+
+## Raid with 0.45.6 on Lighthouse (2026-12-31, ended by a freeze after 352 s)
+
+- **Freeze explained: the BepInEx console window.** Its title began with "Select": after a click into it, Windows holds back everything written to it. The dump shows the main thread in `NtWriteFile`, called by the game's own `Debug.Log` in `BotHeadData.UpdatePatrolState`. The game used no processor time. Neither Outrider nor the map scan, which had ended before, was at work. The console window is now off in the user's game (`BepInEx.cfg`, `[Logging.Console]`).
+- The map scan took 236 s and is complete, with 13 floors and the water.
+- Too short to judge bots; exits are still untested.
+
+## Raid with 0.45.5 on Reserve (2026-12-31, 1,494 s, played by the user)
+
+- No Outrider errors, no native errors, 64 bots, at most 23 at once. Frames 8.3 ms on average; Outrider 0.41 ms on average with the map scan (Ctrl+F11) in it, p95 0.17 ms.
+- **Exits: not tested.** The raid ended 6 s before bots begin to go home. Two exits with switches suit bots: D-2 at -117 -14 22, hermetic door at -58 -7 78.
+- **Katto (USEC, bot 7) walked back and forth** between 1,265 and 1,494 s, on the stairs around 90 -3 -170. This was not about an exit. The leader stood in the game's "heal" for 210 s without a treatment (and for 125 s from 1,031 s on). Outrider brought Katto back to the leader 9 times, 7 of them within a minute of the last, and each time the game led Katto away again. Between 759 and 1,263 s it was the game's own fighting around the same stairs.
+- Why the game wanted to heal and did not begin is open: no treatment was running, and no shots were recorded near by. The wounds are not in the recording. 0.45.6 works around it and writes the cause into the report. In the earlier recordings looked at, no bot stood like that without a treatment for more than 40 s, but several of them hold no decisions.
+- Shoot on first sight 7 of 15, 0.28 s on average. Retreats 9 of 19. Trips 7 of 16. Hot zones 8 of 9.
+
+## Raid with 0.45.4 on Reserve, on the headless (2026-12-31, 2,233 s, practice mode off)
+
+- No Outrider errors, no native errors, 104 bots, at most 23 at once. 60 frames a second on the headless; Outrider 0.117 ms per frame on average, once 285 ms; slowest frame 829 ms. When and why is not known, because decisions were not recorded.
+- **Switch exits: the switch works, nobody got out.** Two exits suit bots now (hermetic door and D-2). 7 times somebody set off for an exit, one bot worked a switch (`EXFIL_Bunker`), 0 left. By the recording of the user's game the PMC groups set off between about 1,840 and 1,870 s and came from two sides to the middle of the map (around 0, -7, 0), where the user also was. 7 PMCs died there or close by between 1,905 and 1,990 s, the last one at 2,099 s on its way south towards the door. So all groups probably went to the same switch and met there; the place of the switch was not recorded.
+- Hot zones: 9 of 9 had PMCs (4 of 9 before). Trips 22 of 42. PMCs ran 49 % of the time.
+- Shoot on first sight 17 of 21, 0.37 s on average, 0.70 s at most. Shoot at once 63 of 80. Suppressing fire 10 of 18. Going round the side 15 of 26. Pushes 8 of 11. Corners 2 of 4.
+- Retreats 8 of 15, 1 died within a second. Safe way 34 of 37. Reload out of sight 0 of 3. Peeks 2 of 11. PMCs loot PMCs they killed 0 of 10.
+- **Fewer scavs than ordered:** 7 of about 90 did not come (5 in the raid before). The game logged 8 "generate profile with same id" in both raids, so it probably gets some bots twice; not proven. Missing ones are ordered again half a minute later. Scavs 15.3 on average, enough for 67 % of the time.
+
+## Raid with 0.45.3 on Reserve, on the headless (2026-12-31, 1,183 s, practice mode off)
+
+- No Outrider errors, no native errors, 73 bots. The headless ran at 60 frames a second; its slowest frame took 145 ms. Outrider took 0.108 ms per frame on average, 34 ms at most.
+- The user reported a freeze. In the raid there was none of about a second or more on either side: the recording of the user's game has no gap above 0.57 s after the start (it writes twice a second) and its clock matches the real time. When the freeze came is open; loading took 2.5 minutes, and the computer had under 3 GB of memory free with both games running.
+- Shoot on first sight: 7 of 8 fired, 0.24 s after the first clear sight, at most 0.35 s (1.06 s in the case on Streets that led to 0.45.3). Work a corner: 4 of 4 saw the target with the gun up, 4 leaned, 3 shot ahead. The recording was off on the headless, so whether they leaned to the right side is not checked.
+- Retreats: 11 of 16 good, 0 died. Safe way 27 of 36. Suppressing fire 3 of 5 fired. Reload out of sight 0 of 2. Grenades 3, 2 good. Peek 1 of 6.
+- Trips: 2 of 15 arrived; 43 stops were an enemy. Hot zones: 4 of 9 had PMCs.
+- Going home: never. Outrider found no exit on Reserve that suits bots, all six are "only for players". The raid also ended before it was time.
+- From 941 s on the server sent no bots in 4 of 7 orders, no reason given. Scavs were enough for 55 % of the time.
+- One native exception while a bot healed ("item that doesn't have a parent"), and the matching errors of Fika in the user's game.
+
+## Raid with 0.45.2 on Streets (2026-12-31, 1,359 s, played by the user, practice mode off)
+
+- No Outrider errors, no native errors; Outrider took 0.071 ms per frame on average, once 93 ms in one frame when the player died (cause: the step "once a second"; probably the report that is written then).
+- The user died after 1,124 s to a hard PMC (bot 49) that worked a corner. It saw the user 3.7 m away at about 1,123.1 s. Outrider gave it back to the game in the same moment, and the first shot came after 1.06 s. It did not shoot ahead, because its news were 8.6 s old and the limit was 8 s.
+- `AngleRules.Lean` leaned by the walk instead of the look, so to the wrong side in all 4 leans. Both fixed in 0.45.3, not tested in the game.
+- PMCs, first clear line to the shot: median 1.1 s, 90 % within 5.6 s.
+- Trips: 27 of 26 counted trips arrived. The armoured car: 7 bots did not wait for it. Six hot zones all had PMCs.
+- Retreats: 4 of 14 good, 7 died. Safe way 24 of 26. Suppressing fire: 3 of 7 fired. Reload out of sight: 0 of 1. Grenades: 4 thrown. Going home: never, the raid ended too early.
+
+## Raid with 0.45.0 on Shoreline (2026-12-30, 1,310 s, played by the user, practice mode off)
+
+- No Outrider errors, no native errors; Outrider took 0.038 ms per frame on average.
+- Knight, Big Pipe and Birdeye killed 6 of 13 PMCs in the first four minutes.
+- One PMC died on a mine after 21 s: its group was placed 6 m from the minefield west of the village and spread into it. Since 0.45.1 starts keep 20 m away from mines where possible.
+- No refill found a place after 795 s, because the player was dead; Muster places nobody without a living player.
+- Trips: 11 of 37 arrived, PMC tasks 0 of 5.
+- New parts of 0.45.0, too few to judge: safe way 4 of 6 good; one retreat, the bot died; suppressing fire once, no bullet fired; reloading out of sight never.
+
+## Why trips failed on Streets (2026-12-30, from the recording of 0.44.1)
+
+| What PMCs did | Share of their time, Streets | Woods |
+|---|---:|---:|
+| Had an enemy | 39 % | 21 % |
+| Walked Outrider's ways (own trip or after the leader) | 22 % | 44 % |
+| Stood and listened to noises | 12 % | 6 % |
+| Hid from the armoured car | 4 % | 0 % |
+
+- Of 37 stops on the way, 17 were an enemy and 8 the armoured car. Every hiding began 36 to 41 m from it; a group of three stood 88 to 95 s, because the car had stopped.
+- A trip counted anew after every stop, so "5 of 45" looked worse than it was.
+- Changed in 0.45.1, not tested in the game: see "Trips on Streets" in `doc/spec/errand.md`.
+
+## Raid with 0.44.1 on Streets (2026-12-30, 1,206 s, played by the user)
+
+No Outrider errors. Practice mode and "Bots ignore you" were on for at least a part of the raid, so this shows fights between bots only.
+
+| | Result |
+|---|---|
+| Search, saw the target | 14 of 27 |
+| Retreat, healed or reloaded | 6 of 7; nobody died, but 4 of the 7 ended below 57% health (8, 37, 47 and 56%) |
+| Stuck treatments | 2, no surgery among them; 11 old timers were ignored |
+| Work a corner | 19 of 27 saw the target with the gun up |
+| Turn to an enemy close by | 36 of 61 looked there within a second |
+| PMCs run on their way | 48% |
+| Trips that arrived | **5 of 45**; PMC tasks 0 of 9 |
+| Scavs alive after 5 minutes | 3.6 on average |
+| Outrider per frame | 0.05 ms of 10.5 ms |
+
+- Head hits of skilled PMCs stay rare: hard 3 of 40 bullets, very hard 0 of 22.
+- Why so few trips arrive is unknown.
+
+## Raid with 0.44.1 on Woods (2026-12-30, 940 s, played by the user)
+
+No Outrider errors. Practice mode was on and "Bots ignore you" was on for at least a part of the raid, so this shows fights between bots only.
+
+| | Result |
+|---|---|
+| Search, saw the target | 14 of 17; the other 3 changed to another target |
+| Retreat, healed or reloaded | 6 of 7; none died within a second of setting off |
+| Stuck treatments | 0 (10 and 2 in the two raids with 0.43.0); 5 old timers were ignored |
+| Surgery | waited for the end of a fight 16 times; one operation recorded, none broken off |
+| Whole treatments without effect | 2 of 19, made good |
+| Grenades | 2 thrown at an enemy, none to get away |
+| Turn to an enemy close by | 8 of 17 looked there within a second |
+| Enemies kept that the game would have forgotten | 1; 69 new rough places |
+| Trips that arrived | 25 of 50; PMC tasks 0 of 4 |
+| Outrider per frame | 0.03 ms of 6.4 ms |
+
+- **Bots went back into the fight badly hurt.** Of the 6 retreats that ended as "recovered", 5 ended below 56% health (44, 54, 55, 16 and 51%). Likely cause: surgery was still forbidden, so nothing counted as left to do.
+- **PMCs die on the move:** 12 PMCs died, 5 of them while walking and shooting in the open ("attackMoving", an action of the game), 2 on a run to cover. All 12 had fired in their last 15 s.
+- Two scavs of one group went on looting for 15 s although they had an enemy. Seen once.
+- Changed in 0.45.0, not tested in the game: see "Safe ways, reloading and suppressing fire" in `doc/spec/overwatch.md`.
+
+## Surgery in the middle of a fight (2026-12-30)
+
+23 surgeries in three recordings (Ground Zero with 0.38.4, Customs with 0.41.1 and 0.41.2):
+
+- 8 began within 35 s after the bot had seen an enemy; four of them after 1, 2, 4 and 16 s, the others after 25 to 30 s or with others fighting close by.
+- **The three earliest had no enemy at that moment**, and Outrider's rule took "no enemy" for "safe".
+- Changed in 0.44.0, not tested in the game: what counts is the last fight, shots of anybody within 60 m, and an enemy within 25 m.
+
+## When bots lose their enemy (2026-12-30)
+
+Every moment in four recordings (Ground Zero and Customs, 0.38.4 to 0.41.2) at which a living bot had an enemy and then none:
+
+| Time since the group saw it | Enemy alive | Enemy dead or gone |
+|---|---|---|
+| Below 5 s | 6 | 178 |
+| 5 to 45 s | 0 | 23 |
+| 45 to 60 s | 119 | 3 |
+| Longer | 24 | 6 |
+
+- **The game forgets a living enemy after about 50 s**, not after seconds. Its setting is 52 s for most bots. "No enemy" right after a fight nearly always means that the enemy is dead. An earlier note here said otherwise; it was wrong.
+- The 6 early cases were all a human player; the reason is unknown.
+- Changed in 0.44.1, not tested in the game: see "Sixth sense" in `doc/spec/overwatch.md`.
+
+## Two normal raids with 0.43.0 (2026-12-30, played by the user)
+
+No Outrider errors in either.
+
+| | Customs, 776 s | Factory, 422 s |
+|---|---|---|
+| Search, saw the target | 35 of 62 | 33 of 109 |
+| Retreat, healed or reloaded | 2 of 4 | 1 of 2 |
+| Work a corner, saw the target | 3 of 5 | 15 of 25 |
+| Peek, saw the target | 0 of 2, 59 left out as useless | 5 of 9, 217 left out |
+| Stuck treatments, surgeries among them | 10, 6 | 2, 1 |
+| Head hits of very hard PMCs | 0 of 11 | 10 of 19 |
+| Slowest choice of a place, average | 5.4 ms, 0.73 ms | 0.29 ms, 0.24 ms |
+
+- No bot died within a second of setting off on a retreat, but 6 retreats are too few to judge.
+- The stuck treatments are the ones that 0.43.1 should prevent; that build was not installed yet.
+
+## Why treatments hang (2026-12-30, from the recordings since 2026-12-29)
+
+- **The game forgets a timer.** With every first aid it sets one that stops first aid after 30 s, and never takes it back. When it runs out during a later treatment, it brings the weapon back into the hands. The bot then waits for an end that never comes.
+
+| When such a timer ran out during it | Hung or cut short | Otherwise |
+|---|---|---|
+| Surgery | 32 of 41 hung | 4 of 61 hung |
+| First aid | 32 of 32 cut short | |
+
+- **First aid right after a finished surgery hangs too:** 22 of 30 begun at once. Of those begun later, some within 4 s hung, none after 4.8 s (few cases).
+- The wait for free hands (0.29.5) helped only by chance, because the timer was the main cause.
+- Changed in 0.43.1, not tested in the game: old timers are ignored, and first aid waits 5 s after a surgery.
+
+## Staged fights on Factory, 0.43.0 (2026-12-30, 444 s, automatic, twice three fights)
+
+- No Outrider errors.
+- **The new retreats are not proven.** Only 2 took place: one healed (2 treatments, 19 s), the other ended after 8.6 s when the fight was over. None was found or hit, and no bot had to move on to a second place, so that part has not run in the game yet.
+- Places against several known enemies hid the bot from all of them in 5 of 5 choices.
+- **The slowest choice of a place took 12.1 ms**, against 0.5 to 0.7 ms on Factory before (up to 10.4 ms on other maps). Whether that was a single first call or happens often is unknown. The search was then limited to 4 more places after the first good one, and the report now gives the second slowest and the average; not run yet.
+- Head hits: PMC very hard 8 of 68, hard 6 of 186, normal 1 of 102, easy 2 of 100. Work a corner: 16 of 33.
+
 ## Staged fights on Factory, 0.42.1 (2026-12-30, 460 s, automatic, twice three fights)
 
 - No Outrider errors. **The recorder of Outrider 3D Replay 0.6.0 ran in the game for the first time:** 445 s, 62 bots, shots, kills and what Outrider made each bot do; the server serves the raid in 2D and 3D. The headless is not tested.

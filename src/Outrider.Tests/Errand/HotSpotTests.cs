@@ -59,6 +59,42 @@ public class HotSpotTests
         Assert.Equal(7, HotZones.For("Interchange", mine, HotZoneChoice.BuiltIn, HotZonePull.High).Count);
     }
 
+    [Theory]
+    [InlineData("bigmap", 7, "three-storey dorms")]
+    [InlineData("Woods", 6, "sawmill")]
+    [InlineData("TarkovStreets", 6, "LexOs")]
+    [InlineData("Shoreline", 7, "resort, west wing")]
+    [InlineData("factory4_day", 3, "office")]
+    [InlineData("factory4_night", 3, "office")]
+    public void Marked_maps_have_their_zones_in_order(string map, int count, string first)
+    {
+        IReadOnlyList<HotSpot> zones = HotZones.For(map, [], HotZoneChoice.BuiltIn, HotZonePull.Normal);
+        Assert.Equal(count, zones.Count);
+        Assert.Equal(first, zones.MaxBy(zone => zone.Weight)!.Name);
+        Assert.Equal(Enumerable.Range(1, count), zones.Select(zone => zone.Priority));
+    }
+
+    [Theory]
+    [InlineData("RezervBase", 9, 3)]
+    [InlineData("Lighthouse", 7, 3)]
+    [InlineData("Sandbox", 7, 3)]
+    [InlineData("Sandbox_high", 7, 3)]
+    [InlineData("laboratory", 6, 2)]
+    public void Ranked_maps_have_zones_of_every_rank_and_none_twice(string map, int count, int ranks)
+    {
+        IReadOnlyList<HotSpot> zones = HotZones.For(map, [], HotZoneChoice.BuiltIn, HotZonePull.Normal);
+        Assert.Equal(count, zones.Count);
+        Assert.Equal(count, zones.Select(zone => zone.Name).Distinct().Count());
+        Assert.Equal(Enumerable.Range(1, ranks), zones.Select(zone => zone.Priority).Distinct());
+    }
+
+    [Fact]
+    public void A_mark_at_a_known_place_gets_its_name_and_counts_once()
+    {
+        HotSpot[] mine = [new("hot zone 1", 75, 2.6f, 281, 1, 1), new("hot zone 6", -400, 0, 0, 1, 6), new("hot zone 7", -400, 0, 0, 1, 7), new("my corner", -89, 3.4f, 276.8f, 1, 2)];
+        Assert.Equal(["LexOs", "hot zone 6", "my corner"], HotZones.For("TarkovStreets", mine, HotZoneChoice.Mine, HotZonePull.Normal).Select(spot => spot.Name));
+    }
+
     [Fact]
     public void Loot_near_a_hot_zone_attracts_more_whichever_came_first()
     {

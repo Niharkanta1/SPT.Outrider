@@ -72,6 +72,8 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
     private FightWatch? _fights;
     private LootWatch? _loot;
     private HealRescue? _rescue;
+    private VehicleCalm? _vehicle;
+    private FightHelp? _help;
     private WoundWatch? _wounds;
     private StepWatch? _steps;
     private HeadAim? _heads;
@@ -163,6 +165,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         long start = Stopwatch.GetTimestamp();
         _covers = _role.RunsAi() ? new CoverMap(controller.CoversData, _dangers) : new CoverMap(null, _dangers);
         log.LogInfo(FormattableString.Invariant($"[Raid] {_covers.Count} cover places read in {Stopwatch.GetElapsedTime(start).TotalMilliseconds:F0} ms."));
+        _help = _role.RunsAi() && _on.Has(ModuleId.Overwatch) ? new FightHelp(settings.FairHelp.Value, Record) : null;
         CreateModules();
         try
         {
@@ -206,6 +209,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _shots = _role.RunsAi() && (_alarm is not null || _on.Has(ModuleId.Blackbox)) ? new ShotWatch(Now, Record, _alarm is null ? null : _alarm.Add, log) : null;
         _loot = _on.Has(ModuleId.Blackbox) ? new LootWatch(Record) : null;
         _rescue = _on.Has(ModuleId.Overwatch) ? new HealRescue(Record) : null;
+        _vehicle = _on.Has(ModuleId.Errand) ? new VehicleCalm() : null;
         _wounds = _on.Has(ModuleId.Overwatch) && settings.LeaveLightWounds.Value ? new WoundWatch(Record) : null;
         _steps = _role.RunsAi() && _on.Has(ModuleId.Overwatch) && settings.Difficulty.Value != DifficultyPreset.Vanilla && settings.ExtraHearing.Value > 0 ? new StepWatch() : null;
         _falls = _on.Has(ModuleId.Trailhead) ? new FallGuard(Record) : null;
@@ -303,6 +307,8 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _fights = null;
         _loot = null;
         _rescue = null;
+        _vehicle = null;
+        _help = null;
         _wounds = null;
         _steps = null;
         _heads = null;
@@ -340,7 +346,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             return;
         }
 
-        var bot = new BotHandle(owner, ++_nextBotId);
+        var bot = new BotHandle(owner, ++_nextBotId) { Helped = settings.FairHelp.Value };
         if (bot.Group == BotGroup.Scav && _modules.OfType<Errand>().FirstOrDefault() is { } errand)
         {
             bot.SearchLimit = errand.Post.SearchLimit;
@@ -376,6 +382,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _fights?.Remove(bot.Id);
         _loot?.Remove(bot.Id);
         _rescue?.Remove(bot.Id);
+        _help?.Remove(bot);
         _wounds?.Remove(bot.Id);
         _falls?.Remove(bot.Id);
         _pathGuard?.RemoveBot(bot.Id);
@@ -531,6 +538,48 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
     }
 
+    /// <returns>False when a forgotten timer would end the present treatment of the bot.</returns>
+    public bool MayStopFirstAid(BotFirstAid ending)
+    {
+        if (_rescue is null || !_role.RunsAi())
+        {
+            return true;
+        }
+
+        try
+        {
+            patches.Hit(PatchTargets.StopFirstAid.Id);
+            return _rescue.MayStop(ending, _byId.Values);
+        }
+        catch (Exception error)
+        {
+            LogError("[Overwatch] Checking the end of first aid failed; watching treatments is off for this raid.", error);
+            _rescue = null;
+            return true;
+        }
+    }
+
+    /// <summary>The game wants a bot to hide from the armoured car.</summary>
+    public bool FearsVehicle(BotBewareBTR asking)
+    {
+        if (_vehicle is null || !_role.RunsAi())
+        {
+            return true;
+        }
+
+        try
+        {
+            patches.Hit(PatchTargets.FearVehicle.Id);
+            return _vehicle.ShouldFear(asking, _bots, Now());
+        }
+        catch (Exception error)
+        {
+            LogError("[Errand] Judging the armoured car failed; bots hide from it as the game wants in this raid.", error);
+            _vehicle = null;
+            return true;
+        }
+    }
+
     public void OnBodySearch(BotDeadBodyWork work, DeadBody body)
     {
         try
@@ -554,6 +603,19 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         _stats.BrainPasses++;
         _thinking = null;
         _meter.AddBrains(milliseconds);
+        if (_help is null || !_role.RunsAi() || _halted)
+        {
+            return;
+        }
+
+        try
+        {
+            _help.AfterBrains();
+        }
+        catch (Exception error)
+        {
+            HelpFailed(error);
+        }
     }
 
     /// <returns>False when the search should be skipped.</returns>
@@ -768,6 +830,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             EndStep("watching fights");
             WatchHands(now);
             WatchWounds(now);
+            HelpInFights(now);
             EndStep("watching wounds");
             WatchSteps(now);
             WatchShots(now);
@@ -1365,6 +1428,33 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         }
     }
 
+    private void HelpInFights(float now)
+    {
+        if (_help is null || !_role.RunsAi() || _halted)
+        {
+            return;
+        }
+
+        try
+        {
+            _help.Update(_byId.Values, now);
+        }
+        catch (Exception error)
+        {
+            HelpFailed(error);
+        }
+    }
+
+    private void HelpFailed(Exception error)
+    {
+        LogError("[Overwatch] Helping bots in fights failed; it is off for this raid.", error);
+        _help = null;
+        foreach (BotHandle bot in _byId.Values)
+        {
+            bot.Faces = null;
+        }
+    }
+
     private void WatchWounds(float now)
     {
         if (_wounds is null)
@@ -1873,7 +1963,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
             if (_on.Has(id))
             {
                 _modules.Add(id == ModuleId.Overwatch
-                    ? new Overwatch(_navigator, new Characters(settings, _casting, Record), new Squads(settings.SquadStyle.Value, _casting, Note), _covers, _byId, settings.Peek.Value, settings.Flank.Value, settings.Push.Value, settings.Corners.Value, IsPlayerAlive)
+                    ? new Overwatch(_navigator, new Characters(settings, _casting, Record), new Squads(settings.SquadStyle.Value, _casting, Note), _covers, _byId, settings.Peek.Value, settings.Flank.Value, settings.Push.Value, settings.Corners.Value, settings.Grenades.Value, settings.Suppress.Value, _help, IsPlayerAlive)
                     : id == ModuleId.Errand ? new Errand(settings, _navigator, _controller?.CoversData, _covers, new Departures(RaidLength(), _dangers, settings.Leave.Value, _byId, _humans, () => _waves?.SpawnPoints ?? [], (bot, reason) => Release(bot, reason, Now()), Note), Note)
                     : new Magpie(_navigator, _pace = new LootPace(new LootTime(settings.LootTime.Value))));
             }
@@ -1948,7 +2038,7 @@ internal sealed class RaidRuntime(PluginSettings settings, PatchRegistry patches
         patches.SetHits(PatchTargets.BrainMeter.Id, _stats.BrainPasses);
         patches.SetHits(PatchTargets.FindPath.Id, _paths?.Requests ?? 0);
         return new SummaryData(_name, _map, _role, _on, duration, _bots.Count, _errors, _halted, _stats, _meter, _paths,
-            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault(), _modules.OfType<Overwatch>().FirstOrDefault(), _navigator, _doors, _doorWatch, _fights, _rescue, _falls, _modules.OfType<Errand>().FirstOrDefault(), _practice?.WasOn ?? false, _modules.OfType<Magpie>().FirstOrDefault(), _loot, _script, _muster, _turnedOff.ToArray(), _blackbox?.Truncated ?? false, _sleepers, _senses?.Use ?? default, _wounds, _steps, _alarm, _staged, _unseen is { WasOn: true } ? _unseen.Forgotten : null, _friends, _heads);
+            _scheduler.MaxBacklog, _blackbox?.Dropped ?? 0, patches.Hits, _modules.OfType<TakeoverTest>().FirstOrDefault(), _modules.OfType<Overwatch>().FirstOrDefault(), _navigator, _doors, _doorWatch, _fights, _rescue, _falls, _modules.OfType<Errand>().FirstOrDefault(), _practice?.WasOn ?? false, _modules.OfType<Magpie>().FirstOrDefault(), _loot, _script, _muster, _turnedOff.ToArray(), _blackbox?.Truncated ?? false, _sleepers, _senses?.Use ?? default, _wounds, _steps, _alarm, _staged, _unseen is { WasOn: true } ? _unseen.Forgotten : null, _friends, _heads, _help, _vehicle);
     }
 }
 

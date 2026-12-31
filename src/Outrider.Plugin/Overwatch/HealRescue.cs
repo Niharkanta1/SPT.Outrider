@@ -16,6 +16,7 @@ internal sealed class HealRescue(Action<BlackboxRecord> record)
 
     private readonly HashSet<int> _waiting = [];
     private readonly HashSet<int> _fighting = [];
+    private readonly Dictionary<int, int> _broken = [];
 
     public int Rescued { get; private set; }
 
@@ -34,11 +35,40 @@ internal sealed class HealRescue(Action<BlackboxRecord> record)
     /// <summary>Times a surgery had to wait because an enemy was close a moment ago.</summary>
     public int WaitedForFight { get; private set; }
 
+    /// <summary>Surgeries that ended early because a fight came.</summary>
+    public int Broken { get; private set; }
+
+    /// <summary>Forgotten timers of the game that would have ended a surgery, and those that would have ended another first aid.</summary>
+    public (int Surgeries, int FirstAids) Shielded { get; private set; }
+
+    /// <summary>The game ends first aid.</summary>
+    /// <returns>False when it is an old timer, which must not touch what the bot does now.</returns>
+    public bool MayStop(BotFirstAid ending, IEnumerable<BotHandle> bots)
+    {
+        foreach (BotHandle bot in bots)
+        {
+            if (bot.ShieldsTreatment(ending) is { } present)
+            {
+                Shielded = (Shielded.Surgeries + (present == "surgery" ? 1 : 0), Shielded.FirstAids + (present == "first aid" ? 1 : 0));
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>About ten times a second for every bot.</summary>
     public void SeeHands(BotHandle bot, float now)
     {
         (bool hands, bool fight) = bot.WatchHands(now);
         Waited += Begins(_waiting, hands) ? 1 : 0;
+        if (bot.BrokenSurgeries > _broken.GetValueOrDefault(bot.Id))
+        {
+            _broken[bot.Id] = bot.BrokenSurgeries;
+            Broken++;
+            record(new NoteRecord(now, $"Bot {bot.Id}: broke off its surgery because a fight came"));
+        }
+
         WaitedForFight += Begins(_fighting, fight) ? 1 : 0;
 
         bool Begins(HashSet<int> bots, bool waits) => waits ? bots.Add(bot.Id) : bots.Remove(bot.Id) && false;
@@ -89,5 +119,6 @@ internal sealed class HealRescue(Action<BlackboxRecord> record)
         _surgery.Remove(bot);
         _waiting.Remove(bot);
         _fighting.Remove(bot);
+        _broken.Remove(bot);
     }
 }

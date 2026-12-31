@@ -19,7 +19,7 @@
     <Error Condition="'$(CodeVersion)' != '$(Version)'" Text="ModInfo.cs says version '$(CodeVersion)', Directory.Build.props says '$(Version)'." />
 
     <MSBuild Projects="Outrider.Plugin\Outrider.Plugin.csproj;Outrider.Server\Outrider.Server.csproj" Targets="Restore" Properties="Configuration=Release;RestoreRun=1" />
-    <MSBuild Projects="Outrider.Plugin\Outrider.Plugin.csproj;Outrider.Server\Outrider.Server.csproj" Targets="Build" Properties="Configuration=Release" />
+    <MSBuild Projects="Outrider.Plugin\Outrider.Plugin.csproj;Outrider.Server\Outrider.Server.csproj" Targets="Build" Properties="Configuration=Release;ForPlayers=true" />
 
     <RemoveDir Directories="$(PackageDirectory)" />
     <Copy SourceFiles="$(PluginOutput)Outrider.dll;$(PluginOutput)Outrider.Core.dll;$(Root)README.md" DestinationFolder="$(PluginFolder)" />

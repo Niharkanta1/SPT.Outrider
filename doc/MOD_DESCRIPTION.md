@@ -10,7 +10,7 @@
 | Category | Bots |
 | Source code | https://github.com/Niharkanta1/SPT.Outrider |
 | License | MIT |
-| Version | 0.43.0 |
+| Version | 0.45.6 |
 | SPT version | `~5.0.0` |
 | Fika | Compatible (the AI runs on the host or headless) |
 | Dependencies | None |
@@ -67,7 +67,7 @@ These come from recorded raids. The numbers are in the [readme](https://github.c
 
 **Objectives (Errand)**
 - PMCs do tasks, loot and hunt, hot zones first
-- PMCs head for the exits in the last 15 to 10 minutes
+- PMCs head for the exits in the last 15 to 10 minutes, and go to the power switch first where an exit needs it
 - Mark your own hot zones with a key
 
 **Bot placement (Muster)**
@@ -122,9 +122,7 @@ You can save only on the computer of the server. The same settings are in `SPT_R
 
 | Key | Action |
 |---|---|
-| Ctrl+F6 | Give all bots back to the game's AI |
 | Ctrl+F9 | Mark a hot zone where you stand |
-| Ctrl+F10 | Show what bots near you see and hear |
 
 ## Goes well with
 
@@ -142,8 +140,8 @@ When Outrider finds another mod for bot combat, looting, quests, spawns or loado
 - **Retreats are weak.** Only 24 of 90 badly hurt bots that retreated recovered. 0.43.0 chooses better cover, but that is not proven yet
 - PMCs often don't reach their goal. A fight ends many trips
 - Bots that lost you often ignore your steps
-- Healing can get stuck. Outrider ends it after a while, but the bot loses that time
-- Built-in hot zones exist only for Interchange. Elsewhere PMCs go for the richest loot and boss areas, or for zones you mark
+- Healing can get stuck because of a fault in the game. Outrider ends it and gives the bot the health it should have got; this is new and not proven yet
+- Icebreaker, Labyrinth and Terminal have no built-in hot zones. There PMCs go for the richest loot and boss areas, or for zones you mark
 - Tested mostly on Customs, Interchange and Factory. Many newer features have had few raids
 - A full Fika raid with a joining client is not tested yet
 - It doesn't promise more frames. Outrider itself takes less than 1% of a frame, but more living bots cost more
@@ -151,7 +149,7 @@ When Outrider finds another mod for bot combat, looting, quests, spawns or loado
 
 ## Reporting a problem
 
-Switch on "Record decisions" under Developer in F12, play again, and press Ctrl+F7 when a bot behaves oddly. After the raid, send me the files from `BepInEx\Outrider\reports` and `BepInEx\LogOutput.log`, with the map and what you saw.
+After the raid, send me the newest report from `BepInEx\Outrider\reports` and `BepInEx\LogOutput.log`, with the map and what you saw.
 
 ## Privacy
 

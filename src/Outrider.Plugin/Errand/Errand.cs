@@ -86,6 +86,12 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
     public int Reached { get; private set; }
 
+    /// <summary>Times a bot went on with a trip that something had interrupted.</summary>
+    public int GoesOn { get; private set; }
+
+    /// <summary>What stopped bots on their way.</summary>
+    public Dictionary<string, int> Stops { get; } = [];
+
     public int Unreachable { get; private set; }
 
     public int ReturnsToPost { get; private set; }
@@ -112,6 +118,9 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
     /// <summary>Times a member of a group went after its leader.</summary>
     public int CatchUps { get; private set; }
+
+    /// <summary>Times a member stayed with its leader, because the game had led it away again at once.</summary>
+    public int Stays { get; private set; }
 
     /// <summary>Times a leader waited on its way for members far behind, and the seconds it took.</summary>
     public int Waits { get; private set; }
@@ -285,14 +294,14 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             CatchUps++;
             bot.Hurries = true;
             state.NextWay = 0;
+            state.StaysUntil = null;
             return;
         }
 
         bot.Hurries = state.Hurried && state.Place is not null;
         if (state.Place is { } place)
         {
-            Trips++;
-            Tally(state, 1, 0);
+            Begin(state);
             navigator.Travel(bot, ToUnity(place.Position), now);
         }
         else
@@ -358,6 +367,22 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
         if (state.Place is { Kind: PlaceKind.Exit } exit && now >= state.StayUntil)
         {
+            if (departures.SwitchAt(exit) is not null)
+            {
+                // The way to the exit itself begins with the next proposal.
+                ErrandPlace opened = departures.SwitchOn(bot, exit, now);
+                LeavePlace(state, now);
+                state.Place = opened;
+                state.Goal = Goal.Leave;
+                return state.Ended = "switched on an exit";
+            }
+
+            if (!departures.IsOpen(exit) && departures.WaitsForSwitch(bot, exit, now))
+            {
+                state.StayUntil = now + 1;
+                return null;
+            }
+
             if (!departures.IsOpen(exit))
             {
                 return state.Ended = NoWay(state, bot);
@@ -408,6 +433,11 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             bot.StandUp();
         }
 
+        if (state is { Walking: true, There: false, Following: false, Place: not null })
+        {
+            Stops[reason] = Stops.GetValueOrDefault(reason) + 1;
+        }
+
         state.Active = false;
         state.Walking = false;
         state.Following = false;
@@ -428,7 +458,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
     public void Update(float now)
     {
-        departures.Update();
+        departures.Update(now);
         if (now >= _nextZones)
         {
             _nextZones = now + ZoneInterval;
@@ -466,6 +496,11 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     {
         if (_states.Remove(bot.Id, out State? state))
         {
+            if (died && state.Place is { Kind: PlaceKind.Exit } exit)
+            {
+                departures.Tell(bot, exit.Name, "died on the way", now);
+            }
+
             // The bot is gone, so its search must not be touched any more.
             state.Crate = null;
             LeavePlace(state, now);
@@ -539,7 +574,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
         if (leaving && !exitChosen)
         {
-            if (departures.Choose(snapshot.Position, state.ClosedExits) is { } exit)
+            if (departures.Choose(bot, snapshot.Position, state.ClosedExits, snapshot.Time) is { } exit)
             {
                 LeavePlace(state, snapshot.Time);
                 state.Place = exit;
@@ -645,7 +680,8 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         state.NoiseSince ??= snapshot.Time;
         bool matters = bot.ReadNoise() is not { } noise || Matters(bot, state, noise, snapshot.Time);
         bool goesOn = !matters && (state.Hurried || (bot.HasLeader() && LeaderOf(bot) is { } leader && FollowRules.ShouldFollow(false, Vector3.Distance(bot.Position(), leader.Position()))));
-        if (snapshot.Time - state.NoiseSince >= (goesOn ? 0 : NoiseRules.Patience(bot.Personality, !bot.Wanders, state.Listened, matters) * (state.Hurried ? NoiseRules.HurriedPatience : 1))
+        float patience = NoiseRules.Patience(bot.Personality, !bot.Wanders, state.Listened, matters) * (state.Hurried ? NoiseRules.HurriedPatience : 1);
+        if (snapshot.Time - state.NoiseSince >= (goesOn ? 0 : bot.Wanders ? NoiseRules.Settled(patience, state.NoiseSince.Value - state.ListenedAt) : patience)
             && bot.SinceHit() > CalmAfterHit && !bot.IsHealing() && snapshot.NativeDecision != "heal" && bot.ForgetNoise())
         {
             Noises = Noises with { Old = Noises.Old + 1 };
@@ -725,7 +761,11 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     private string? Follow(BotHandle bot, State state, float now)
     {
         JourneyResult trip = state.Walking ? navigator.Follow(bot, now).Result : JourneyResult.Pending;
-        bot.LookAhead();
+        if (state.Walking)
+        {
+            bot.LookAhead();
+        }
+
         if (trip is not (JourneyResult.Pending or JourneyResult.Arrived))
         {
             return NoWay(state, bot);
@@ -746,7 +786,13 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         Vector3 there = leader.Position();
         if (!FollowRules.ShouldFollow(true, Vector3.Distance(bot.Position(), there)))
         {
-            return "with its leader";
+            return StayWith(bot, state, now) ? null : "with its leader";
+        }
+
+        if (state.Crouched)
+        {
+            state.Crouched = false;
+            bot.StandUp();
         }
 
         if (!state.Walking || FollowRules.NeedsNewWay(Vector3.Distance(state.Way, there)))
@@ -757,6 +803,40 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         }
 
         return null;
+    }
+
+    /// <returns>False when the game may have the member back.</returns>
+    private bool StayWith(BotHandle bot, State state, float now)
+    {
+        if (state.StaysUntil is null)
+        {
+            state.Returns = FollowRules.WasLedAway(now - state.ReturnedAt) ? state.Returns + 1 : 0;
+            state.StaysUntil = now + FollowRules.Stay(state.Returns);
+            Stays += state.Returns > 0 ? 1 : 0;
+        }
+
+        if (now >= state.StaysUntil)
+        {
+            state.ReturnedAt = now;
+            return false;
+        }
+
+        if (state.Walking || !state.Crouched)
+        {
+            navigator.Cancel(bot);
+            bot.Halt();
+            bot.SetHeight(0);
+            state.Walking = false;
+            state.Crouched = true;
+        }
+
+        if (now >= state.NextLook)
+        {
+            state.NextLook = now + LookTime + UnityEngine.Random.value;
+            bot.LookTo(Quaternion.Euler(0, UnityEngine.Random.Range(-110f, 110f), 0) * bot.LookDirection());
+        }
+
+        return true;
     }
 
     private void ReadLoot()
@@ -902,8 +982,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
     /// <summary>A bot that is held now changes its goal in its next step.</summary>
     private void Redirect(State state, ErrandPlace goal, float now)
     {
-        Trips++;
-        Tally(state, 1, 0);
+        Begin(state);
         state.There = false;
         state.Walking = true;
         state.WaitingSince = null;
@@ -993,9 +1072,18 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
                 if (place.Kind == PlaceKind.Exit)
                 {
-                    state.StayUntil = now + departures.Wait(place);
-                    state.Crouched = true;
-                    bot.SetHeight(0.3f);
+                    departures.Tell(bot, place.Name, "is there", now);
+                    if (departures.SwitchAt(place) is { } button)
+                    {
+                        state.StayUntil = now + ExitRules.SwitchTime;
+                        bot.LookTo(button - bot.Position());
+                    }
+                    else
+                    {
+                        state.StayUntil = now + departures.Wait(place);
+                        state.Crouched = true;
+                        bot.SetHeight(0.3f);
+                    }
                 }
 
                 if (place.Kind == PlaceKind.Airdrop && _crates.TryGetValue(place, out LootableContainer? crate))
@@ -1023,7 +1111,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             }
         }
 
-        state.NextLook = now + 1;
+        state.NextLook = now + (state.Place is { Kind: PlaceKind.Exit } ? ExitRules.SwitchTime + 1 : 1);
         state.NextStroll = state.Crate is not null || state.Place is { Kind: PlaceKind.Overlook or PlaceKind.Exit } ? float.MaxValue : now + (state.Place is null ? 25 : 10) + (UnityEngine.Random.value * 25);
         return null;
     }
@@ -1096,6 +1184,7 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
             state.Place = null;
             state.Visited = false;
+            state.Begun = false;
         }
 
         return "no way there";
@@ -1108,7 +1197,22 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
             _planner?.Done(place, now, state.Visited);
             state.Place = null;
             state.Visited = false;
+            state.Begun = false;
         }
+    }
+
+    /// <summary>A bot that goes on after a fight or a stop is still on the same trip.</summary>
+    private void Begin(State state)
+    {
+        if (state.Begun)
+        {
+            GoesOn++;
+            return;
+        }
+
+        state.Begun = true;
+        Trips++;
+        Tally(state, 1, 0);
     }
 
     private void Tally(State state, int begun, int reached)
@@ -1148,6 +1252,11 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
 
         /// <summary>It goes after the leader of its group.</summary>
         public bool Following;
+
+        /// <summary>Until then it stays with its leader; null before it has come back.</summary>
+        public float? StaysUntil;
+        public float ReturnedAt = float.MinValue;
+        public int Returns;
         public Vector3 Way;
         public float NextWay;
 
@@ -1184,6 +1293,9 @@ internal sealed class Errand(PluginSettings settings, Navigator navigator, AICov
         public float ListenedAt = float.NegativeInfinity;
         public int Failures;
         public bool Visited;
+
+        /// <summary>The trip to its place is counted.</summary>
+        public bool Begun;
 
         /// <summary>Came shortly before everybody goes home: loots something close by, then leaves too.</summary>
         public bool Late;

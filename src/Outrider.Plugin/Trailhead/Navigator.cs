@@ -142,6 +142,16 @@ internal sealed class Navigator(DangerMap dangers, int runShare = 0)
         }
     }
 
+    /// <summary>Goes on to the same goal without running, so that the gun can be up.</summary>
+    public void Walk(BotHandle bot)
+    {
+        if (_trips.TryGetValue(bot.Id, out Trip? trip))
+        {
+            trip.Run = false;
+            bot.StopRunning();
+        }
+    }
+
     /// <summary>Forgets the goal. The bot may already be gone.</summary>
     public void Cancel(BotHandle bot)
     {
@@ -276,6 +286,9 @@ internal sealed class Navigator(DangerMap dangers, int runShare = 0)
 
     private sealed record Trip(BotHandle Bot, Vector3 Goal, Journey Journey, bool Run)
     {
+        /// <summary>See <see cref="Walk"/>.</summary>
+        public bool Run { get; set; } = Run;
+
         public Vector3? Next { get; set; }
 
         public bool Travels { get; init; }

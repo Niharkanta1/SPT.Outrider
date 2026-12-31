@@ -76,7 +76,7 @@ internal sealed class ScriptedTest
             new("Hit while healing", [(WildSpawnType.pmcBEAR, 3)], 60, Missing(raid.Overwatch, ModuleId.Overwatch), HitWhileHealing) { Quiet = true },
             new("Peek", [(WildSpawnType.pmcUSEC, 3)], 90, Missing(raid.Overwatch?.Peek, ModuleId.Overwatch), Peek),
             new("Search for a lost target", [(WildSpawnType.pmcBEAR, 2)], 150, Missing(raid.Overwatch, ModuleId.Overwatch), Search),
-            new("Remember an enemy the game forgot", [(WildSpawnType.pmcUSEC, 3)], 150, Missing(raid.Overwatch, ModuleId.Overwatch), Remember),
+            new("Remember an enemy the game forgot", [(WildSpawnType.pmcUSEC, 3)], 150, Missing(raid.Overwatch, ModuleId.Overwatch), RememberAlone),
             new("Loot its own kill", [(WildSpawnType.pmcUSEC, 2), (WildSpawnType.assault, 2)], 150, Missing(raid.Magpie, ModuleId.Magpie), LootKill) { Quiet = true },
             new("Scav goes back to its post", [(WildSpawnType.assault, 2)], 150, Missing(raid.Errand, ModuleId.Errand), BackToPost) { Quiet = true },
             new("PMC goes to a task place", [(WildSpawnType.pmcBEAR, 1)], 150, Missing(raid.Errand, ModuleId.Errand), GoToPlace) { Quiet = true },
@@ -580,6 +580,31 @@ internal sealed class ScriptedTest
 
         yield return new SceneOutcome(took <= allowed, FormattableString.Invariant(
             $"shot after {took:F1} s with a clear line of fire, {_now - seen:F1} s after sight, at {Vector3.Distance(bot.Position(), You!.Position):F0} m; allowed {allowed:F1} s; doing: {bot.Mind.Lease?.Reason ?? bot.Decision()}"));
+    }
+
+    private IEnumerable<SceneOutcome?> RememberAlone(BotHandle bot)
+    {
+        // Otherwise Outrider keeps the game from forgetting.
+        FightHelp? help = _raid.Overwatch?.Help;
+        if (help is not null)
+        {
+            help.Tracks = false;
+        }
+
+        try
+        {
+            foreach (SceneOutcome? step in Remember(bot))
+            {
+                yield return step;
+            }
+        }
+        finally
+        {
+            if (help is not null)
+            {
+                help.Tracks = true;
+            }
+        }
     }
 
     private IEnumerable<SceneOutcome?> Remember(BotHandle bot)
@@ -1184,7 +1209,7 @@ internal sealed class ScriptedTest
         Vector3? from = null;
         while (from is null)
         {
-            exit = errand.Departures.Choose(BotHandle.ToCore(_spot), tried);
+            exit = errand.Departures.Choose(bot, BotHandle.ToCore(_spot), tried, _now);
             if (exit is null)
             {
                 yield return new SceneOutcome(null, $"no open exit with free ground around it; tried {tried.Count} of {errand.Departures.Count}");

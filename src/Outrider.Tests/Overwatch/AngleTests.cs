@@ -45,8 +45,9 @@ public sealed class AngleTests
     public void ShootsAheadOnlyWhenTheViewIsAboutToOpenOnFreshNews()
     {
         Assert.True(AngleRules.FiresAhead(true, 3, null, 0));
+        Assert.True(AngleRules.FiresAhead(true, 9, null, 0));
         Assert.False(AngleRules.FiresAhead(false, 3, null, 0));
-        Assert.False(AngleRules.FiresAhead(true, 12, null, 0));
+        Assert.False(AngleRules.FiresAhead(true, 16, null, 0));
         Assert.False(AngleRules.FiresAhead(true, 3, null, 3));
 
         // Holding an angle: only when it hears the enemy right behind the corner.

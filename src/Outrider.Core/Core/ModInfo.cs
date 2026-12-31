@@ -8,6 +8,6 @@ public static class ModInfo
 
     /// <summary>The name of the client part; the Forge asks for "Author-Mod".</summary>
     public const string PluginName = "DeadW0Lf-Outrider";
-    public const string Version = "0.42.1";
+    public const string Version = "0.45.6";
     public const string TestedGameBuild = "1.3.5.1-48982";
 }

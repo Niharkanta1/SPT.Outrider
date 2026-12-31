@@ -84,6 +84,25 @@ public static class HealRules
         wounds ? ready ? HealStep.FirstAid : HealStep.Wait
         : surgery ? HealStep.Surgery
         : HealStep.Done;
+
+    /// <summary>
+    /// With every first aid the game sets a timer that stops first aid after 30 s, and never takes it back. By then the bot often does
+    /// something else. In the recordings up to 2026-12-30, 32 of 41 surgeries during which one ran out hung, against 4 of 61 others,
+    /// and all 32 first aids were cut short.
+    /// </summary>
+    /// <param name="running">Seconds that the present first aid has been going on; null without one.</param>
+    /// <returns>True when the timer belongs to an earlier first aid.</returns>
+    public static bool IsForgottenTimer(float? running) => running is null or < OwnTimer;
+
+    /// <summary>
+    /// First aid right after a finished surgery hangs: 22 of 30 begun at once did, and most of those within 4 s, but none after 4.8 s.
+    /// </summary>
+    /// <param name="lasted">Seconds of the surgery. One that was broken off early leaves only the hands to wait for.</param>
+    public static float PauseAfterSurgery(float lasted) => lasted >= WholeSurgery ? 5 : HandsWatch.Rest;
+
+    /// <summary>A little less than the game's 30 s, because the start is only known to a tenth of a second.</summary>
+    private const float OwnTimer = 29;
+    private const float WholeSurgery = 15;
 }
 
 /// <summary>
@@ -132,6 +151,17 @@ public static class TendRules
         ended is "met an enemy" or "hit" or "no longer requested" || ended.StartsWith("native ", StringComparison.Ordinal) ? CheckEvery
         : helped ? PauseAfterSuccess
         : Math.Min(PauseAfterFailure * MathF.Pow(2, Math.Clamp(useless - 1, 0, 4)), LongestPause);
+
+    /// <summary>
+    /// The game's behaviour for noises "heals" as long as its notes tell of a wound, whether or not it can begin a treatment. On Reserve
+    /// (2026-12-31) a leader stood still for 210 s that way.
+    /// </summary>
+    /// <param name="idle">Seconds in which the game wants to heal and does nothing.</param>
+    /// <param name="sinceStall">Seconds since that last happened to this bot.</param>
+    public static bool HasStalled(float idle, float sinceStall) => idle >= (sinceStall < RemembersStall ? 1 : StallsAfter);
+
+    private const float StallsAfter = 15;
+    private const float RemembersStall = 300;
 
     /// <summary>The fight is over: before anything else, the bot treats its wounds.</summary>
     public static bool IsQuiet(float sinceHit, float sinceEnemy) => sinceHit >= QuietFor && sinceEnemy >= QuietFor;
@@ -182,6 +212,22 @@ public static class ShelterRules
     /// <summary>Seconds under fire after which a bot checks whether its cover really hides it.</summary>
     public const float TrustsCover = 0.5f;
 
+    /// <summary>Enemies besides the target that a place has to hide from. Each one costs a look per place.</summary>
+    public const int MostOthers = 3;
+    private const int MostMoves = 2;
+
+    /// <summary>
+    /// Seconds after the arrival at which a bot looks whether it is really hidden. In half of the shelters that failed, the target had
+    /// moved by less than 11 degrees: the bot stood beside its place, too high, or right at the edge of the wall.
+    /// </summary>
+    public static readonly IReadOnlyList<float> LooksAt = [0.6f, 1.4f];
+
+    /// <summary>A good place still hides the bot when the enemy steps aside by this share of the distance, about six degrees.</summary>
+    private const float SideStep = 0.1f;
+    private const float LongestSideStep = 6;
+    private const float FreshFor = 20;
+    private const float FarthestThreat = 150;
+
     /// <summary>Already going to or using cover, or doing something that is more urgent.</summary>
     private static readonly string[] NoCover = ["cover", "run", "grenade", "gas", "stationary", "melee", "axe", "dogFight"];
     private static readonly string[] NoRetreat = ["runAway", "runToCover", "runGas", "grenade", "stationary", "melee", "axe", "heal"];
@@ -225,6 +271,23 @@ public static class ShelterRules
 
         return way < settings.RetreatShortest || way > (canRun ? settings.RetreatRange : settings.RetreatOnFoot) || gain < settings.RetreatGain ? null : way - (gain * 0.4f);
     }
+
+    /// <summary>
+    /// A place should also hide the bot from other enemies that it or its squad saw moments before.
+    /// </summary>
+    /// <param name="sinceSeen">Seconds since the bot or its squad saw that enemy.</param>
+    public static bool AlsoThreatens(float sinceSeen, float distance) => sinceSeen <= FreshFor && distance <= FarthestThreat;
+
+    /// <summary>Metres that the enemy may step aside without seeing the bot.</summary>
+    public static float StepAside(float distance) => Math.Min(distance * SideStep, LongestSideStep);
+
+    /// <summary>The way must not end in the arms of somebody else.</summary>
+    public static bool IsClearOf(Vec3 place, IReadOnlyList<Vec3> threats, ShelterSettings settings) => threats.All(threat => threat.DistanceTo(place) >= settings.TooClose);
+
+    /// <summary>A hurt bot that is found or hit in its shelter goes on to a better one instead of standing up to fight.</summary>
+    /// <param name="moves">Times it has done so in this retreat.</param>
+    public static bool MovesOn(ShelterKind kind, int moves, float nearestThreat, ShelterSettings settings) =>
+        kind == ShelterKind.Retreat && moves < MostMoves && nearestThreat >= settings.TooClose;
 
     private static bool IsAny(string? decision, string[] words) =>
         decision is not null && words.Any(word => decision.Contains(word, StringComparison.OrdinalIgnoreCase));

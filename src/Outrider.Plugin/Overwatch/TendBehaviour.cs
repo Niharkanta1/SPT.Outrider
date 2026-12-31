@@ -10,6 +10,7 @@ internal sealed class TendBehaviour : ICombatBehaviour
 {
     private const int MostHeals = 20;
     private const float Patience = 6;
+    private const float TriesAgainAfter = 120;
     private readonly Dictionary<int, State> _states = [];
 
     public int Started { get; private set; }
@@ -18,6 +19,12 @@ internal sealed class TendBehaviour : ICombatBehaviour
     public int Helped { get; private set; }
 
     public Dictionary<string, int> Ends { get; } = [];
+
+    /// <summary>Times the game wanted to heal and did nothing, and how many of them Outrider treated itself.</summary>
+    public (int Seen, int Treated) Stalls { get; private set; }
+
+    /// <summary>Why, for the first few.</summary>
+    public List<string> StallCauses { get; } = [];
 
     /// <summary>What the game looked at when it refused a treatment, for the first few.</summary>
     public List<string> Refusals { get; } = [];
@@ -29,6 +36,7 @@ internal sealed class TendBehaviour : ICombatBehaviour
             _states.Add(bot.Id, state = new State());
         }
 
+        bool stalled = HasStalled(bot, state, snapshot);
         if (state.Useless > 0 && snapshot.Time - bot.SinceHit() > state.EndedAt)
         {
             // A new wound, so the last failures say nothing about it.
@@ -36,7 +44,7 @@ internal sealed class TendBehaviour : ICombatBehaviour
             state.NextTry = 0;
         }
 
-        if (snapshot.Time < state.NextTry || !NativeLayers.CanWait(snapshot.NativeLayer))
+        if ((snapshot.Time < state.NextTry && !stalled) || !NativeLayers.CanWait(snapshot.NativeLayer))
         {
             return null;
         }
@@ -44,7 +52,7 @@ internal sealed class TendBehaviour : ICombatBehaviour
         state.NextTry = snapshot.Time + TendRules.CheckEvery;
         PartHealth[] parts = bot.ReadParts();
         float health = bot.Health();
-        bool hurt = bot.IsBleeding() || (bot.GoesHome ? PartRules.IsBadlyHurt(parts, health) : PartRules.IsHurt(parts, health));
+        bool hurt = stalled || bot.IsBleeding() || (bot.GoesHome ? PartRules.IsBadlyHurt(parts, health) : PartRules.IsHurt(parts, health));
         if (!hurt || bot.IsHealing() || bot.NextTreatment(PartRules.Healed).Step == HealStep.Done)
         {
             return null;
@@ -52,6 +60,35 @@ internal sealed class TendBehaviour : ICombatBehaviour
 
         bot.CareUntil = snapshot.Time + TendRules.OthersWait;
         return TendRules.IsQuiet(bot.SinceHit(), snapshot.Time - bot.LastEnemyAt) ? "treat its wounds" : null;
+    }
+
+    /// <returns>True when the game wants to heal, does not begin, and Outrider can do it instead.</returns>
+    private bool HasStalled(BotHandle bot, State state, in BotSnapshot snapshot)
+    {
+        state.IdleSince = snapshot.NativeDecision == "heal" && !bot.IsHealing() ? state.IdleSince ?? snapshot.Time : null;
+        if (state.IdleSince is not { } since || !TendRules.HasStalled(snapshot.Time - since, snapshot.Time - state.StalledAt))
+        {
+            return false;
+        }
+
+        bool again = snapshot.Time - state.StalledAt < TriesAgainAfter;
+        bool treats = !again && bot.NextTreatment(PartRules.Healed).Step != HealStep.Done;
+        if (!again)
+        {
+            state.StalledAt = snapshot.Time;
+            Stalls = (Stalls.Seen + 1, Stalls.Treated + (treats ? 1 : 0));
+            if (StallCauses.Count < 6)
+            {
+                StallCauses.Add(FormattableString.Invariant($"at {snapshot.Time:F0} s bot {bot.Id}: {bot.StallFlags()}"));
+            }
+        }
+
+        if (!treats)
+        {
+            bot.DropHealWish();
+        }
+
+        return treats;
     }
 
     public void Start(BotHandle bot, float now)
@@ -127,5 +164,7 @@ internal sealed class TendBehaviour : ICombatBehaviour
         public float NextTry;
         public int Useless;
         public float EndedAt;
+        public float? IdleSince;
+        public float StalledAt = float.MinValue;
     }
 }

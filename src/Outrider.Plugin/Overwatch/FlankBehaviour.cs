@@ -9,7 +9,7 @@ namespace Outrider.Plugin;
 /// While one member of a group keeps an enemy busy, another one goes round the side. It knows only what the game's senses and the
 /// group told it, never where the enemy really is.
 /// </summary>
-internal sealed class FlankBehaviour(Navigator navigator, IReadOnlyDictionary<int, BotHandle> bots) : ICombatBehaviour
+internal sealed class FlankBehaviour(Navigator navigator, FirstShot shots, IReadOnlyDictionary<int, BotHandle> bots) : ICombatBehaviour
 {
     public const string Reason = "go round the side";
     private const float CheckInterval = 1;
@@ -104,6 +104,7 @@ internal sealed class FlankBehaviour(Navigator navigator, IReadOnlyDictionary<in
         state.Active = true;
         state.Until = now + Settings.LongestTime;
         state.LookUntil = null;
+        state.GunUp = false;
         bot.StandUp();
 
         // Ghosts do not announce themselves by running.
@@ -116,7 +117,8 @@ internal sealed class FlankBehaviour(Navigator navigator, IReadOnlyDictionary<in
     }
 
     public string? Interruption(BotHandle bot, in BotSnapshot snapshot) =>
-        snapshot.EnemyVisible ? "saw the target"
+        shots.Take(bot, _states[bot.Id].GunUp, snapshot.Time) ? null
+        : snapshot.EnemyVisible ? "saw the target"
         : snapshot.UnderFire ? "under fire"
         : !snapshot.HasEnemy ? "target gone"
         : bot.TargetId() != _states[bot.Id].Target ? "another target"
@@ -125,6 +127,11 @@ internal sealed class FlankBehaviour(Navigator navigator, IReadOnlyDictionary<in
     public string? Tick(BotHandle bot, float now)
     {
         State state = _states[bot.Id];
+        if (shots.Take(bot, state.GunUp, now))
+        {
+            return shots.Tick(bot, now) ? null : "saw the target";
+        }
+
         if (state.LookUntil is { } until)
         {
             return now >= until ? "in position" : null;
@@ -138,7 +145,7 @@ internal sealed class FlankBehaviour(Navigator navigator, IReadOnlyDictionary<in
         JourneyResult trip = navigator.Follow(bot, now).Result;
         if (trip == JourneyResult.Pending)
         {
-            bot.LookAhead();
+            state.GunUp = shots.WatchTheWay(bot, navigator, state.Enemy, state.GunUp, now);
             return null;
         }
 
@@ -149,12 +156,14 @@ internal sealed class FlankBehaviour(Navigator navigator, IReadOnlyDictionary<in
 
         bot.LookTo(BotHandle.ToUnity(state.Enemy) - bot.Position());
         state.LookUntil = now + Settings.LookTime;
+        state.GunUp = true;
         return null;
     }
 
     public void Stop(BotHandle bot, string reason, float now)
     {
         State state = _states[bot.Id];
+        shots.Stop(bot);
         End(bot, state, reason);
         state.NextTry = now + Settings.Pause;
         bot.StopRunning();
@@ -162,6 +171,7 @@ internal sealed class FlankBehaviour(Navigator navigator, IReadOnlyDictionary<in
 
     public void Forget(BotHandle bot, string reason, float now)
     {
+        shots.Forget(bot);
         if (_states.Remove(bot.Id, out State? state) && state.Active)
         {
             End(bot, state, reason);
@@ -207,6 +217,9 @@ internal sealed class FlankBehaviour(Navigator navigator, IReadOnlyDictionary<in
         public Queue<Vec3> Places { get; } = new();
         public float Until;
         public float? LookUntil;
+
+        /// <summary>It walks with the gun on the enemy's place instead of running.</summary>
+        public bool GunUp;
         public float NextTry;
     }
 }

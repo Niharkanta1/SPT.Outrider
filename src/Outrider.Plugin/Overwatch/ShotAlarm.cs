@@ -50,6 +50,11 @@ internal sealed class ShotAlarm(Action<string> note)
 
             foreach (BotHandle bot in bots)
             {
+                if (bot.IsAlive() && !bot.Asleep && Vector3.Distance(gun, bot.Position()) <= WoundRules.ShotsWithin)
+                {
+                    bot.ShotsNearAt = now;
+                }
+
                 if (!CanLearn(bot) || !AlarmRules.IsAimedAt(BotHandle.ToCore(gun), BotHandle.ToCore(direction), reach, BotHandle.ToCore(bot.Position() + (Vector3.up * ChestHeight))) || !bot.IsEnemyOf(shooter))
                 {
                     continue;

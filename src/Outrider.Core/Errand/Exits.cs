@@ -40,6 +40,25 @@ public static class ExitRules
     public static bool NeedsFlare(string name) =>
         name.Contains("flare", StringComparison.OrdinalIgnoreCase) || name.Contains("sniper", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Seconds that a bot works at a switch before it counts as on.</summary>
+    public const float SwitchTime = 4;
+
+    /// <summary>Seconds after which an exit opens for bots that wait there, because whoever went to its switch may never get there.</summary>
+    public const float LongestForSwitch = 60;
+
+    /// <param name="firstWaited">Raid time at which the first bot came to the closed exit.</param>
+    public static bool OpensByItself(float firstWaited, float now) => now - firstWaited >= LongestForSwitch;
+
+    /// <summary>Whether a group goes to the switch before the exit. One is enough: all groups at one switch only shoot each other.</summary>
+    /// <param name="open">The exit is open for this bot already.</param>
+    /// <param name="othersGo">A living bot of another group is on its way to the switch.</param>
+    public static bool GoesToSwitch(bool open, bool othersGo) => !open && !othersGo;
+
+    /// <summary>Whether bots can open such an exit: it waits for a switch and for nothing else.</summary>
+    /// <param name="requirements">The game's names, such as "WorldEvent" for a switch or "Train".</param>
+    public static bool NeedsOnlySwitch(IReadOnlyCollection<string> requirements, bool hasSwitch, bool alone) =>
+        hasSwitch && alone && requirements.Count > 0 && requirements.All(name => name == "WorldEvent");
+
     /// <summary>Raid time at which the first groups go home. Nobody who would leave again should come after it.</summary>
     public static float Begin(float raidLength, ExitSettings settings) => Math.Max(raidLength - settings.FirstStart, raidLength * settings.Earliest);
 
@@ -72,6 +91,15 @@ public static class ExitRules
 
     /// <summary>Seconds at the exit before the bot is gone. It can be shot there, like a player.</summary>
     public static float Wait(float exitTime, ExitSettings settings) => Math.Clamp(exitTime, settings.ShortestWait, settings.LongestWait);
+
+    /// <summary>An exit that is open goes before one that needs a switch first, however far it is.</summary>
+    /// <param name="canOpen">Closed exits that the bot can open with a switch.</param>
+    /// <returns>Index of the exit, or -1.</returns>
+    public static int Choose(IReadOnlyList<Vec3> exits, Func<int, bool> isOpen, Func<int, bool> canOpen, Vec3 from, Func<float> dice)
+    {
+        int open = Choose(exits, isOpen, from, dice);
+        return open >= 0 ? open : Choose(exits, canOpen, from, dice);
+    }
 
     /// <summary>A near exit is likelier, but not certain.</summary>
     /// <returns>Index of the exit, or -1.</returns>

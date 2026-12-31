@@ -12,7 +12,7 @@ internal sealed record SummaryData(
     RaidStats Stats, FrameMeter Meter, PathMonitor? Paths, int MaxBacklog, long Dropped,
     IReadOnlyDictionary<string, long> Hits, TakeoverTest? Test, Overwatch? Overwatch, Navigator Navigator, DoorMap? Doors, DoorWatch? DoorWatch, FightWatch? Fights, HealRescue? Rescue,
     FallGuard? Falls, Errand? Errand, bool Practice, Magpie? Magpie, LootWatch? Loot, ScriptedTest? Script, Muster? Muster,
-    IReadOnlyList<string> TurnedOff, bool Truncated, Sleepers? Sleepers, (long Frames, double MsPerFrame) Senses, WoundWatch? Wounds, StepWatch? Steps, ShotAlarm? Alarm, StagedFights? Staged, int? Unseen, FriendlyFire? Friends, HeadAim? Heads);
+    IReadOnlyList<string> TurnedOff, bool Truncated, Sleepers? Sleepers, (long Frames, double MsPerFrame) Senses, WoundWatch? Wounds, StepWatch? Steps, ShotAlarm? Alarm, StagedFights? Staged, int? Unseen, FriendlyFire? Friends, HeadAim? Heads, FightHelp? Help, VehicleCalm? Vehicle);
 
 /// <summary>Writes a short Markdown summary per raid and adds one line to the benchmark table.</summary>
 internal static class RaidSummary
@@ -158,11 +158,18 @@ internal static class RaidSummary
             Row("Avoid cover where another bot just died", fights.Shelter.Redirected, fights.Shelter.Redirected, "bots that were on their way there");
             Row("Leave cover that hides nothing", fights.Shelter.LeftOpenCover, fights.Shelter.LeftOpenCover, "under fire, with nothing solid in the way; glass does not count as cover");
             var retreats = fights.Shelter.Runs.Where(run => run.Kind == ShelterKind.Retreat).ToArray();
-            Row("Retreat", retreats.Length, retreats.Count(run => run.Helped > 0 || run.Reloaded), $"good: healed or reloaded; fought on because there was nothing to treat or reload: {fights.Shelter.NothingToDo}");
+            Row("Retreat", retreats.Length, retreats.Count(run => run.Helped > 0 || run.Reloaded), $"good: healed or reloaded; died within a second of setting off: {retreats.Count(run => run.Ended == "died" && run.Seconds < 1)}; found and went on to another place: {retreats.Sum(run => run.Moves)} times, {retreats.Count(run => run.Moves > 0 && run.Helped > 0)} of them healed then; places against several enemies that hid from all: {fights.Shelter.Crowded.Hidden} of {fights.Shelter.Crowded.All}; in the open after the arrival: {fights.Shelter.OpenArrivals} times, after getting lower still {fights.Shelter.StillOpen}; fought on because there was nothing to treat or reload: {fights.Shelter.NothingToDo}; stayed hidden until surgery was possible: {retreats.Count(run => run.Waited)}");
+            Row("Safe way to a hiding place", fights.Shelter.Runs.Count, fights.Shelter.Runs.Count(run => run.InView <= 3), FormattableString.Invariant($"good: at most 3 m in the enemy's view; {fights.Shelter.Runs.Select(run => run.InView).DefaultIfEmpty().Average():F1} m on average; took a safer way instead of a nearer place {fights.Shelter.SaferWays}; every way too dangerous {fights.Shelter.DeadlyWays}; only broke the line of sight {fights.Shelter.BrokeAway}"));
+            Row("Reload out of sight", fights.Shelter.ToReload + fights.Shelter.ReloadedInLull, fights.Shelter.Runs.Count(run => run.Reloaded) + fights.Shelter.ReloadedInLull, $"left the open because of an almost empty magazine {fights.Shelter.ToReload}; where they stood, with nobody in sight {fights.Shelter.ReloadedInLull}");
+            SuppressBehaviour suppress = fights.Suppress;
+            Row("Suppressing fire", suppress.Started, suppress.Fired, $"good: the weapon fired; bursts {suppress.Bursts}; ended: {List(suppress.Ends)}");
             Row("Shoot at once", fights.Snap.Started, fights.Snap.Fired, $"good: fired; instead of {List(fights.Snap.Before)}; ended: {List(fights.Snap.Ends)}");
             AngleBehaviour angle = fights.Angle;
             int seen = angle.Ends.GetValueOrDefault("saw the target");
-            Row("Work a corner", angle.Started, seen, $"good: saw the target with the gun up; held the angle first {angle.Held}; left to the game, no way and nothing to aim at {angle.NoWay}; bursts before it saw anybody {angle.Bursts}; ended: {List(angle.Ends)}");
+            Row("Work a corner", angle.Started, seen, $"good: saw the target with the gun up; held the angle first {angle.Held}; leaned round the corner while walking {angle.Leaned} times; left to the game, no way and nothing to aim at {angle.NoWay}; bursts before it saw anybody {angle.Bursts}; ended: {List(angle.Ends)}");
+            Row("Shoot on first sight", fights.Shots.Begun, (int)fights.Shots.Took.Count, $"good: fired; bots that pushed, went round the side or worked a corner; {fights.Shots.Took.Average:F2} s from the first clear sight to the trigger, at most {fights.Shots.Took.Max:F2} s");
+            GrenadeBehaviour grenade = fights.Grenade;
+            Row("Grenades", grenade.Started.Values.Sum(), grenade.Thrown, $"good: thrown; on the enemy {grenade.Started.GetValueOrDefault(GrenadeUse.Flush)}, to get away {grenade.Started.GetValueOrDefault(GrenadeUse.Escape)}; no way to throw {grenade.NoWay}; a friend too close {grenade.Friends}; ended: {List(grenade.Ends)}");
             PushBehaviour push = fights.Push;
             Row("Push a weak enemy", push.Started, push.Good, $"good: saw the target or got close; used: {List(push.Chances)}; left alone {push.Declined}; ended: {List(push.Ends)}");
             Row("Player scavs with the skills of PMCs", fights.Characters.PlayerScavs, fights.Characters.PlayerScavs, "");
@@ -177,6 +184,7 @@ internal static class RaidSummary
             Row("Peek", peek.Started.Values.Sum(), peek.Saw, $"good: saw the target; drew fire {peek.DrewFire}; left out because it would show nothing {peek.Useless}; {string.Join(", ", peek.Started.Select(pair => $"{pair.Key} {pair.Value}"))}");
             var calm = raid.Stats.CalmPmc;
             Row("Calm PMCs are healthy, s", (int)calm.All, (int)calm.Healthy, $"good: at least 95 % health; below 75 %: {calm.Hurt} s");
+            Row("Healing that the game does not begin", fights.Tend.Stalls.Seen, fights.Tend.Stalls.Treated, "good: Outrider treated it; else the bot was sent on" + string.Concat(fights.Tend.StallCauses.Select(cause => " / " + cause)));
             Row("Calm bot treats its wounds", fights.Tend.Started, fights.Tend.Helped, string.Join(", ", fights.Tend.Ends.Select(pair => $"{pair.Key} {pair.Value}")) + (fights.Tend.Refusals.Count == 0 ? "" : $"; refused, state of surgery: {string.Join(" / ", fights.Tend.Refusals)}"));
         }
 
@@ -210,25 +218,35 @@ internal static class RaidSummary
         if (raid.Rescue is { } rescue)
         {
             Row("Stuck treatment ended", rescue.Rescued, rescue.Rescued, $"each one is a bot that could not fight or heal; surgeries among them: {rescue.Hung}");
+            Row("Old timer kept from ending a treatment", rescue.Shielded.Surgeries + rescue.Shielded.FirstAids, rescue.Shielded.Surgeries + rescue.Shielded.FirstAids, $"surgeries {rescue.Shielded.Surgeries}, first aid {rescue.Shielded.FirstAids}; the game stops first aid 30 s after an earlier one began, whatever the bot does by then");
             Row("Surgery waits for free hands", rescue.Waited, rescue.Waited, "begun right after first aid, it would be wasted");
-            Row("Surgery waits for the end of a fight", rescue.WaitedForFight, rescue.WaitedForFight, "an enemy was seen close by within 20 s; a bot that operates then is often shot");
+            Row("Surgery waits for the end of a fight", rescue.WaitedForFight, rescue.WaitedForFight, $"a fight or shots close by within the last 35 s, or an enemy within 25 m; surgeries broken off because a fight came: {rescue.Broken}");
+        }
+
+        if (raid.Help is { } help)
+        {
+            Row("Turn to an enemy close by", help.Turns.All, help.Turns.Good, "good: looked there within a second; bots that the game let look away from an enemy they knew of");
+            Row("Enemy kept that the game would have forgotten", help.Kept, help.Kept, $"rough new places of lost enemies {help.Felt}; hurt bots that changed position to heal meanwhile {raid.Overwatch?.Shelter.Mends ?? 0}");
+            Row("Injector in a fight", help.Injectors, help.Injectors, $"not begun by the game {help.Refused}; painkillers {help.Painkillers}");
+            Row("Treatment without effect made good", help.Credits.Values.Sum(), help.Credits.Values.Sum(), $"{List(help.Credits)}; of {help.Whole} whole treatments");
         }
 
         if (raid.Errand is { } errand)
         {
             Row("PMCs reach a busy place", (int)errand.BusyAfter.Count, (int)errand.BusyAfter.Count, $"groups; {errand.BusyAfter.Average:F0} s after they came on average, {errand.BusyAfter.Max:F0} s at most; hot zones, richest loot, homes of bosses");
-            Row("Members go after their leader", errand.CatchUps, errand.CatchUps, $"calm members are {errand.Gaps.Average:F0} m from their leader on average");
+            Row("Members go after their leader", errand.CatchUps, errand.CatchUps, $"calm members are {errand.Gaps.Average:F0} m from their leader on average; stayed with it, because the game had led them away again: {errand.Stays}");
             (int looks, int running) = raid.Navigator.Travels;
             Row("PMCs run on their way", looks, running, FormattableString.Invariant($"looks at calm PMCs on Outrider's ways, 10 a second; running {100f * running / Math.Max(1, looks):F0} %; stamina {raid.Navigator.Stamina.Average * 100:F0} % on average"));
             Row("Leaders wait for members", errand.Waits, errand.WaitsWorked, $"good: everybody was close again; {errand.WaitSeconds:F0} s in all");
-            Row("Trips", errand.Trips, errand.Reached, $"good: got there; no way {errand.Unreachable}; asleep {errand.Asleep}; went on early, nothing left to loot {errand.CutShort}");
+            Row("Trips", errand.Trips, errand.Reached, $"good: got there; no way {errand.Unreachable}; asleep {errand.Asleep}; went on early, nothing left to loot {errand.CutShort}; went on after an interruption {errand.GoesOn}; stopped on the way: {List(errand.Stops)}");
+            Row("Bots do not hide from the armoured car", raid.Vehicle?.Calmed ?? 0, raid.Vehicle?.Calmed ?? 0, $"bots that would have waited until it was gone; times one hid because it came straight at it {raid.Vehicle?.Hid ?? 0}");
             var tasks = errand.Places.Where(place => place.Kind == PlaceKind.PlayerTask).ToArray();
             foreach ((string purpose, (int begun, int reached)) in errand.Purposes.OrderBy(pair => pair.Key))
             {
                 Row($"- {purpose}", begun, reached, "");
             }
 
-            Row("PMCs and player scavs go home", errand.Departures.Began, errand.Departures.Left.Count, $"good: left the raid, with companions; came late {errand.LateOnes}; left a lost enemy behind {errand.BrokeOff} times; usable exits {errand.Departures.Count}; not usable: {string.Join(", ", errand.Departures.Refused)}; failed {errand.Departures.Failed}; {string.Join(", ", errand.Departures.Left.Values.GroupBy(exit => exit).Select(group => $"{group.Key} {group.Count()}"))}");
+            Row("PMCs and player scavs go home", errand.Departures.Began, errand.Departures.Left.Count, $"good: left the raid, with companions; came late {errand.LateOnes}; left a lost enemy behind {errand.BrokeOff} times; usable exits {errand.Departures.Count}; opened with a switch: {string.Join(", ", errand.Departures.SwitchedOn)}; switches: {string.Join(", ", errand.Departures.SwitchPlaces)}; not usable: {string.Join(", ", errand.Departures.Refused)}; failed {errand.Departures.Failed}; {string.Join(", ", errand.Departures.Left.Values.GroupBy(exit => exit).Select(group => $"{group.Key} {group.Count()}"))}");
             Row("Airdrops", errand.Airdrops, errand.CrateEnds.GetValueOrDefault("took something"), $"good: bots that took something; groups sent {errand.SentToAirdrops}; {List(errand.CrateEnds)}");
             Row("Hot zones", errand.HotSpotsUsed, errand.ZoneGuests.Count, $"good: a PMC was there, also in a fight; trips that got there {errand.Places.Where(place => place.Kind == PlaceKind.Favourite).Sum(place => place.Visits)}; PMCs: {string.Join(", ", errand.ZoneGuests.Select(zone => $"{zone.Key} {zone.Value.Count}"))}");
             Row("Your task places", tasks.Length, tasks.Count(place => place.Visits > 0), $"good: somebody got there; bots sent {errand.VisitsSent}");
@@ -383,6 +401,19 @@ internal static class RaidSummary
             }
         }
 
+        if (raid.Errand is { Departures.Events.Count: > 0 } home)
+        {
+            Line($"");
+            Line($"## Ways home");
+            Line($"");
+            Line($"| At, s | Bot | Exit | What |");
+            Line($"|---:|---:|---|---|");
+            foreach ((float at, int bot, string exit, string what) in home.Departures.Events)
+            {
+                Line($"| {at:F0} | {bot} | {exit} | {what} |");
+            }
+        }
+
         if (raid.Overwatch is { } fights && fights.Shelter.Runs.Count + fights.Shelter.NoPlace + fights.Shelter.CannotRun > 0)
         {
             Line($"");
@@ -396,7 +427,7 @@ internal static class RaidSummary
             Line($"- No hiding place near: {fights.Shelter.NoPlace}");
             Line($"- Could not run: {fights.Shelter.OnFoot} walked behind a near wall, {fights.Shelter.CannotRun} fought on");
             Line($"- Stopped before the exact place and recovered there: {fights.Shelter.StoppedShort.Count}{(fights.Shelter.StoppedShort.Count == 0 ? "" : $", metres missing: {string.Join(", ", fights.Shelter.StoppedShort.Select(missing => missing.ToString("F1")))}")}");
-            Line($"- Slowest choice of a place: {fights.Shelter.SlowestChoiceMs:F2} ms; cover places on the map: {fights.Shelter.KnownPlaces}");
+            Line($"- Slowest choice of a place: {fights.Shelter.SlowestChoiceMs:F2} ms, second {fights.Shelter.SecondSlowestChoiceMs:F2} ms, average {fights.Shelter.ChoicesMs / Math.Max(1, fights.Shelter.Places.Choices):F2} ms; cover places on the map: {fights.Shelter.KnownPlaces}");
             ShelterBehaviour.PlaceCounts places = fights.Shelter.Places;
             Line($"- Choices: {places.Choices}; places listed: {places.Listed}; in range: {places.InRange}; tested: {places.Tested}; hiding: {places.Hiding}, of these thin: {places.Narrow}");
             Line($"");

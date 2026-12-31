@@ -9,7 +9,7 @@ namespace Outrider.Plugin;
 internal static class HotSpots
 {
     private static readonly string[] Maps =
-        ["bigmap", "factory4_day", "factory4_night", "Interchange", "Lighthouse", "RezervBase", "Sandbox", "Sandbox_high", "Shoreline", "TarkovStreets", "Woods"];
+        ["bigmap", "factory4_day", "factory4_night", "Interchange", "laboratory", "Lighthouse", "RezervBase", "Sandbox", "Sandbox_high", "Shoreline", "TarkovStreets", "Woods"];
 
     private static string FilePath => Path.Combine(BepInEx.Paths.ConfigPath, "Outrider.hotzones.json");
 

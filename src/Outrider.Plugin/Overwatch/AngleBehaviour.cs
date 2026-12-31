@@ -7,10 +7,10 @@ namespace Outrider.Plugin;
 
 /// <summary>
 /// The enemy is out of sight round a corner. The bot holds the angle or walks round with its gun on the place where the enemy should be,
-/// and shoots just before it could see it. As soon as it sees the enemy, the game's own combat goes on.
+/// and shoots just before it could see it. When it sees the enemy it shoots at once, then the game's own combat goes on.
 /// Uses only what the bot knows or heard.
 /// </summary>
-internal sealed class AngleBehaviour(Navigator navigator, IReadOnlyDictionary<int, BotHandle> bots) : ICombatBehaviour
+internal sealed class AngleBehaviour(Navigator navigator, FirstShot shots, IReadOnlyDictionary<int, BotHandle> bots) : ICombatBehaviour
 {
     private const float CheckInterval = 0.3f;
     private const float HeadHeight = 1.5f;
@@ -21,6 +21,9 @@ internal sealed class AngleBehaviour(Navigator navigator, IReadOnlyDictionary<in
     private const float NewWayAfter = 1;
     private const float FriendWithin = 0.7f;
     private const int MostSamples = 40;
+    private const float LeanFor = 0.6f;
+    private const float LeanCheck = 0.1f;
+    private const float LeanReach = 0.45f;
     private readonly Dictionary<int, State> _states = [];
     private readonly NavMeshPath _path = new();
 
@@ -30,6 +33,9 @@ internal sealed class AngleBehaviour(Navigator navigator, IReadOnlyDictionary<in
 
     /// <summary>Times left to the game, because there was neither a way nor a place to aim at.</summary>
     public int NoWay { get; private set; }
+
+    /// <summary>Times a bot leaned round the corner while it walked.</summary>
+    public int Leaned { get; private set; }
 
     /// <summary>Bursts at a place where the bot saw nobody yet.</summary>
     public int Bursts { get; private set; }
@@ -92,6 +98,8 @@ internal sealed class AngleBehaviour(Navigator navigator, IReadOnlyDictionary<in
         state.BurstUntil = 0;
         state.NextBurst = 0;
         state.HoldsUntil = null;
+        state.Side = 0;
+        state.NextLean = 0;
         state.Before = bot.Position();
         bot.StopRunning();
         bot.StandUp();
@@ -108,7 +116,8 @@ internal sealed class AngleBehaviour(Navigator navigator, IReadOnlyDictionary<in
     }
 
     public string? Interruption(BotHandle bot, in BotSnapshot snapshot) =>
-        snapshot.EnemyVisible ? "saw the target"
+        shots.Take(bot, true, snapshot.Time) ? null
+        : snapshot.EnemyVisible ? "saw the target"
         : bot.SinceHit() < 0.3f ? "hit"
         : !snapshot.HasEnemy ? "target gone"
         : bot.TargetId() != _states[bot.Id].Enemy ? "another target"
@@ -117,6 +126,12 @@ internal sealed class AngleBehaviour(Navigator navigator, IReadOnlyDictionary<in
     public string? Tick(BotHandle bot, float now)
     {
         State state = _states[bot.Id];
+        if (shots.Take(bot, true, now))
+        {
+            // The lean stays, because upright again would hide the enemy or show the whole body.
+            return shots.Tick(bot, now) ? null : "saw the target";
+        }
+
         if (now - state.Began >= AngleRules.Longest)
         {
             return "took too long";
@@ -164,7 +179,9 @@ internal sealed class AngleBehaviour(Navigator navigator, IReadOnlyDictionary<in
             }
 
             aim = BotHandle.ToUnity(state.Place) + (Vector3.up * HeadHeight);
-            opens = !Walls.Block(eyes, aim) || (step.sqrMagnitude > 0.0004f && !Walls.Block(eyes + (step.normalized * NextStep), aim));
+            bool blocked = Walls.Block(eyes, aim);
+            Lean(bot, state, step, eyes, aim, blocked, now);
+            opens = !blocked || (step.sqrMagnitude > 0.0004f && !Walls.Block(eyes + (step.normalized * NextStep), aim));
         }
 
         bot.LookAt(aim);
@@ -175,9 +192,22 @@ internal sealed class AngleBehaviour(Navigator navigator, IReadOnlyDictionary<in
     public void Stop(BotHandle bot, string reason, float now)
     {
         State state = _states[bot.Id];
+        shots.Stop(bot);
         if (state.BurstUntil > 0 && reason != "saw the target")
         {
             bot.ReleaseTrigger();
+        }
+
+        if (state.Side != 0)
+        {
+            // Upright again would show the whole body. The game ends its own lean after a moment.
+            bot.Lean(0);
+            if (reason == "saw the target")
+            {
+                bot.LeanBriefly(state.Side);
+            }
+
+            state.Side = 0;
         }
 
         Close(state, reason);
@@ -187,6 +217,7 @@ internal sealed class AngleBehaviour(Navigator navigator, IReadOnlyDictionary<in
 
     public void Forget(BotHandle bot, string reason, float now)
     {
+        shots.Forget(bot);
         if (_states.Remove(bot.Id, out State? state))
         {
             Close(state, reason);
@@ -195,7 +226,7 @@ internal sealed class AngleBehaviour(Navigator navigator, IReadOnlyDictionary<in
 
     private static KnowledgeRecord? Read(BotHandle bot, in BotSnapshot snapshot)
     {
-        if (!AngleRules.Masters(bot.Group, bot.Rank) || bot.ReadKnowledge(snapshot.Time) is not { } raw)
+        if (!AngleRules.Masters(bot.Group, bot.Rank) || bot.ReadGuess(snapshot.Time) is not { } raw)
         {
             return null;
         }
@@ -206,7 +237,7 @@ internal sealed class AngleBehaviour(Navigator navigator, IReadOnlyDictionary<in
 
     private static void Learn(BotHandle bot, State state, float now)
     {
-        if (now < state.NextLearn || bot.ReadKnowledge(now) is not { } raw)
+        if (now < state.NextLearn || bot.ReadGuess(now) is not { } raw)
         {
             return;
         }
@@ -216,6 +247,29 @@ internal sealed class AngleBehaviour(Navigator navigator, IReadOnlyDictionary<in
         state.NewsAt = now - known.SinceGroup;
         bool heardNow = bot.Heard is { } steps && now - steps.Time <= PursuitRules.HearsNow && known.Believed == steps.Place;
         state.Place = heardNow ? AngleRules.Predict(known.Believed, bot.Heard!.Value.Walk) : known.Believed;
+    }
+
+    /// <summary>Leans while a wall is in the way, and a moment longer, so that it does not swing back in the opening.</summary>
+    private void Lean(BotHandle bot, State state, Vector3 step, Vector3 eyes, Vector3 aim, bool blocked, float now)
+    {
+        if (now < state.NextLean || !blocked)
+        {
+            return;
+        }
+
+        state.NextLean = now + LeanCheck;
+        Vector3 line = aim - eyes;
+        Vector3 aside = new Vector3(line.z, 0, -line.x).normalized * LeanReach;
+        int side = AngleRules.Lean(BotHandle.ToCore(step), BotHandle.ToCore(line), blocked, !Walls.Block(eyes - aside, aim), !Walls.Block(eyes + aside, aim));
+        if (side == state.Side)
+        {
+            return;
+        }
+
+        Leaned += state.Side == 0 ? 1 : 0;
+        state.Side = side;
+        state.NextLean = now + LeanFor;
+        bot.Lean(side);
     }
 
     private void SetOff(BotHandle bot, State state, float now)
@@ -245,7 +299,7 @@ internal sealed class AngleBehaviour(Navigator navigator, IReadOnlyDictionary<in
             }
 
             if (now < state.NextBurst || !AngleRules.FiresAhead(opens, now - state.NewsAt, toCorner, state.Bursts)
-                || Vector3.Angle(bot.LookDirection(), aim - eyes) > AimedWithin || bot.MagazineShare() < AngleRules.LeastMagazine || IsFriendBetween(bot, eyes, aim))
+                || Vector3.Angle(bot.LookDirection(), aim - eyes) > AimedWithin || bot.MagazineShare() < AngleRules.LeastMagazine || IsFriendBetween(bots, bot, eyes, aim))
             {
                 return;
             }
@@ -255,7 +309,7 @@ internal sealed class AngleBehaviour(Navigator navigator, IReadOnlyDictionary<in
             Bursts++;
         }
 
-        if (IsFriendBetween(bot, eyes, aim))
+        if (IsFriendBetween(bots, bot, eyes, aim))
         {
             bot.ReleaseTrigger();
             return;
@@ -298,7 +352,7 @@ internal sealed class AngleBehaviour(Navigator navigator, IReadOnlyDictionary<in
         return null;
     }
 
-    private bool IsFriendBetween(BotHandle bot, Vector3 eyes, Vector3 aim)
+    internal static bool IsFriendBetween(IReadOnlyDictionary<int, BotHandle> bots, BotHandle bot, Vector3 eyes, Vector3 aim)
     {
         Vector3 line = aim - eyes;
         float length = line.magnitude;
@@ -347,6 +401,8 @@ internal sealed class AngleBehaviour(Navigator navigator, IReadOnlyDictionary<in
         public int Bursts;
         public float NextLearn;
         public float NextWay;
+        public int Side;
+        public float NextLean;
         public float NextTry;
         public float PausedUntil;
     }

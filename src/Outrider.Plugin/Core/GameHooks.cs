@@ -142,6 +142,18 @@ internal static class GameHooks
     /// <summary>Returning false leaves the body unhurt.</summary>
     public static bool DamageComing(Player __instance, DamageInfo damageInfo, EBodyPart bodyPartType) => Runtime?.MayHurt(__instance, damageInfo, bodyPartType) ?? true;
 
+    /// <summary>Returning false lets the present treatment go on.</summary>
+    public static bool FirstAidEnding(BotFirstAid __instance) => Runtime?.MayStopFirstAid(__instance) ?? true;
+
+    /// <summary>The game asks this for every bot at every brain update, so nothing happens unless it says yes.</summary>
+    public static void VehicleFeared(BotBewareBTR __instance, ref bool __result)
+    {
+        if (__result && Runtime is { } runtime)
+        {
+            __result = runtime.FearsVehicle(__instance);
+        }
+    }
+
     private static void Guard(string id, Action<RaidRuntime> action)
     {
         RaidRuntime? runtime = Runtime;

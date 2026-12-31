@@ -32,6 +32,18 @@ public class ExitTests
     public void Two_groups_go_to_an_airdrop(float since, int heading, int visits, bool gone, int expected) =>
         Assert.Equal(expected, AirdropRules.Wanted(since, heading, visits, gone));
 
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    public void Only_one_group_goes_to_a_switch(bool open, bool othersGo, bool expected) => Assert.Equal(expected, ExitRules.GoesToSwitch(open, othersGo));
+
+    [Theory]
+    [InlineData(1700, 1759, false)]
+    [InlineData(1700, 1760, true)]
+    public void An_exit_opens_when_nobody_reaches_its_switch(float first, float now, bool expected) => Assert.Equal(expected, ExitRules.OpensByItself(first, now));
+
     [Fact]
     public void Late_ones_stay_a_moment() => Assert.Equal(1960, ExitRules.LeaveAt(2400, 1900, 0, Settings));
 
@@ -86,6 +98,25 @@ public class ExitTests
     [InlineData("ex_customs_pmc_flare", true)]
     [InlineData("ex_interchange_pmc_emercom", false)]
     public void Exits_with_a_flare_are_for_players(string name, bool expected) => Assert.Equal(expected, ExitRules.NeedsFlare(name));
+
+    [Theory]
+    [InlineData("WorldEvent", true, true, true)]
+    [InlineData("WorldEvent", false, true, false)]
+    [InlineData("WorldEvent", true, false, false)]
+    [InlineData("WorldEvent,Empty", true, true, false)]
+    [InlineData("Train", true, true, false)]
+    [InlineData("", true, true, false)]
+    public void Bots_open_exits_that_need_nothing_but_a_switch(string requirements, bool hasSwitch, bool alone, bool expected) =>
+        Assert.Equal(expected, ExitRules.NeedsOnlySwitch(requirements.Split(',', StringSplitOptions.RemoveEmptyEntries), hasSwitch, alone));
+
+    [Fact]
+    public void An_open_exit_goes_before_a_switch()
+    {
+        Vec3[] exits = [new(10, 0, 0), new(900, 0, 0)];
+        Assert.Equal(1, ExitRules.Choose(exits, i => i == 1, i => i == 0, default, () => 0.5f));
+        Assert.Equal(0, ExitRules.Choose(exits, _ => false, i => i == 0, default, () => 0.5f));
+        Assert.Equal(-1, ExitRules.Choose(exits, _ => false, _ => false, default, () => 0.5f));
+    }
 
     [Fact]
     public void The_near_open_exit_wins()

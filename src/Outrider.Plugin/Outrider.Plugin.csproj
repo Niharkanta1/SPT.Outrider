@@ -3,6 +3,8 @@
     <AssemblyName>Outrider</AssemblyName>
     <RootNamespace>Outrider.Plugin</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Set by Package.proj: the build for players has no options for testing. -->
+    <DefineConstants Condition="'$(ForPlayers)' == 'true'">$(DefineConstants);RELEASE_BUILD</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Outrider.Core\Outrider.Core.csproj" />

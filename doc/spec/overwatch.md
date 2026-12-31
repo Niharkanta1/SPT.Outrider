@@ -50,9 +50,42 @@ Most urgent first. A bot runs at most one. All of them end at once when the targ
   - It starts 5 s after the last hit and the last enemy, also while the game would search a body or check a noise. Looting and trips wait. Contact with an enemy ends it.
   - Outrider chooses the body part. The game treats only parts between 5% and 65%, so parts just after surgery stay at almost nothing. Its surgery takes the first destroyed part, also the head, which cannot be operated, and then never reaches the arms and legs.
   - A part on which two treatments did nothing is left out. The effect can come up to 2.5 s after the end, and the game may refuse new treatments for some seconds; Outrider waits for both. Bots on their way to an exit stop only when badly hurt.
+- **Surgery only when the fight is over (0.44.0, not tested in the game):** it waits 35 s after the bot or its group saw an enemy within 120 m or was shot at, 20 s after any shot within 60 m, and as long as a known enemy is within 25 m. One that runs is broken off when an enemy shows up within 80 m, unless it has run for 14 s.
+- **Injector and painkiller in a fight (0.44.0, not tested in the game):** a PMC, player scav or boss with a destroyed part or less than 60% health takes an injector if it has one (about 37% of PMCs), after 1.5 s without danger, also first of all in a retreat; again after 150 s. For a destroyed part it also gets the game's painkiller effect, as several bosses do, without needing the item.
+- **Lost treatments are made good (0.44.0, `HealCredit`, not tested in the game):** a bot that went through a whole treatment (5.5 s of first aid, 17 s of surgery) without effect gets up to 60 health, the end of its bleeding, or the restored part with 60% of its health. Its kit pays. A treatment that was hit or broken off early gives nothing.
 - **Surgery waits for free hands (built in 0.29.5, not tested in a raid):** surgery that begins the moment first aid ends uses up the kit, repairs nothing and never reports its end. It now waits until the weapon was ready for 1.5 s, at most 8 s, for bots of the game and of Outrider. One that still hangs is ended after 24 s.
 - **Forgotten healing mark (built in 0.9.5, not tested):** after a hit cancels first aid, the game can clear the mark of the first aid but not that of the bot, which then counts as healing for 7 to 10 s with its weapon ready. Seen in 2 recorded cases and likely in a third. Outrider clears it within a second.
 - **To check with recordings:** other healing faults players report: body parts under 5% health are not healed, a bleeding costs more than the item has left, and surgery is tried on parts that cannot have it.
+
+### Grenades (0.44.0, `GrenadeBehaviour`, not tested in the game)
+
+- **On the enemy:** it is hidden 12 to 35 m away, the news is at most 10 s old. Bold bots do it more often. The bot then waits 4 s with its gun on the place.
+- **To get away:** the bot is below half health, bleeding or low on ammunition, and the enemy is within 25 m. The grenade lands between the two, at least 9 m from the bot, which then runs 14 m away, behind something if possible.
+- Only from behind cover, never with a friend within 11 m of the place, one per bot in 30 s and per group in 12 s. Curve, turn and throw are the game's own. Only fragmentation grenades.
+
+### Looking the right way (0.44.0, `GuessRules`, `FightHelp`, not tested in the game)
+
+- The game keeps the place where an enemy was last seen. For 20 s, and while it moved less than 30 m, a bot looks 40% (easy) to 90% (boss) of the way towards its real place. Peeks, corners and grenades use the same guess.
+- A bot that the game controls and that looks more than 50 degrees away from a known enemy within 45 m turns to it.
+- On its way round a corner a bot leans to the side on which the view opens. It tries both sides with a line to the enemy's place; when that does not decide, it leans the way it walks. A lean goes by where the bot looks, so an enemy to the right of its way means a lean to the left.
+- **First shot** (`FirstShot`, 0.45.3; corners, pushing, going round the side): on the first clear sight the bot stops and Outrider aims and shoots for 0.8 s, then the game's shooting goes on, at most 2.5 s in all. Delay: its reaction time, half of it when the gun was up. It aims beside the target by 0.7 % (elites) to 3.5 % (easy) of the distance. On its way it stops running and puts the gun up once the view to an enemy within 30 m opens.
+- The setting "Fair help for bots" switches the guess, the turning, the painkiller and the lost treatments off.
+
+### Safe ways, reloading and suppressing fire (0.45.0, not tested in the game)
+
+- **Safe way (`RouteRules`):** of the places that hide a bot it takes the one with the best mix of cover and metres in the enemy's view. More than 14 m in view of an enemy within 45 m is worse than fighting. Looks along the straight line, not the real path.
+- **Out of sight (`BreakAwayRules`):** without such a place a badly hurt bot goes to any spot within about 8 m that hides it when it crouches.
+- **Reload (`ReloadRules`):** below 30% of a magazine a bot in danger in the open goes behind cover to reload, unless the enemy is within 12 m. With nobody in sight for 2 s it reloads where it stands below 50%.
+- **Hidden until it can operate:** below 60% health with surgery still to do, a bot stays in its shelter until the fight is over, at most 90 s in all.
+- **Suppressing fire (`SuppressBehaviour`):** one member shoots bursts of 0.7 s for up to 5 s at the hidden enemy while a friend within 80 m flanks, pushes, searches or retreats. News at most 12 s old, half a magazine, no friend in the line, and the first wall at most 4 m before the enemy.
+
+### Sixth sense (0.44.1, `SixthSense`, `BotHandle.Track`, not tested in the game)
+
+- **Never forgets:** the game drops a living enemy after about 50 s. While it is within 120 m, a bot keeps it for 90 to 240 s, depending on persistence. The game's clock is held 10 s short of forgetting, so for the game the last sight stays old.
+- **Feels where it went:** from 4 s after the last sight, the place that the bot and its group believe in moves near the real one, every 4 s (boss) to 12 s (easy). It is off by up to 6% (boss) to 25% (easy) of the distance, at least 2 m, and never exact.
+- **Push or hold:** two bots per enemy (four scavs) go there, see Search; the others hold and face it.
+- **Hurt bots heal first:** 4 s without sight or hit, and below 70% health, bleeding or with a destroyed part, a bot changes to a hidden place within 28 m and treats itself there as in a retreat (`LullRules`).
+- Bots on their way home still leave lost enemies behind. Off with "Fair help for bots", except the healing.
 
 ### 3. Search (built, works)
 
@@ -108,7 +141,7 @@ The game's own holding after a sound already looks like this.
 - Not for bosses, which Outrider never holds. They only get faster through their skill.
 - The report splits the time to the first shot: sight to clear line of fire, and from there to the shot.
 
-### 9. Remember (built in 0.11.0, not tested)
+### 9. Remember (built in 0.11.0; since 0.44.1 only for enemies that Sixth sense gives up)
 
 - **Found:** the game drops a lost enemy after about 50 s. A retreat with treatment took 45 to 68 s, so the bot came out of it knowing nothing and went back on patrol.
 - Every bot keeps its own note: the last enemy, where it believed that enemy to be, and since when. It lasts 90 to 240 s, depending on persistence. It holds nothing the bot did not know, and is dropped when that enemy dies.

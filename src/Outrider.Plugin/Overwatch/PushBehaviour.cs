@@ -7,7 +7,7 @@ namespace Outrider.Plugin;
 /// The enemy reloads, heals, is badly hurt or stands alone against three: the bot runs from cover to cover towards the place where
 /// it believes the enemy to be. It uses only trouble that it saw a moment ago or could hear.
 /// </summary>
-internal sealed class PushBehaviour(Navigator navigator, CoverMap covers, IReadOnlyDictionary<int, BotHandle> bots) : ICombatBehaviour
+internal sealed class PushBehaviour(Navigator navigator, CoverMap covers, FirstShot shots, IReadOnlyDictionary<int, BotHandle> bots) : ICombatBehaviour
 {
     private const float CheckInterval = 0.5f;
     private const float GangWithin = 60;
@@ -108,7 +108,8 @@ internal sealed class PushBehaviour(Navigator navigator, CoverMap covers, IReadO
     public string? Interruption(BotHandle bot, in BotSnapshot snapshot)
     {
         State state = _states[bot.Id];
-        return snapshot.EnemyVisible ? "saw the target"
+        return shots.Take(bot, state.GunUp, snapshot.Time) ? null
+            : snapshot.EnemyVisible ? "saw the target"
             : bot.SinceHit() < snapshot.Time - state.Began ? "hit"
             : !snapshot.HasEnemy ? "target gone"
             : bot.TargetId() != state.Target ? "another target"
@@ -118,6 +119,11 @@ internal sealed class PushBehaviour(Navigator navigator, CoverMap covers, IReadO
     public string? Tick(BotHandle bot, float now)
     {
         State state = _states[bot.Id];
+        if (shots.Take(bot, state.GunUp, now))
+        {
+            return shots.Tick(bot, now) ? null : "saw the target";
+        }
+
         if (now - state.Began >= Settings.LongestTime)
         {
             return "took too long";
@@ -144,7 +150,7 @@ internal sealed class PushBehaviour(Navigator navigator, CoverMap covers, IReadO
         JourneyResult trip = navigator.Follow(bot, now).Result;
         if (trip == JourneyResult.Pending)
         {
-            bot.LookAhead();
+            state.GunUp = shots.WatchTheWay(bot, navigator, state.Enemy, state.GunUp, now);
             return null;
         }
 
@@ -155,12 +161,14 @@ internal sealed class PushBehaviour(Navigator navigator, CoverMap covers, IReadO
 
         bot.StopRunning();
         state.LookUntil = now + Settings.LookTime;
+        state.GunUp = true;
         return null;
     }
 
     public void Stop(BotHandle bot, string reason, float now)
     {
         State state = _states[bot.Id];
+        shots.Stop(bot);
         End(state, reason);
         state.NextTry = now + Settings.Pause;
         bot.StopRunning();
@@ -169,6 +177,7 @@ internal sealed class PushBehaviour(Navigator navigator, CoverMap covers, IReadO
 
     public void Forget(BotHandle bot, string reason, float now)
     {
+        shots.Forget(bot);
         if (_states.Remove(bot.Id, out State? state) && state.Active)
         {
             End(state, reason);
@@ -179,6 +188,7 @@ internal sealed class PushBehaviour(Navigator navigator, CoverMap covers, IReadO
     {
         state.Hops++;
         state.LookUntil = null;
+        state.GunUp = false;
         bot.TakeCoverPoint(state.Place!);
         navigator.Go(bot, state.Place!.Position, now, run: true);
     }
@@ -237,6 +247,9 @@ internal sealed class PushBehaviour(Navigator navigator, CoverMap covers, IReadO
         public float Began;
         public int Hops;
         public float? LookUntil;
+
+        /// <summary>It walks with the gun on the enemy's place instead of running.</summary>
+        public bool GunUp;
         public float NextTry;
     }
 }
