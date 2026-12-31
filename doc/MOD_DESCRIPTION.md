@@ -27,7 +27,7 @@ Outrider makes raids feel alive. PMCs arrive from the edge of the map, go for ho
 
 It is **one standalone mod**. You don't need BigBrain, Waypoints or a separate spawn, looting or questing mod. It keeps the game's own combat and adds what is missing.
 
-**This is an early version (0.x).** Expect rough edges, and please report what looks wrong.
+**This is the first full release.** Expect rough edges, and please report what looks wrong.
 
 ## What it does better than the game's own bots
 
@@ -80,6 +80,27 @@ These come from recorded raids. The numbers are in the [readme](https://github.c
 - Most PMCs are at your level or up to 10 above
 - They carry the guns, ammunition and armour that traders sell at their level. No silenced meta guns at level 4
 - At least three spare magazines per gun, as far as there is room
+
+## Maps
+
+It works on every map. PMCs head for busy places first, and most maps have them built in:
+
+| Map | Built-in hot zones |
+|---|---|
+| Customs | Three-storey and two-storey dorms, stronghold, new and old gas station, Big Red, military checkpoint |
+| Factory | Office, medical tent, rooms |
+| Ground Zero | TerraGroup and its park, Capital Insight and its square, Empire, Nakatani, crossing between Empire and Fusion |
+| Interchange | Mall centre, Goshan side, behind IDEA, both floors towards OLI, OLI, power station |
+| The Lab | Main working area, security, laboratory, recreation, testing, technical level |
+| Labyrinth | Assembly room, central hall, hall with the tractor, both shrines, before the observation room |
+| Lighthouse | Three water treatment buildings, chalet, USEC cottages, long road (middle and towards Shoreline) |
+| Reserve | Command bunker, both Knights, both Bishops, both Pawns, train yard, radar dome |
+| Shoreline | Both wings of the resort, power station, pier, weather station, villa, scav farm |
+| Streets of Tarkov | LexOs, Concordia, Pinewood hotel, Klimov mall, post office, abandoned factory |
+| Woods | Sawmill, military camp, USEC camp, scav town, checkpoint, outskirts |
+| Icebreaker, Terminal | None. There PMCs go for the richest loot and boss areas, or for zones you mark |
+
+On the Lab, Labyrinth, Icebreaker and Terminal no new groups arrive during the raid. Outrider changes how bots behave there; who comes is up to the server, except that the Lab starts with 7 to 9 PMCs.
 
 ## Requirements
 
@@ -137,11 +158,11 @@ When Outrider finds another mod for bot combat, looting, quests, spawns or loado
 
 ## What it lacks
 
-- **Retreats are weak.** Only 24 of 90 badly hurt bots that retreated recovered. 0.43.0 chooses better cover, but that is not proven yet
-- PMCs often don't reach their goal. A fight ends many trips
+- **Retreats still fail often.** In our last four long raids 39 of 67 ended well
+- PMCs reach their goal in about half of the trips. A fight ends many of them
+- On Reserve bots can work the switches of the bunker exits, but none has left through one in a test yet
 - Bots that lost you often ignore your steps
-- Healing can get stuck because of a fault in the game. Outrider ends it and gives the bot the health it should have got; this is new and not proven yet
-- Icebreaker and Terminal have no built-in hot zones. There PMCs go for the richest loot and boss areas, or for zones you mark
+- Healing can get stuck because of a fault in the game. Outrider ends it and gives the bot the health it should have got; this is new and has had few raids
 - Tested mostly on Customs, Interchange and Factory. Many newer features have had few raids
 - A full Fika raid with a joining client is not tested yet
 - It doesn't promise more frames. Outrider itself takes less than 1% of a frame, but more living bots cost more

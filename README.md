@@ -2,8 +2,9 @@
 
 A bot AI mod for SPT 5.0. One download covers combat, navigation, looting, objectives, bot placement and loadouts, and every part can be switched off.
 
-> **Status: 0.43.0, in development.** Its latest raids ran without Outrider errors, but many features have had few raids so far. Expect rough edges.
+> **Status: 1.0.0, the first full release.** The latest raids ran without Outrider errors, but many features have had few raids so far. Expect rough edges.
 
+- [The goal](#the-goal)
 - [At a glance](#at-a-glance)
 - [How the game's bots behave](#how-the-games-bots-behave)
 - [The approach](#the-approach)
@@ -11,8 +12,18 @@ A bot AI mod for SPT 5.0. One download covers combat, navigation, looting, objec
 - [Test results in numbers](#test-results-in-numbers)
 - [What it costs](#what-it-costs)
 - [How it differs from other mods](#how-it-differs-from-other-mods)
+- [Maps](#maps)
+- [How it is made](#how-it-is-made)
 - [Install](#install)
 - [Settings and keys](#settings-and-keys)
+
+## The goal
+
+Raids in SPT should feel as if other people were in them. They arrive, want something, get into fights, make mistakes and try to get out alive. Three things follow from that:
+
+- **One mod.** Fighting, moving, looting, tasks, placement and gear have to know of each other. Separate mods can pull at the same bot.
+- **Cheap.** Better bots are worth little if the game stutters.
+- **Honest.** We measure what bots do before and after a change, and write down what does not work.
 
 ## At a glance
 
@@ -44,13 +55,14 @@ Raids differ, and these numbers come from different builds. They show the direct
 
 ### What it lacks
 
-- **Retreats are weak.** Of 90 retreats of badly hurt bots, only 24 ended with a recovery. Most others were found, hit or killed. 0.43.0 chooses better cover, but that is not proven yet.
-- **Many trips don't arrive.** In a long raid on Customs 25 of 93 did. A fight ends many of them.
-- **Bots that lost you often ignore your steps.** In that raid they heard you 18 times and came 3 times.
-- **Treatment can hang** because of a fault in the game. Outrider ends a stuck one and gives the bot the health it should have got. New in 0.44.0, not proven yet.
+- **Retreats still fail often.** In the four long raids since 0.45.3 39 of 67 ended well, against 24 of 90 before 0.43.0. In staged fights it was only 2 of 10.
+- **Many trips don't arrive.** In the four long raids since 0.45.3 54 of 112 did. A fight ends many of them.
+- **Bots that lost you often ignore your steps.** In a long raid on Customs they heard you 18 times and came 3 times.
+- **Treatment can hang** because of a fault in the game. Outrider ends a stuck one and gives the bot the health it should have got. New since 0.44.0, with few raids so far.
+- **Exits on Reserve are unproven.** Bots can work the switches of the bunker exits, but no bot has left through one in a test yet.
 - **No looting of loose items and containers.** That stays with the game.
 - **No built-in hot zones for Icebreaker and Terminal.** There PMCs go for rich loot and boss areas, or for zones you mark.
-- **Little tested:** most raids were on Customs, Interchange and Factory. A full Fika raid with a joining client is still open.
+- **Little tested:** most raids were on Customs, Interchange and Factory; the other maps had few. The Lab, Icebreaker and Terminal had hardly any. A full Fika raid with a joining client is still open.
 - **No promise of more frames.** Outrider itself is cheap, but more living bots cost more.
 - **Less depth than the specialists.** SAIN, Questing Bots, Looting Bots and ORBIT each go further in their own field: see [below](#how-it-differs-from-other-mods).
 
@@ -127,12 +139,14 @@ Raids are marked with their build, because features changed in between.
 | Run to cover | Reached it in 20 of 22 | 0.9.0 to 0.12.2 |
 | Shoot at once | Fired in 30 of 45 | 0.9.0 to 0.12.2 |
 | Loot a body | Finished in 21 of 38 | 0.9.0 to 0.12.2 |
-| Trips to a goal | Arrived in 25 of 93 | 0.39.1, Customs |
+| Trips to a goal | Arrived in 54 of 112 | 0.45.3 to 0.45.6, Reserve and Lighthouse |
+| Shoot on first sight | Fired in 42 of 56 | 0.45.3 to 0.45.6, Reserve and Lighthouse |
+| Go home through an exit | All five PMCs still alive left | 0.45.6, Lighthouse |
 | PMCs run on their way | About half of the time | 0.41.1, Customs |
 | Come round a corner with the gun up | Saw the target in 8 of 11, and in 16 of 33 | 0.41.2, Customs; 0.43.0, Factory |
 | Bullets that hit the head | Very hard PMCs 15 of 131, hard PMCs 11 of 412. Bosses not tested | 0.42.1 and 0.43.0, Factory |
-| **Retreat and heal** | **Recovered in 24 of 90** | up to 0.42.1 |
-| Retreats with better cover | 2 retreats, 1 healed: too few to judge | 0.43.0, Factory |
+| Retreat and heal, before | Recovered in 24 of 90 | up to 0.42.1 |
+| **Retreat and heal, now** | **Ended well in 39 of 67** | 0.45.3 to 0.45.6, Reserve and Lighthouse |
 
 **Not proven yet:** airdrops, how the difficulty presets compare, and a full raid with a joining Fika client. Such clients leave the AI to the host.
 
@@ -150,6 +164,7 @@ Averages of normal raids, hosted on one computer, milliseconds per frame:
 | Customs, 0.14.1 | 26 | 8.4 | 0.14 | **0.054** |
 | Customs, 0.39.1 | up to 25 | 7.8 | 0.14 | **0.049** |
 | Customs, 0.41.1 | up to 25 | 7.5 | 0.13 | **0.069** |
+| Lighthouse, 0.45.6 | up to 25 | 9.8 | not noted | **0.060** |
 
 - **Outrider's own code takes less than 1% of a frame.** In 95% of the frames it needs 0.15 ms or less.
 - **More living bots cost much more:** roughly 0.25 ms per frame for each, 0.09 ms for a calm distant one. Distant scavs are therefore switched off until a player or PMC comes near or a player aims at them; in recorded raids that would save about 1 ms per frame. Muster keeps raids populated, so late raids run slower than empty ones. Lower "Fewest scavs alive" if you need the frames.
@@ -176,6 +191,41 @@ These mods defined what good bots in SPT look like. Outrider shares no code or d
 **Is it faster?** We don't know. The pages we found named older SPT versions, so we had nothing to measure against.
 
 **Together with them:** Outrider's matching module switches itself off when it finds one of these mods, or one of several spawn mods. The log says so. These combinations are not tested.
+
+## Maps
+
+The AI works on every map. On the Lab, Labyrinth, Icebreaker and Terminal no new groups arrive during the raid. Outrider changes how bots behave there; who comes is up to the server, except that the Lab starts with 7 to 9 PMCs.
+
+| Map | Built-in hot zones |
+|---|---|
+| Customs | Three-storey and two-storey dorms, stronghold, new and old gas station, Big Red, military checkpoint |
+| Factory | Office, medical tent, rooms |
+| Ground Zero | TerraGroup and its park, Capital Insight and its square, Empire, Nakatani, crossing between Empire and Fusion |
+| Interchange | Mall centre, Goshan side, behind IDEA, both floors towards OLI, OLI, power station |
+| The Lab | Main working area, security, laboratory, recreation, testing, technical level |
+| Labyrinth | Assembly room, central hall, hall with the tractor, both shrines, before the observation room |
+| Lighthouse | Three water treatment buildings, chalet, USEC cottages, long road (middle and towards Shoreline) |
+| Reserve | Command bunker, both Knights, both Bishops, both Pawns, train yard, radar dome |
+| Shoreline | Both wings of the resort, power station, pier, weather station, villa, scav farm |
+| Streets of Tarkov | LexOs, Concordia, Pinewood hotel, Klimov mall, post office, abandoned factory |
+| Woods | Sawmill, military camp, USEC camp, scav town, checkpoint, outskirts |
+| Icebreaker, Terminal | None. There PMCs go for the richest loot and boss areas, or for zones you mark |
+
+The first place counts most, and places of one map can share a rank. PMCs also visit the places of your open tasks.
+
+## How it is made
+
+1. **Record.** A raid is recorded with every decision of every bot.
+2. **Find the gap.** The recording shows what bots do wrong, and how often.
+3. **Write the rule.** Rules are plain code without anything from the game, so tests on the desktop can check them: more than 700 at the moment.
+4. **Replay.** Old raids run again with the new rule, without starting the game.
+5. **Prove it in a raid.** The report after each raid counts how often each feature worked. Failures go into the [results](doc/tests/RESULTS.md) too.
+
+**Parts:** `src/Outrider.Core` holds the rules, `src/Outrider.Plugin` everything that touches the game, `src/Outrider.Server` the loadouts and settings page, `src/Outrider.Tools` the patch checker and replays, and `src/Outrider.Tests` the tests.
+
+**Where its data comes from:** the mod contains no pictures, sounds or models. Hot zones were marked by walking there in the game, or placed from scans of the maps. Loadouts are built from what the traders of your own server sell. No code or data comes from other mods.
+
+**Map scans:** the developer build can photograph and measure a map from above. The maps of [Paper Maps](https://github.com/Niharkanta1/SPT.PaperMaps) and [Outrider 3D Replay](https://github.com/Niharkanta1/SPT.3DReplay) are made from these scans.
 
 ## Install
 
@@ -220,7 +270,7 @@ Server settings: open `https://127.0.0.1:6969/outrider` while the server runs. T
 
 The same settings are in `config.json` in the server part, with the presets `Fair`, `Hardcore`, `Relaxed` and `Server` (change nothing). If another mod sets the level of PMCs, set `pmcLevels` to `false`; `pmcLevelBands` sets the ranges, `traderGear` whether PMCs carry what traders sell at their level, `silencersFromLevel` who may have a silencer. `leastMagazines` and `looseAmmo` set the spare ammunition of all bots, `secondGunPercent` how many PMCs have a pistol.
 
-Hot zones: nine on Reserve, seven each on Interchange, Customs, Shoreline, Lighthouse and Ground Zero, six each on Woods, Streets, the Lab and Labyrinth and three on Factory are built in. Add your own with the key; they go to `BepInEx\config\Outrider.hotzones.json`, where you can edit names, priorities (1 attracts most) and weights (0 turns one off). In F12, "Hot zones" chooses built-in, yours, both or none, and "Hot zone pull" how much they attract.
+Hot zones: 11 maps have built-in ones, see [Maps](#maps). Add your own with the key; they go to `BepInEx\config\Outrider.hotzones.json`, where you can edit names, priorities (1 attracts most) and weights (0 turns one off). In F12, "Hot zones" chooses built-in, yours, both or none, and "Hot zone pull" how much they attract.
 
 Press Ctrl+F9 to mark a hot zone where you stand.
 
