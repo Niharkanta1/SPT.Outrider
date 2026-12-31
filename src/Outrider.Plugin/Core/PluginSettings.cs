@@ -64,7 +64,7 @@ internal sealed class PluginSettings
         MarkHotSpot = config.Bind("Objectives", "Mark a hot zone here",
             new KeyboardShortcut(KeyCode.F9, KeyCode.LeftControl), "Adds the place where you stand to BepInEx/config/Outrider.hotzones.json. PMCs, most of all groups, then like to go there. The first place you mark on a map gets priority 1, the highest, the next one 2, and so on. You can edit names, priorities and weights in the file, or delete places. Solo or host only.");
         HotZoneSource = config.Bind("Objectives", "Hot zones", HotZoneChoice.BuiltInAndMine,
-            "Which hot zones PMCs visit. BuiltIn: those that come with Outrider, so far on Interchange, Customs, Woods and Factory. Mine: those in Outrider.hotzones.json. One of yours replaces a built-in one at the same place; with weight 0 it turns it off. Takes effect in the next raid.");
+            "Which hot zones PMCs visit. BuiltIn: those that come with Outrider, on all maps except Icebreaker and Terminal. Mine: those in Outrider.hotzones.json. One of yours replaces a built-in one at the same place; with weight 0 it turns it off. Takes effect in the next raid.");
         HotZonePull = config.Bind("Objectives", "Hot zone pull", Outrider.Core.HotZonePull.Normal,
             "How much hot zones attract compared with other places. Low: half. High: twice, so that more fights happen there. Takes effect in the next raid.");
         ScavLeash = config.Bind("Objectives", "Scavs stay within, metres", 60,
@@ -141,7 +141,8 @@ internal sealed class PluginSettings
         ReleaseAll = developer.Bind("Developer", "Release all bots",
             Shortcut(KeyCode.F6), "Returns every controlled bot to the game's AI.");
 
-        Version = config.Bind("Internal", "Settings version", 0, "Outrider uses this to renew old default values once. Do not change it.");
+        Version = config.Bind("Internal", "Settings version", 0,
+            new ConfigDescription("Outrider uses this to renew old default values once. Do not change it.", null, new ConfigurationManagerAttributes()));
         Renew();
 
         void Module(ModuleId id, bool on, string text, string section = "Modules", string? key = null) =>
@@ -334,4 +335,10 @@ internal sealed class PluginSettings
 
         return set;
     }
+}
+
+/// <summary>Hides an entry from the F12 menu, which looks for a tag of exactly this name with this field.</summary>
+internal sealed class ConfigurationManagerAttributes
+{
+    public bool? Browsable = false;
 }

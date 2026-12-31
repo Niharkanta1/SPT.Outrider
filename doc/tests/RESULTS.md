@@ -1,11 +1,43 @@
 # Test results
 
-Everything measured so far, up to 2026-12-28. **Normal raids cover builds up to 0.14.2. 0.17.0 has run in one scripted test only, 0.17.1 in three, 0.18.0 in a cost test, two short raids without a moving player and one normal raid in which combat was off after two minutes, 0.18.1 in two scripted tests, 0.19.0 in three raids of ten minutes without a moving player.**
+Everything measured so far, up to 2026-12-31 and build 0.45.6. **1.0.0 has not run in a raid yet**; it adds hot zones for the Labyrinth and a fix for scans of flat maps.
 
-- 79 raids, about thirteen hours, on Factory, Customs, Woods, Interchange and Shoreline. All on one computer, two of them on a Fika headless.
-- Two raids had an Outrider error. With 0.12.1 the objectives module failed and switched itself off, as it should; fixed in 0.12.2. With 0.18.0 the combat module switched itself off, see "Bots hunting somebody who left"; fixed in 0.18.1.
-- Most raids since 0.8.0 ran in practice mode: the player takes no damage. They say nothing about how hard fights are.
+- 122 raids, about 24 hours, on all maps except Icebreaker. All on one computer, some of them on a Fika headless.
+- Two raids had an Outrider error, with 0.12.1 and 0.18.0. The module switched itself off, as it should; both are fixed. None of the 60 raids since 0.19.8 had one.
+- Many raids ran in practice mode: the player takes no damage. They say nothing about how hard fights are.
+
 - No raid was a clean repeat of another. Differences between two raids are hints; only large ones prove something.
+
+## How often each feature worked
+
+Added up from the reports of 60 raids with 0.19.8 to 0.45.6 (11 hours, among them staged fights and short raids for map scans). Rules changed in between, so newer builds can be better or worse than the sum. "Good" is what the report counts as success.
+
+| Feature | Raids | Times | Good |
+|---|---:|---:|---:|
+| Search for a lost enemy, saw it | 49 | 1,523 | 816 |
+| Run to cover, arrived | 49 | 311 | 263 |
+| Safe way to a hiding place | 10 | 202 | 168 |
+| Retreat, healed or reloaded | 38 | 212 | 85 |
+| Push a weak enemy | 39 | 233 | 180 |
+| Go round the side | 45 | 371 | 221 |
+| Work a corner, saw the target with the gun up | 18 | 222 | 121 |
+| Shoot on first sight | 8 | 98 | 74 |
+| Turn to an enemy close by, within a second | 12 | 511 | 332 |
+| Suppressing fire | 9 | 60 | 35 |
+| Grenades | 10 | 26 | 21 |
+| Peek, saw the target | 47 | 188 | 65 |
+| Reload out of sight | 5 | 9 | **0** |
+| Cover a friend who heals | 24 | 81 | 59 |
+| Calm bot treats its wounds | 41 | 184 | 149 |
+| Loot a kill or a body it saw, finished | 37 | 406 | 131 |
+| PMCs loot PMCs they killed, finished | 42 | 266 | **13** |
+| Hot zones that had PMCs | 21 | 143 | 64 |
+| Places of your tasks that had bots | 24 | 70 | 14 |
+| Set off for an exit and left | 9 | 32 | 16 |
+| Airdrops from which somebody took something | 15 | 18 | **0** |
+
+- Leaving was counted on Interchange, Ground Zero and Customs. On Lighthouse five PMCs left as well, but the report missed them.
+- "Trips" are not in the table: before 0.45.1 each stop counted as a new trip. In the last four long raids 54 of 112 arrived.
 
 ## Staged fights with 0.45.6 on Streets, Ground Zero and Shoreline (2026-12-31)
 
@@ -893,8 +925,11 @@ The other scavs have shotguns that are loaded shell by shell; they carry loose s
 
 ## Open
 
-- Retreats end without healing in most normal raids, and the game sometimes refuses surgery.
-- In a normal raid: exits, airdrops, hot zones, and whether loadouts feel right.
-- Comparison of the difficulty presets.
+- 1.0.0 itself, above all the Labyrinth: hot zones, map place and names.
+- Exits behind a switch on Reserve: the switch works, nobody has got out.
+- Airdrops, reloading out of sight, and PMCs that loot PMCs they killed: they almost never end well.
+- Retreats: 39 of 67 good in the last four long raids. The goal is 70%.
+- Comparison of the difficulty presets, and of a raid with and without Outrider.
 - A Fika client during a full raid with everything on.
+- Outrider together with other mods. For Butter only its source was read, see the [plan](../IMPLEMENTATION_PLAN.md#12-other-mods).
 - One rare error inside the game's own `LootPatrolLayer.GetDecision`, seen twice.

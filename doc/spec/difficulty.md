@@ -1,6 +1,6 @@
 # Difficulty and personality
 
-**State:** built in 0.7.0, levels per bot in 0.11.0, except recoil control, "Aim at" and offsets as settings; raid test pending (M3b). Requirements: FR-011, FR-012.
+**State:** built in 0.7.0, levels per bot in 0.11.0, runs in raids. Not built: recoil control, "Aim at" and offsets as settings. The presets were not compared yet. Requirements: FR-011, FR-012.
 
 ## Purpose
 
@@ -28,7 +28,7 @@ Each runs from 0 to 100. **50 is the game's own value.** One step rule for all: 
 
 **Where it aims** is a choice, not a slider: *Game* (default), *Body* or *Any visible part*. Headshots stay possible by chance in all three.
 
-### Levels (0.11.0, not tested)
+### Levels (0.11.0, runs in raids)
 
 **Decided by the user (2026-12-27):** bots of one kind differ, and bosses and elites are deadly every time. Every bot draws its level when it appears:
 
@@ -38,7 +38,7 @@ Each runs from 0 to 100. **50 is the game's own value.** One step rule for all: 
 | PMCs | 10% | 10% | 60% | 20% | - |
 | Bosses, guards, cultists, raiders, rogues | - | - | - | - | 100% |
 
-Shares and sliders were changed by the user on 2026-12-28 (0.20.0, not tested in a raid); before, 70/20 for scavs and 40/40/10 for PMCs. The sliders now set a normal PMC, by default the column "PMC normal"; every other level keeps its distance to it:
+Shares and sliders were changed by the user on 2026-12-28 (0.20.0, runs in raids); before, 70/20 for scavs and 40/40/10 for PMCs. The sliders now set a normal PMC, by default the column "PMC normal"; every other level keeps its distance to it:
 
 | Slider | Scav easy | normal | hard | PMC easy | normal | hard | very hard | Deadly |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -56,7 +56,7 @@ Shares and sliders were changed by the user on 2026-12-28 (0.20.0, not tested in
 - Each bot gets its own offset between -4 and +4. Infected, the BTR gunner and event characters are left alone.
 - Until 0.10.3 there was one preset for all, "Normal", with -10 for scavs. That made them aim 20% slower than the unmodded game, one cause of their slow reactions.
 
-### Ears and scopes (0.13.0, not tested in a raid)
+### Ears and scopes (0.13.0, runs in raids)
 
 **Asked for by the user (2026-12-27).** These come on top of the level. Vanilla leaves them out; two settings scale or stop them.
 
@@ -70,7 +70,7 @@ Shares and sliders were changed by the user on 2026-12-28 (0.20.0, not tested in
 
 - A bot hears a sound when it is closer than *strength of the sound* x *hearing value*, so twice the value is twice the distance.
 - **Found (0.22.0):** for steps the game has two more distances per bot type, times the same factor: up to the short one a step is always heard, beyond the long one never, and between them chance decides. Scavs have 10 and 30 m, PMCs 26 and 56 m.
-- **Steps (0.22.0, `FootstepRules`, `StepWatch`, not tested in a raid):** calm bots also hear a player's steps within 6 m plus 8 m per m/s of speed: about 10 m when creeping, 28 m when walking, 45 m when sprinting. Walls and other floors take 40% each, better ears add up to 50%. The bot turns there and gets a rough place, as for any other noise. Standing still makes no sound.
+- **Steps (0.22.0, `FootstepRules`, `StepWatch`, runs in raids):** calm bots also hear a player's steps within 6 m plus 8 m per m/s of speed: about 10 m when creeping, 28 m when walking, 45 m when sprinting. Walls and other floors take 40% each, better ears add up to 50%. The bot turns there and gets a rough place, as for any other noise. Standing still makes no sound.
 - Extra hearing stops at a value of 2.5. Bots that the game gives more keep it.
 - Sight range of a PMC grows by a quarter for each doubling of the scope's magnification: 2x 25%, 4x 50%, 8x 75%, at most 80%. Weather and night still count. The game itself ignores scopes.
 - The gear of PMCs is read again every 10 s, because they change weapons and loot headsets.

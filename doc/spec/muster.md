@@ -1,6 +1,6 @@
 # Muster: bot placement
 
-**State:** first part built, placement and hostility proven in raids; refill by count since 0.11.0 (held 4.9 PMCs and 19.8 scavs for a target of 5 and 20). With 0.14.1 on Customs only 4.3 PMCs on average, and at least 5 for 45% of the time. Player scavs built in 0.14.0; they came three times in that raid. See "Already built". Requirements: FR-029.
+**State:** built, runs in raids. The start of a raid comes from a table per map since 0.21.0 (needs the server part), refills come by count, at most 25 bots are alive on a large map. "Design" below is the first plan; what was built differs and stands in the later sections. Requirements: FR-029.
 
 ## Purpose
 
@@ -27,7 +27,7 @@ Two parts, one switch:
 
 If one of the two is missing, Muster stays off and the game spawns as usual. A raid without any bots must be impossible.
 
-## Limit, start and sleep (0.15.0, not tested in a raid)
+## Limit, start and sleep (0.15.0, runs in raids)
 
 **Decided by the user (2026-12-27):** 23 to 25 bots at most, bosses included, because frames dropped from 130 to 70 or 80 per second.
 
@@ -93,9 +93,9 @@ Drawn while the raid loads.
 | PMCs (0.19.8; before 25, 35, 25, 15) | 35 | 35 | 20 | 10 | 0 |
 | Scavs | 60 | 25 | 15 | 0 | 0 |
 
-**PMC groups since 0.19.0 (not tested in a raid):** before, 62% of the groups at the start were single PMCs, 34% pairs and 3% threes. The server part now writes the shares above into the map files (`largerPmcGroups`) and lowers the chance of every group, so that as many PMCs come as before: about 4 groups instead of 6 or 7 on a large map. Not on Factory and in the Lab. Later groups come whole even if fewer PMCs are missing; distant scavs leave to make room, and after a minute without room the group comes smaller. A later group is never larger than the least number of PMCs of the map.
+**PMC groups since 0.19.0 (runs in raids):** before, 62% of the groups at the start were single PMCs, 34% pairs and 3% threes. The server part now writes the shares above into the map files (`largerPmcGroups`) and lowers the chance of every group, so that as many PMCs come as before: about 4 groups instead of 6 or 7 on a large map. Not on Factory and in the Lab. Later groups come whole even if fewer PMCs are missing; distant scavs leave to make room, and after a minute without room the group comes smaller. A later group is never larger than the least number of PMCs of the map.
 
-**Scavs right after the PMCs (0.22.0, asked for by the user, 2026-12-28; checked with the points of nine maps, not tested in a raid).** Until then the first scavs came after 73 s, because the server part held back the game's own refill for 60 s and Muster waited as long.
+**Scavs right after the PMCs (0.22.0, asked for by the user, 2026-12-28; checked with the points of nine maps, runs in raids).** Until then the first scavs came after 73 s, because the server part held back the game's own refill for 60 s and Muster waited as long.
 
 - As soon as the PMC groups are at their starts (about 15 s), Muster orders a group of 1 or 2 scavs every 2 s until the numbers are reached.
 - Places near hot zones, the richest loot and homes of bosses count up to three times as much (fully within 50 m, not at all beyond 150 m).
@@ -103,7 +103,7 @@ Drawn while the raid loads.
 - From then on the game's own refill of scavs is stopped, because it knows neither rule. Its waves of the first moment stay.
 - Drawn 200 times per map: no group at the edge, 74% near a hot zone on Interchange, the next group 159 m away (median).
 
-**Who is there at the start (0.21.0, checked on the server with 400 drawn raids per map, not tested in a raid).** The server part draws every raid anew (`RaidStarts`, `MapStarts`), from `maps` in its `config.json`:
+**Who is there at the start (0.21.0, checked on the server with 400 drawn raids per map, runs in raids).** The server part draws every raid anew (`RaidStarts`, `MapStarts`), from `maps` in its `config.json`:
 
 | Map | PMCs | Scavs at the start | Bosses, % |
 |---|---|---:|---|
@@ -122,7 +122,7 @@ Drawn while the raid loads.
 - The game's own refill of scavs waits until second 60. Then it and Muster fill up to the numbers of the F12 menu (20 scavs, 25 bots in all on large maps).
 - The map files have no place for Bloodhounds, so they take that of the Goons.
 
-**The whole map (0.20.1, not tested in a raid).** In the 0.20.0 raid on Interchange every group that was moved landed in the south, and one found no start and stayed in the middle. Starts at the edge often have no ground for bots at the start itself. Now:
+**The whole map (0.20.1, runs in raids).** In the 0.20.0 raid on Interchange every group that was moved landed in the south, and one found no start and stayed in the middle. Starts at the edge often have no ground for bots at the start itself. Now:
 
 - `StartGround` looks for the nearest ground up to 110 m from every start of players from which a way leads into the map, one start at a time in the first seconds. The report of the raid says how many starts work.
 - `StartRules.Rank` prefers starts at least 200 m from all players and other PMCs. Maps without that much room (Reserve, Ground Zero, Factory) get the most distant ones.
@@ -182,7 +182,7 @@ The percentages are starting values, to be tuned with recordings. A bot that is 
 
 **Found (2026-12-28):** SPT asks for 85% enemies between squads of one side, but the game never makes them enemies: no PMC targeted one of its own side in nine recorded raids. Two USEC squads were seen looting side by side.
 
-**Decided by the user (2026-12-28), built in 0.19.8, not tested in a raid:** the larger of the two squads sets the chance, because more people agree less easily to let others pass.
+**Decided by the user (2026-12-28), built in 0.19.8, runs in raids:** the larger of the two squads sets the chance, because more people agree less easily to let others pass.
 
 | Larger squad | Enemies |
 |---|---|
@@ -268,7 +268,7 @@ Rules for player scavs (karma, warnings) stay with the game. Before building, ch
 - `Muster` (Plugin): the place is chosen when the bots are ready. Checks 1, 2 (sight at any distance), 3, 4 and 5; scavs also keep 100 m from PMCs. Without a good place it tries again after 20 s, five times.
 - `Hostility`: decides once per pair of groups with its own dice and puts the enemies into the game's list of single enemies (`EnemiesByPairLogic`), because the game's own chance per type never made an enemy (measured on Woods, 2026-12-26). PMCs and scavs are taken out of the table in the raid's map data, which is undone after the raid. With "As SPT" nothing is changed, so PMCs then rarely attack scavs first. The report shows how many pairs really were enemies.
 - Off on the Lab, the Labyrinth and other maps with special rules.
-- **0.14.0, not tested in a raid:** 25% of the scav groups that come after a quarter of the raid are player scavs: alone or in pairs, they roam the whole map, loot and leave through an exit. Boss chances are a setting of the server part. Muster turns itself off when it finds another spawn mod.
+- **0.14.0, runs in raids:** 25% of the scav groups that come after a quarter of the raid are player scavs: alone or in pairs, they roam the whole map, loot and leave through an exit. Boss chances are a setting of the server part. Muster turns itself off when it finds another spawn mod.
 - Not built: profiles ordered ahead, 200 m rule for the view, settings per map.
 
 **Found:** bots of the same side in the same zone join one native group, so a group from Muster shares what it knows. Whether it also has a leader is shown by the scripted test.

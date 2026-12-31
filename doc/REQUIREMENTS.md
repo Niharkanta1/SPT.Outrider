@@ -1,6 +1,6 @@
 # Outrider — Requirements
 
-**Status:** Draft  
+**Status:** Built as 1.0.0 (2026-12-31). What is not met yet: `IMPLEMENTATION_PLAN.md`, "After 1.0"  
 **Target:** SPT 5.0.0 / EFT 1.3.5.1-48982 (IL2CPP); exact build declared per release  
 **Implementation:** Standalone C# BepInEx 6 IL2CPP plugin (`net10.0`)  
 **Plan:** `IMPLEMENTATION_PLAN.md`  
@@ -11,7 +11,7 @@
 
 ## 1. Product goal
 
-Deliver one configurable, performance-friendly SPT mod covering bot combat, navigation, looting and questing, with each area switchable as a module. Bots should make believable decisions using limited information, coordinate with teammates, and adapt to threats, environment, equipment, personality, and difficulty.
+Deliver one configurable, performance-friendly SPT mod covering bot combat, navigation, looting, questing, placement and loadouts, with each area switchable as a module. Bots should make believable decisions using limited information, coordinate with teammates, and adapt to threats, environment, equipment, personality, and difficulty.
 
 The plugin owns its AI logic and integrates directly with EFT's native bot, navigation, movement, combat, and lifecycle systems. It must not require BigBrain, Waypoints, SAIN, Looting Bots, or Questing Bots.
 
@@ -22,9 +22,9 @@ The plugin owns its AI logic and integrates directly with EFT's native bot, navi
 | Overwatch | Perception, memory, combat, squads |
 | Magpie | Looting and gear upgrades |
 | Errand | Objectives, travel, extraction |
-| Blackbox | Decision recording and test tools (off by default from 1.0; on during development) |
-| Muster (1.1) | Bot placement: numbers, places, times |
-| Quartermaster (1.1) | Loadouts that fit bot and player level |
+| Blackbox | Decision recording and test tools (off by default, left out of the release) |
+| Muster | Bot placement: numbers, places, times |
+| Quartermaster | Loadouts that fit bot and player level |
 
 ## 2. User goals
 
@@ -221,7 +221,7 @@ Presets are versioned, contain user-facing configuration only, validate on impor
 
 ### FR-021 — Module switches [P0]
 
-- Trailhead, Overwatch, Magpie, Errand and Blackbox can each be turned on or off.
+- Trailhead, Overwatch, Magpie, Errand, Muster and Blackbox can each be turned on or off; Quartermaster through the preset `Server`.
 - A disabled module applies no patches, schedules no jobs, and builds no indexes.
 - Changes take effect on the next raid.
 
@@ -254,7 +254,7 @@ Presets are versioned, contain user-facing configuration only, validate on impor
 - Keep followers with their leader.
 - Do not use live player positions to choose objectives.
 
-Spawn control is out of scope for 1.0 and planned for 1.1 (FR-029).
+Which bots appear where is the job of Muster (FR-029).
 
 **Acceptance:** Bots complete objectives on three maps, spread out across locations, and yield to combat and looting. Loot steps are skipped when Magpie is off.
 
@@ -273,7 +273,7 @@ Spawn control is out of scope for 1.0 and planned for 1.1 (FR-029).
 - Replay recordings offline with different settings and compare decisions.
 - Write a short report per raid. Watching raids again belongs to the mod Outrider 3D Replay (0.42.0).
 - Audit patch targets before launch and deploy to game and headless installs.
-- Work alongside Dynamic Maps and Satellite without requiring either.
+- Work alongside map and replay mods without requiring any.
 
 **Acceptance:** A bad decision seen in a raid can be found in the report and reproduced offline.
 
@@ -285,7 +285,7 @@ Spawn control is out of scope for 1.0 and planned for 1.1 (FR-029).
 
 **Acceptance:** Each bot has exactly one machine making its decisions in solo, hosted, and headless raids.
 
-### FR-029 — Muster placement [1.1]
+### FR-029 — Muster placement [P1]
 
 - Plan the number, kind, group size, place and time of PMC and scav groups for the whole raid.
 - Keep a least distance to every player and never spawn in a player's sight; drop a group rather than force it.
@@ -295,7 +295,7 @@ Spawn control is out of scope for 1.0 and planned for 1.1 (FR-029).
 
 **Acceptance:** In ten raids no bot appears too close to or in sight of a player, limits hold, PMCs do not wipe out the scavs, and a raid is never without bots. Details: `spec/muster.md`.
 
-### FR-030 — Quartermaster loadouts [1.1]
+### FR-030 — Quartermaster loadouts [P1]
 
 - Choose weapons, ammunition, armour and medicine by bot level, from ratings calculated from item data.
 - Set PMC levels relative to the players in the raid, also with a headless.
@@ -328,10 +328,10 @@ Spawn control is out of scope for 1.0 and planned for 1.1 (FR-029).
 
 ### NFR-003 — Fairness
 
-- No permanent player tracking through walls.
+- No permanent player tracking through walls. Fair help is allowed since 0.44.0 (user, 2026-12-30): a bot guesses close to an enemy it lost and keeps it in mind for a while. A setting turns it off.
 - No instant global enemy knowledge.
 - No perfect localization from approximate sound data.
-- No instant reactions without configured delay.
+- Reactions follow the skill of the bot: about 0.4 s for easy bots, about 0.1 s for very hard ones and bosses.
 - Memory confidence decays.
 
 ### NFR-004 — Maintainability

@@ -4,6 +4,7 @@ Builds, tests and audits Outrider. Copies it into the game only when -Install is
 .EXAMPLE
 .\deploy.ps1                 Check everything, copy nothing.
 .\deploy.ps1 -Install        Copy to the game and the headless client.
+.\deploy.ps1 -Install -Release   Copy the build for players, without the developer options.
 .\deploy.ps1 -Remove         Remove Outrider from both.
 .EXAMPLE
 .\deploy.ps1 -Collect        Copy raid reports, recordings and logs from both into the project's reports folder.
@@ -12,6 +13,7 @@ param(
     [string]$GamePath = 'F:\SPT-5.0',
     [string]$HeadlessPath = 'F:\SPT-FIKA-headless',
     [switch]$Install,
+    [switch]$Release,
     [switch]$Remove,
     [switch]$Collect
 )
@@ -97,7 +99,7 @@ Write-Host 'Game files match in both installs.'
 
 Invoke-DotNet @('test', "$source\Outrider.Tests", '--nologo', '-v', 'q')
 Invoke-DotNet @('run', '--project', "$source\Outrider.Tools", '--', 'audit', $GamePath)
-Invoke-DotNet @('build', "$source\Outrider.Plugin", '-c', 'Release', '--nologo', '-v', 'q', "-p:SptPath=$GamePath")
+Invoke-DotNet @('build', "$source\Outrider.Plugin", '-c', 'Release', '--nologo', '-v', 'q', "-p:SptPath=$GamePath", "-p:ForPlayers=$($Release.ToString().ToLower())")
 Invoke-DotNet @('build', "$source\Outrider.Server", '-c', 'Release', '--nologo', '-v', 'q', "-p:SptPath=$GamePath")
 
 if (-not $Install) {

@@ -11,13 +11,13 @@
 
 ## 1. Vision
 
-Build one original, performance-conscious bot AI mod for SPT with switchable modules: Trailhead (navigation), Overwatch (combat), Magpie (looting), Errand (objectives), and Blackbox (test recording), all on a shared Outrider Core. Bots should behave more like human tactical-shooter players: perceive threats fairly, remember incomplete information, make context-aware decisions, use the game's movement and combat systems, and coordinate with teammates.
+Build one original, performance-conscious bot AI mod for SPT with switchable modules: Trailhead (navigation), Overwatch (combat), Magpie (looting), Errand (objectives), Muster (bot placement), Quartermaster (loadouts, in a small server part), and Blackbox (test recording), all on a shared Outrider Core. Bots should behave more like human tactical-shooter players: perceive threats fairly, remember incomplete information, make context-aware decisions, use the game's movement and combat systems, and coordinate with teammates.
 
 The framework owns its perception, memory, decision-making, tactical planning, squad coordination, configuration, and scheduling. It does **not** depend on BigBrain, Waypoints, SAIN, or another third-party bot-AI framework.
 
 ### 1.1 Core principles
 
-1. Fair information: no permanent wallhack, global enemy tracking, or instant squad-wide knowledge.
+1. Fair information: no permanent wallhack or global enemy tracking. Since 0.44.0 bots get fair help (user, 2026-12-30): they guess close to an enemy they lost and do not forget it at once. Squads share what they see at once, as in the unmodded game.
 2. Believable behaviour: bots can hesitate, lose contact, make mistakes, and have distinct personalities.
 3. Tactical intent: actions are selected from context, risk, resources, objectives, and personality.
 4. Native game execution: reuse EFT's existing bot, movement, navigation, weapon, animation, and interaction systems wherever possible.
@@ -32,7 +32,8 @@ The framework owns its perception, memory, decision-making, tactical planning, s
 
 ### 2.1 In scope
 
-- Standalone BepInEx plugin.
+- Standalone BepInEx plugin, with a server part for loadouts and the start of raids.
+- Bot placement (`spec/muster.md`) and loadouts (`spec/quartermaster.md`).
 - Direct integration with EFT/SPT bot AI and lifecycle APIs.
 - Harmony patches only where necessary and validated against the target build.
 - Own perception, sound investigation, threat tracking, and memory.
@@ -42,7 +43,7 @@ The framework owns its perception, memory, decision-making, tactical planning, s
 - Looting through native inventory transactions.
 - Objectives, travel, and extraction.
 - Fika host and headless support.
-- Decision recording and offline replay.
+- Decision recording and offline replay, for development.
 - Cover selection, flanking, suppression, retreat, healing, regrouping, and investigation where supported by game APIs.
 - Squad communication, shared reports, temporary roles, and coordinated tactics.
 - Configurable bot profiles, personalities, difficulty, and presets.
@@ -55,7 +56,7 @@ The framework owns its perception, memory, decision-making, tactical planning, s
 - Waypoints integration or dependency.
 - SAIN integration or dependency.
 - Replacing Unity's pathfinding engine. Custom navmesh data is allowed only for maps with measured gaps.
-- Bot placement and loadouts in 1.0 (planned for 1.1, `spec/muster.md` and `spec/quartermaster.md`).
+- Drawing maps and showing raids again: that belongs to the companion mods Paper Maps and Outrider 3D Replay.
 - Copying or adapting code or data from other mods, whatever their licence.
 - Reimplementing weapon handling, animation, ballistics, or movement physics.
 - Runtime neural-network/LLM inference.
@@ -140,11 +141,12 @@ Outrider
 │   ├── Modules     (one folder per module)
 │   ├── Fika        (optional authority adapter)
 │   └── Diagnostics (Blackbox recorder, developer commands)
-├── Tools           (audit, replay, report, deploy)
+├── Server          (loadouts, PMC levels, start of raids, settings page)
+├── Tools           (audit, replay, gaps)
 └── Tests
 ```
 
-Start with these four projects. Split further only when there is a clear need.
+These are five projects. Core, Plugin and Tests have one folder per module.
 
 ### 4.0 Activity leases
 
@@ -327,9 +329,9 @@ Decides whether, where and for what a bot loots, and moves items through the gam
 
 Gives bots objectives and lets them leave the raid. Objective choice never uses live player positions. Design: `spec/errand.md`.
 
-### 11.3 AI Director (after 1.0)
+### 11.3 AI Director
 
-An Errand extension may distribute broad objectives around raid hotspots. It must not micromanage combat or grant player-location knowledge. Disabling it must not affect other modules.
+Not built as a part of its own. Hot zones, goals and the start table do most of its job (`spec/errand.md`, `spec/muster.md`).
 
 ---
 
@@ -385,9 +387,7 @@ Record active bots per LOD tier, decision evaluations, raycasts, navigation quer
 
 ## 13. Configuration and diagnostics
 
-Design: `spec/configuration.md`. JSON configuration must have schema versioning, validation, safe defaults, preset import/export, and safe live reload for supported settings.
-
-Developer mode should expose bot mode, active action, top action scores, enemy tracks/confidence/source, squad role/objective, LOD, next scheduled update, and failure reasons. Diagnostics must be bounded and optional.
+Design: `spec/configuration.md`. Players set raids in F12 and loadouts on the page of the server, which exports and imports presets. Developer options are left out of the release.
 
 ---
 
@@ -395,7 +395,7 @@ Developer mode should expose bot mode, active action, top action scores, enemy t
 
 Blackbox writes size-limited recordings of snapshots, scores, leases, actions, and failures. The same Core code replays them offline, so replayed decisions must match when settings are unchanged. File writing happens off the main thread using copied data only.
 
-Dynamic Maps shows live positions. Satellite shows the raid replay. Blackbox explains decisions. None is a runtime dependency.
+Off by default since 0.42.0. Outrider 3D Replay records and shows raids; it asks Outrider through the public class `OutriderInfo` what a bot is doing. Neither mod needs the other.
 
 ### 13.2 Fika
 

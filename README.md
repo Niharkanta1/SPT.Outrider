@@ -111,7 +111,7 @@ These are the gaps:
 | **Magpie**, looting | Bots search their kills and sometimes bodies they find. Looting takes 5 to 20 s, depending on size |
 | **Errand**, objectives | PMCs do tasks (50%), loot (40%) or hunt (10%; groups more often). They head from the edge of the map for its busy places first. Snipers watch from high places. Scavs mostly guard. Bots come to places of your open tasks. Noises are let go after a while |
 | **Overwatch**, push | Bots run from cover to cover at an enemy that reloads, heals, is badly hurt or stands alone against three |
-| **Errand**, exits | PMCs and player scavs leave through exits, search airdrops, and visit hot zones that you mark yourself |
+| **Errand**, exits | PMCs and player scavs leave through exits, visit hot zones, also ones you mark yourself, and go to airdrops, though none has taken anything out in our tests yet |
 | **Muster**, placement | Brings new PMC and scav groups during the raid, far from you and out of sight. Decides how often PMCs and scavs are enemies. At the start, PMC groups are spread over the places where players start. Some scavs behave like player scavs |
 | **Muster**, limit | At most 25 bots at once, bosses included. Distant scavs leave the raid or are switched off until somebody comes near |
 | **Quartermaster**, loadouts | A server part. 80% of PMCs are at your level or up to 10 above, 15% up to 10 below, 5% 11 to 20 above. They carry what traders sell at their level; scavs carry cheap gear. PMCs carry one gun, one in ten also a pistol. Bots carry at least three spare magazines per gun and 20 to 30 loose rounds |
@@ -135,10 +135,11 @@ Raids are marked with their build, because features changed in between.
 | Feature | Result | From |
 |---|---|---|
 | Freezes of 0.5 s from path searches | Six in one raid without Trailhead, none in the two raids with it | 0.9.0 to 0.12.2 |
-| Search for a lost enemy | Found in 35 of 51 | 0.14.1 |
-| Run to cover | Reached it in 20 of 22 | 0.9.0 to 0.12.2 |
-| Shoot at once | Fired in 30 of 45 | 0.9.0 to 0.12.2 |
-| Loot a body | Finished in 21 of 38 | 0.9.0 to 0.12.2 |
+| Search for a lost enemy | Saw it in 816 of 1,523 | 0.19.8 to 0.45.6, 60 raids |
+| Run to cover | Reached it in 263 of 311 | 0.19.8 to 0.45.6, 60 raids |
+| Shoot at once | Fired in 896 of 1,244 | 0.19.8 to 0.45.6, 60 raids |
+| Go round the side | Worked in 221 of 371 | 0.19.8 to 0.45.6, 60 raids |
+| Loot a body | Finished in 131 of 406; a fight or a noise often comes first | 0.19.8 to 0.45.6, 60 raids |
 | Trips to a goal | Arrived in 54 of 112 | 0.45.3 to 0.45.6, Reserve and Lighthouse |
 | Shoot on first sight | Fired in 42 of 56 | 0.45.3 to 0.45.6, Reserve and Lighthouse |
 | Go home through an exit | All five PMCs still alive left | 0.45.6, Lighthouse |
@@ -148,7 +149,9 @@ Raids are marked with their build, because features changed in between.
 | Retreat and heal, before | Recovered in 24 of 90 | up to 0.42.1 |
 | **Retreat and heal, now** | **Ended well in 39 of 67** | 0.45.3 to 0.45.6, Reserve and Lighthouse |
 
-**Not proven yet:** airdrops, how the difficulty presets compare, and a full raid with a joining Fika client. Such clients leave the AI to the host.
+**Not working yet:** nobody took anything from 18 airdrops, no bot has left through the switch exits of Reserve, and hardly any PMC finishes looting a PMC it killed (13 of 266).
+
+**Not proven yet:** how the difficulty presets compare, and a full raid with a joining Fika client. Such clients leave the AI to the host.
 
 All results, with the failures: [doc/tests/RESULTS.md](doc/tests/RESULTS.md).
 
@@ -191,6 +194,8 @@ These mods defined what good bots in SPT look like. Outrider shares no code or d
 **Is it faster?** We don't know. The pages we found named older SPT versions, so we had nothing to measure against.
 
 **Together with them:** Outrider's matching module switches itself off when it finds one of these mods, or one of several spawn mods. The log says so. These combinations are not tested.
+
+**Butter** (performance) does a different job, and by its source the two should work together. Not tested in a raid. If bots act oddly, set its preset to `EngineAndPhysicsOnly`.
 
 ## Maps
 
@@ -287,7 +292,7 @@ The release for players leaves these out. They are there when you build Outrider
 | Ctrl+F10 | Show or hide what bots near you see and hear |
 | Ctrl+F11 | Scan the map, for drawing maps of the replay and of Paper Maps |
 
-**Found a bot that behaves oddly?** Send the report of that raid from `BepInEx\Outrider\reports` and `BepInEx\LogOutput.log`, with the map and what you saw.
+**Found a bot that behaves oddly?** See "How to report a bug" in the [mod description](https://github.com/Niharkanta1/SPT.Outrider/blob/main/doc/MOD_DESCRIPTION.md#how-to-report-a-bug), and post it as an [issue](https://github.com/Niharkanta1/SPT.Outrider/issues).
 
 ## More
 

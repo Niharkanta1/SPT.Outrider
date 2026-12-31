@@ -1,6 +1,6 @@
 # Outrider: Implementation Plan
 
-**Status:** M0 passed on 2026-12-25; M1 passed on 2026-12-26; M2 passed on 2026-12-26; M3 in progress
+**Status, 2026-12-31:** 1.0.0 is built and pushed, with everything from M0 to M7 and the placement and loadouts first planned for 1.1. M0, M1 and M2 passed their gates. Later milestones are built and ran in raids, but **not every gate is met**; what is missing stands under each one and in [After 1.0](#after-10)
 **Reads with:** `REQUIREMENTS.md` (what), `SPECS.md` (overall design), `spec/` (one detailed spec per module), `SPT_GUIDELINES.md` (rules)
 
 This file is the only source for milestones and their order.
@@ -17,10 +17,12 @@ This file is the only source for milestones and their order.
 | **Trailhead** | Pathfinding, doors, stuck recovery, optional navmeshes | Waypoints | Yes |
 | **Overwatch** | Perception, memory, combat, squads | SAIN | Yes |
 | **Magpie** | Looting and gear upgrades | Looting Bots | Yes |
-| **Errand** | Objectives, quest locations, travel, extraction | Questing Bots (spawning comes in 1.1) | Yes |
-| **Blackbox** | Decision recording and test tools | None | Yes; on during development, off by default from 1.0 |
-| **Muster** (1.1) | Bot placement: how many, where, when | Spawn mods | Yes |
-| **Quartermaster** (1.1) | Loadouts that fit bot and player level | Bot loadout mods | Yes |
+| **Errand** | Objectives, quest locations, travel, extraction | Questing Bots | Yes |
+| **Blackbox** | Decision recording, for testing only | None | Off by default; hidden in the release |
+| **Muster** | Bot placement: how many, where, when | Spawn mods | Yes |
+| **Quartermaster** | Loadouts that fit bot and player level | Bot loadout mods | Yes |
+
+Two companion mods are projects of their own, without a shared library: **Paper Maps** (a paper map in the raid) and **Outrider 3D Replay** (records raids and shows them in 2D and 3D). Outrider itself records no raids since 0.42.0.
 
 ## 2. Pinned target
 
@@ -118,151 +120,158 @@ Each milestone ends with a gate. Do not start the next one until the gate passes
 **Gate:** fewer failed paths and stuck bots than vanilla on the same routes, and no bot retries forever.
 **How to run it:** see [M2_TEST.md](tests/M2_TEST.md).
 
+The counts below come from the reports of 60 raids with 0.19.8 to 0.45.6: [how often each feature worked](tests/RESULTS.md#how-often-each-feature-worked).
+
 ### M3: Overwatch, first playable
 
-- [x] Measure what native bots know about targets they cannot see (0.5.0, `tests/M3_TEST.md`), to replace only what is unfair. On Customs they were mostly fair: a player who moved unseen was still known exactly in 13 of 1,674 samples, with an average error of 80 m. So Outrider keeps the native senses. What is missing is behaviour: in none of 20 long losses did a bot move 5 m towards the last known place within 15 s. Open: 19 times a bot learned a player's exact place without sight. Hearing without any error is the likely cause, not confirmed.
-- [x] Enemy memory with confidence decay; sight and sound observations. Not built: the game's own memory already keeps the last known place. Overwatch ignores it after 60 s.
-- [ ] Throttle native vision by LOD. Postponed: its cost has not been measured, and it needs a patch on a busy method. Measure first.
-- [ ] Gate `BotsGroup.ReportAboutEnemy` so native group reporting can't bypass fairness rules. Moved to M6 with delayed squad reports: 0.5.0 showed that groups share a target at once, but it is no way to see through walls.
-- [ ] Actions: engage, take cover, search, retreat, hold. Measured in 20 raids first: native bots already hold (57% of combat time), use cover, shoot from it and heal, so those stay native. But in 238 of 450 cases a bot that came under fire was still within 3 m after 5 s, and nothing native looks like a retreat. Built: search (0.5.1), run to cover and retreat (0.6.0). On Interchange with 0.6.0 search worked: 24 searches, 14 of them found the target. Shelter never started: 34 times no place passed the game's hiding check. 0.6.1 uses its own check, tests up to 24 places that are not next to each other, and counts how many places each step removes. On Customs it gave 8 runs from 16 choices, and search again found the target in 16 of 23 cases. 0.6.2 lets only bots that can sprint run, gives up on slow runs, drops a wall test that removed nearly every place, and loads its code before the raid (the first use had cost 96 ms in one frame).
-- [ ] Reload and heal through native systems. Built in 0.6.0 for bots that retreat; in the 0.6.1 raid the game refused treatment right after a sprint, and one treatment was cut off after 25 s. 0.6.2 tries again and waits up to 45 s. Tested on Factory: starting works, but the two bots that nobody disturbed ended with less health (48 to 34% and 42 to 26%), after one finished treatment each in 24 and 45 s. Nobody hit them in their shelter. Our calls match the game's own heal action, so 0.7.0 records every treatment, by the game and by us. It showed the cause: first aid takes 6 s and treats one wound, then the game blocks the next one for 5 s (`HEAL_DELAY_SEC`). We took that pause for a refusal and began surgery, 33 s long, on a bot that still bled. 0.7.1 does all first aid first, waits out the pause, allows 90 s, and no longer retreats again soon when there was nothing to treat. The 0.7.1 raid (Customs, 335 s) could not show it: the only retreat was found by the enemy as its first aid began. It showed a fault of the game instead: a treatment cancelled that early stays "running" for 30 s. 0.7.2 ends such treatments after 2 to 3 s; raid pending.
+- [x] Measure what native bots know about targets they cannot see (0.5.0). They were mostly fair, so Outrider keeps the native senses. What was missing is behaviour.
+- [x] Memory: the game forgets a living enemy after about 50 s. Outrider keeps it a while longer and looks for it at a rough place (0.44.1).
+- [x] Search (0.5.1): saw the target in 816 of 1,523 cases.
+- [x] Run to cover (0.6.0): 263 of 311 arrived.
+- [ ] Retreat and recover (0.6.0, places and ways improved up to 0.45.0): 85 of 212 in all, 39 of 67 in the last four long raids. **Goal: 70%.**
+- [x] Healing that hangs: causes found and fixed (0.43.1, 0.45.6), lost treatments are made good (0.44.0).
+- [ ] Reload out of sight (0.45.0): 0 of 9.
+- [ ] Throttle native vision by LOD. Not built. Sleeping scavs (0.15.0) and the limit of 25 bots save more.
 
 **Gate:** fairness tests pass; a bot that loses sight of you searches instead of tracking you; action switching stays within the agreed limit.
+**Result:** a bot that loses you searches. Bots may "cheat fairly" since 0.44.0 (user, 2026-12-30): they guess close to an enemy's real place and keep it in mind. The strict fairness of the first plan no longer applies. The limit for action switching was never measured.
 
 ### M3b: Difficulty and personality
 
-Moved up from M6 on 2026-12-26. Spec: `spec/difficulty.md`.
-
-- [x] Count a heal only when health rose or a bleeding stopped (0.7.0).
-- [ ] Record the time from first sight to first shot, and aim time and spread by distance. Built in 0.7.0; raid pending. Hits need a patch and are left out for now.
-- [x] Find out how to change one bot's values without changing others, and in which direction. The game's code shows it: `BotCurrentSettings` belongs to one bot, and `Apply` multiplies it, as the game does for flash and smoke. The detailed groups (`Look`, `Shoot`, `Aiming`) are shared, so they are never written. 0.7.0 reads the values back in the raid.
-- [ ] Difficulty sliders, presets and offsets per bot type. Built in 0.7.0 with five sliders. Customs raid: 26 bots changed, values read back as intended, none shared, none reset. Comparing presets needs raids with other presets. Recoil control waits, because its values are shared.
-- [ ] Four personality sliders and six profiles, fed into the existing search and shelter rules. Built in 0.7.0; raid pending.
-- [x] Investigate and ambush: measured in 10 raids, the game does both (`spec/overwatch.md`). Not built.
-- [ ] Peek around and over cover. Built in 0.8.0; raid pending.
-- [ ] Push (`spec/overwatch.md`). Built in 0.15.0; raid pending.
+- [x] Values of one bot change without touching others (0.7.0).
+- [x] A level for each bot, sliders and presets (0.11.0, 0.20.0).
+- [x] Hearing and sight by headset and scope (0.13.0), steps of players (0.22.0, 0.39.0).
+- [x] Personalities and squad characters (0.7.0, 0.14.0).
+- [x] Push (0.15.0): 180 of 233.
+- [ ] Peek (0.8.0): saw the target in 65 of 188 cases.
+- [x] Work corners (0.41.0): 121 of 222. Shoot on first sight (0.45.3): 74 of 98.
+- [x] Grenades (21 of 26) and suppressing fire (35 of 60) (0.44.0, 0.45.0).
+- [ ] Compare the presets. Head hits of very hard PMCs are above those of hard ones, but the counts are small.
 
 **Gate:** first shot delay and hit rate rise from Easy to Hard in recordings; Vanilla changes nothing; no reaction under 0.2 s.
+**Result:** not checked as a whole. Very hard bots react in 0.07 to 0.11 s on purpose, so the last part of the gate no longer applies.
 
 ### M4: Magpie
 
-Spec: `spec/magpie.md`.
-
-- [ ] Measure what the game's own looting already does. Visits measured from old recordings (`spec/magpie.md`): PMCs loot often. What they take is recorded since 0.9.0; raid pending.
-- [ ] Loot own kills with the game's own body search. Built in 0.9.0; raid pending.
-- [ ] Prove that a held bot can run and cancel the game's own item moves.
-- [ ] Looting takes 5 to 20 s by size, and bots check bodies of others (built in 0.12.0; raid pending).
-- [ ] Loot index built at raid start and updated by loot events.
-- [ ] Avoid mines and locked doors while a module moves a bot.
-- [ ] Choose, reserve, approach, open, search and take.
-- [ ] Item value, space, weight and gear upgrade rules.
-- [ ] Safe cancel when combat starts mid-transaction.
-- [ ] Check `DiscardLimitsEnabled`, which Looting Bots documents as a cause of PMC discard errors.
+- [x] Measure what the game's own looting does. Containers and loose items stay with the game: PMCs loot often without help.
+- [x] Loot own kills and bodies of others with the game's body search (0.9.0, 0.12.0): 131 of 406 finished; a fight or a noise ends most of them.
+- [ ] PMCs loot PMCs they killed (0.20.0): 13 of 266. **Weak.**
+- [x] Looting takes 5 to 20 s by size (0.12.0). Bots drop a body when shots fall.
+- [x] Searches that never end are broken off (0.14.2).
+- [ ] Interruption test: 50 interrupted tries without a lost or doubled item.
+- [ ] `DiscardLimitsEnabled`, which Looting Bots names as a cause of errors: not checked.
+- Left out: an index of all loot, own rules for value and gear upgrades. The game does both.
 
 **Gate:** no lost or duplicated items across 50 interrupted loot attempts; Fika clients see the same items as the host.
+**Result:** open. No loss was reported, but nobody counted.
 
 ### M5: Errand
 
-Spec: `spec/errand.md`.
-
-- [ ] Developer key that saves places for our own map data.
-- [ ] Objectives from in-scene quest zones plus our own per-map JSON. Built in 0.8.0 from quest zones and the map's bot areas, including places of the player's own tasks; raid pending. Our own JSON only if these are not enough.
-- [ ] Scavs stay near their post (0.8.0; raid pending).
-- [ ] Goals for PMCs, duties for scavs, letting go of old noises, visits to the player's task places (built in 0.12.0; raid pending).
-- [ ] Take loot out of airdrops. Built in 0.14.0 with the game's own looting code; raid pending.
-- [ ] Hot zones that the user marks (Ctrl+F9) or writes into a file. Built in 0.14.0; 3 of 7 reached in one raid. Priorities, built-in places for Interchange and F12 presets built in 0.16.0; raid pending.
-- [ ] Scoring by distance, value, direction and crowding.
-- [ ] Steps: travel, hold, search area, loot area (asks Magpie), extract.
-- [ ] Followers stay with their leader.
-- [ ] Extraction: bots leave through exits, also for Fika clients. Built in 0.14.0 for PMCs and player scavs; raid and client pending.
+- [x] Goals: quest places, loot, hunting; scavs guard, roam or move (0.8.0, 0.12.0).
+- [x] Followers stay with their leader, leaders wait (0.19.0 to 0.19.5, 0.45.6).
+- [x] Trips: in the last four long raids 54 of 112 arrived. A fight ends many. Before 0.45.1 every stop counted as a new trip, so older numbers look worse.
+- [x] Hot zones on 11 maps, own marks (Ctrl+F9), priorities (0.14.0 to 1.0.0): 64 of 143 were visited. The six of the Labyrinth are not tested.
+- [x] Places of your open tasks: 14 of 70 were visited.
+- [x] Leaving through exits (0.14.0 to 0.19.9): worked on Interchange, Ground Zero, Customs and Lighthouse.
+- [ ] Exits behind a switch (Reserve, 0.45.4 and 0.45.5): the switch works, nobody has got out yet.
+- [ ] Airdrops (0.14.0, 0.20.0): groups set off for 18 airdrops, **nobody has taken anything yet**.
 
 **Gate:** bots complete objectives on three maps without crowding one location, and give way correctly to combat and looting.
+**Result:** trips and exits work on several maps, and fights interrupt them as they should. Open: airdrops, and nobody has measured crowding.
 
 ### M6: Squads and depth
 
-Spec: `spec/squads.md`.
-
-- [ ] Flanking: one goes round the side while another keeps the enemy busy. Built in 0.14.0; raid pending.
-- [x] Delayed squad reports, orders to pin: left out. `BotsGroup.ReportAboutEnemy` sets one shared position that the reporter itself uses, so a delay would blind him too. The one who keeps the enemy busy fights under the game's own AI.
-- [ ] Squad styles: Raiders, Operators, Ghosts, Rookies, Regulars. Built in 0.14.0; raid pending.
-- [x] Teamwork and Tactics sliders: replaced by the choice of a style. Tactics is a value of the style; Teamwork only made sense with delayed reports.
-- [ ] Precomputed cover cache per map, only if measurements show a need.
+- [x] Flanking (0.14.0): 221 of 371.
+- [x] Squad styles: Raiders, Operators, Ghosts, Rookies, Regulars (0.14.0).
+- [x] Cover a friend who heals (0.29.0): 59 of 81.
+- [x] Bots do not hurt their friends (0.38.4).
+- Left out: delayed squad reports and orders to pin. `BotsGroup.ReportAboutEnemy` sets one shared position that the reporter itself uses, so a delay would blind that bot too.
+- Left out: a cover cache per map. The choice of a place takes 0.2 to 0.7 ms on average.
 
 **Gate:** squad scenarios in section 7 pass, and a recording can explain every order.
+**Result:** not checked as a whole. Staged fights (0.38.0) show the styles; nobody has judged whether a player can tell them apart.
 
 ### M7: Release
 
-- [ ] Presets, settings page (`spec/configuration.md`), documentation and a check that no third-party code or data is included.
-- [ ] Full benchmark and soak test, solo and headless.
-- [ ] Custom navmeshes, only for maps with measured gaps.
+- [x] Settings page of the server with presets to export and import (0.42.0).
+- [x] Release build without developer options (0.45.2), `build-release.bat`, MIT licence.
+- [x] Readme, mod description, guide to report bugs. No code or data of other mods.
+- [x] Custom navmeshes: not needed. No map has gaps that matter.
+- [ ] Compare the same raid with and without Outrider.
+- [ ] A full Fika raid with a joining client.
+- [ ] Upload to the Forge. Check its rules for size and content first.
 
-### 1.1: Placement and loadouts
+### Placement and loadouts (first planned for 1.1)
 
-Specs: `spec/muster.md` and `spec/quartermaster.md`. Both need a small server part, `Outrider.Server`, in the same download.
-
-- [x] Server project with a proof: one hook in bot generation, called once per bot (0.14.0, 5,600 bots).
-- [ ] Whose level counts in a headless raid. 0.14.0 uses the average level of the players, not the headless's own; raid pending.
-- [ ] Quartermaster: item ratings, level policy, offline test. Built in 0.14.0 and tested offline; raid pending. At least three spare magazines and loose rounds built in 0.17.0.
-- [ ] Muster (built in 0.10.0 without a server part; placement and hostility work, refill by count works since 0.11.0): order one group at a chosen point; then the plan for a whole raid, limits and distance checks. Hostility between PMCs and scavs comes with a least number of living scavs, so that PMCs cannot empty the map.
-- [x] Turn each off automatically when another mod does the same job (0.14.0, `Rivals`; tested offline only).
-- [ ] Benchmark again, since more living bots cost more.
+- [x] Muster (0.10.0 to 0.22.0): groups come far away and out of sight, starts at least 200 m apart where there is room, refills, a table per map, at most 25 bots, distant scavs sleep.
+- [x] Quartermaster (0.14.0 to 0.23.0): PMC levels near yours, gear by what traders sell at that level, spare magazines and rounds.
+- [x] Each turns itself off when another known mod does the same job (`Rivals`; tested offline only).
+- [ ] Gear and levels of PMCs in a raid through the headless: not looked at.
 
 **Gate:** bots never spawn in view of or right beside a player; limits hold for a full raid; every loadout tier is better than the one before; with both off, raids and bots are as before.
+**Result:** where Muster was at work, never more than 26 bots were alive at once, for a limit of 25. The other parts are only partly checked.
 
-**Later:** low-cost simulation of distant bots, hotspot director.
+## After 1.0
+
+Nothing here is promised. Reports of players may change the order.
+
+| Order | Work | Why |
+|---:|---|---|
+| 1 | Look at bug reports of 1.0 | Many features have run on one computer only |
+| 2 | Labyrinth: map place, names and hot zones; Reserve: leave through the bunker exits | Built, never seen to work |
+| 3 | Retreats, reloading out of sight, peeks | The weakest parts of a fight |
+| 4 | Airdrops, PMCs that loot PMCs they killed | They almost never finish |
+| 5 | A raid with the mod **Butter** | See section 12 |
+| 6 | Full Fika raid with a joining client; interruption test for looting | Open gates |
+| 7 | The same raid with and without Outrider | We make no claim about frame rate until then |
+| 8 | The report counts "went home" as 0 when the game takes the last steps | Misleading number |
+
+**Decided against: "ghosts",** PMCs without a body far from players. Measured, they would save only another 0.13 to 0.37 ms per frame, and fights, loot and bodies would have to be made up. Worth another look only with 40 or more bots.
 
 ## 6. Test tooling
 
-### What each map tool is for
+### What each tool is for
 
-| Tool | Use | Limits |
-|---|---|---|
-| **Dynamic Maps** (installed, 1.4.0) | Glance at positions during a raid | Shows where, not why |
-| **Satellite 2.0.0** (supports SPT 5.0, not found in either install) | Live browser map and raid replay | Has no built-in support for Outrider decisions |
-| **Blackbox** (ours) | Why each bot did what it did; replay with other settings | No detailed map picture |
+| Tool | Use |
+|---|---|
+| **Outrider 3D Replay** | Watch a raid again in 2D or 3D, with what each bot did. Its button "Bug report" packs everything needed for a fault |
+| **Raid report** | One text file per raid: errors, cost, how often each feature worked |
+| **Blackbox** | Every decision of a raid, for replays with other settings. "Record decisions", off by default |
+| **Paper Maps** | Where you are during a raid |
 
-Satellite needs its plugin on every player's game **and** the headless. Its page is `https://127.0.0.1:6969/satellite/`.
+The bridge to Satellite that this plan once held was not built; the replay mod replaced it.
 
-**Satellite bridge.** Satellite looks up SAIN, ORBIT and COMET by assembly name, so it will not recognise Outrider automatically. It also reads `Brain.ActiveLayerName()`:
+### Our tools
 
-1. In developer mode only, postfix that method (the auditor rejects it because game code inlines it, so this needs a documented exception and proof that Satellite's own call is still caught) to return text such as `Overwatch: Search`. Confirm this shows up in Satellite.
-2. Later, propose an Outrider integration to its author. Do not pretend to be another mod.
+| Tool | What it does |
+|---|---|
+| `outrider audit` | Checks every patch target for existence, signature, `[InlinedInto]` and `[SharedBody]` |
+| `outrider replay`, `outrider gaps` | Reruns a recording with other settings; lists places no path reaches |
+| `deploy.ps1` | Tests, audits, builds and copies to both installs. `-Release` installs the build for players |
+| `build-release.bat` | Makes the zip for the Forge, without developer options |
+| Scripted test (Ctrl+F8), staged fights (Ctrl+F2) | Scenes that show single features ([how to](tests/TEST_SESSION.md)) |
+| Map scan (Ctrl+F11) | Pictures, heights and walls for the maps of the two other mods |
 
-### Tools to build
-
-| Tool | Milestone | What it does |
-|---|---|---|
-| `outrider audit` | M0 | Checks every patch target for existence, signature, `[InlinedInto]` and `[SharedBody]` |
-| `deploy.ps1` | M0 | Builds and copies to both installs; stops if a game is running or the builds differ |
-| Developer keys | M0 | Send the nearest bot to a point, release all, write a report; forced actions come in M3 |
-| Blackbox recorder | M1 | Writes snapshots, scores, leases, actions and failures to a size-limited file |
-| `outrider replay` | M1 | Reruns a recording offline with other settings and lists changed decisions |
-| `outrider report` | M1 | Makes one HTML file: per-bot timeline, scores, path trace and warnings |
-| Benchmark table | M1 | Adds one CSV line per raid, for the section 8 comparisons |
-
-The report flags bots that may be stuck, rapid action switching, repeated path failures, very long leases and incomplete recordings. Targets with no supporting observation (M3) and abandoned loot (M4) come with the modules that produce them.
-
-### Daily test loop
+### Test loop
 
 1. Run unit tests, then replay saved raids. No game needed.
-2. Run `deploy.ps1`, which includes the patch audit.
-3. Play or spectate a raid in solo with Dynamic Maps open.
-4. Review movement in Satellite and decisions in the Blackbox report.
-5. Save any bad moment as a replay test, fix it, and repeat.
-6. Repeat on the headless before closing a milestone.
+2. Run `deploy.ps1`, which includes the patch audit. Build several features before asking for a raid.
+3. Play a normal raid. Use staged fights or the scripted test only for what a raid cannot show.
+4. Read the raid report, then watch odd moments in the replay.
+5. Save any bad moment as a test, fix it, and repeat.
 
 ## 7. Behaviour scenarios
 
 | # | Scenario | Pass |
 |---:|---|---|
-| 1 | Bot sees you, then loses sight | Searches the last known area; never aims at your hidden position |
+| 1 | Bot sees you, then loses sight | Searches near where you were; does not follow you through walls |
 | 2 | Bot hears one distant shot | Investigates an area, not your exact position |
 | 3 | Shots land while looting | Magpie releases within the reaction delay; items stay intact |
 | 4 | Shots land while questing | Errand pauses, then resumes or replans |
 | 5 | Destination becomes unreachable | Limited retries, then another choice |
 | 6 | Two bots want one container | Only one reserves it |
 | 7 | Squad leader dies | A new leader is chosen or members act alone |
-| 8 | One bot spots you | Squadmates learn only after the configured delay |
+| 8 | One bot spots you | Squadmates learn it at once, as in the game (no delay, see M6) |
 | 9 | Each module is turned off in turn | Remaining modules and native AI still work |
 | 10 | Five raids in one session | No growth in tracked bots, handlers or memory |
 | 11 | Fika client joins | AI runs only on the host or headless |
@@ -278,6 +287,8 @@ Use the same machine, map, bot count and route. Run each case at least three tim
 | C. Core plus each module alone | Cost per module |
 | D. Everything on | Real use |
 | E. Everything on, Blackbox recording | Cost of recording |
+
+**Measured:** Outrider takes 0.03 to 0.12 ms per frame on average in normal raids. None of the cases above was compared yet.
 
 Budgets agreed on 2026-12-26, per frame with about 25 bots:
 
@@ -315,6 +326,13 @@ There may be no SPT 5.0 build of SAIN, Waypoints or Questing Bots to compare aga
 | Scope grows too fast | Playable release after M3; one module at a time |
 | Game update breaks hooks | Patch auditor; affected module disables itself |
 
-## 12. Conflicts
+## 12. Other mods
 
-Since 0.14.0 Outrider detects these and turns the overlapping module off with a warning in the log: SAIN (Overwatch), Looting Bots (Magpie), Questing Bots, ORBIT and Phobos (Errand), several spawn mods (Muster), APBS (Quartermaster). Not detected: Waypoints and other mods built on BigBrain. No combination was tried in a raid.
+Outrider detects these and turns the overlapping module off, with a warning in the log: SAIN (Overwatch), Looting Bots (Magpie), Questing Bots, ORBIT and Phobos (Errand), several spawn mods (Muster), APBS (Quartermaster). Not detected: Waypoints and other mods built on BigBrain. **No combination was tried in a raid.**
+
+**Butter** (performance, 0.32.0) does no work of ours, so nothing switches off. Compared by reading its source on 2026-12-31:
+
+- No game method is patched by both, and it leaves the update of the bots' brains in place.
+- It animates bots that nobody sees less often. Treatments and reloads depend on animations, so healing is the first thing to check.
+- It holds a shot when a friend is in the line of fire, and spreads checks of enemies, noises and cover over several frames.
+- If bots act oddly with it: its preset `EngineAndPhysicsOnly` leaves bots alone.

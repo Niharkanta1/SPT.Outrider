@@ -1,6 +1,6 @@
 # Squads: styles and tactics
 
-**State:** styles, flanking, voice lines and loss of courage built in 0.14.0, not tested in a raid. **Left out:** delayed reports, pinning by order, regrouping and the two sliders. See "Built in 0.14.0". Requirements: FR-009, FR-010, FR-028.
+**State:** styles, flanking, voice lines and loss of courage built in 0.14.0, covering a friend who heals in 0.29.0; all run in raids ([results](../tests/RESULTS.md#how-often-each-feature-worked)). **Left out:** delayed reports, pinning by order, regrouping and the two sliders. See "Built in 0.14.0". Requirements: FR-009, FR-010, FR-028.
 
 ## Purpose
 

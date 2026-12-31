@@ -156,11 +156,14 @@ Both are separate mods, and Outrider does not need them.
 
 When Outrider finds another mod for bot combat, looting, quests, spawns or loadouts that it knows, it switches its own matching module off. These combinations are not tested. For the best result, use Outrider without them.
 
+**Butter** (performance) does a different job and should work together with Outrider. Not tested in a raid. If bots act oddly, set its preset to `EngineAndPhysicsOnly`.
+
 ## What it lacks
 
 - **Retreats still fail often.** In our last four long raids 39 of 67 ended well
 - PMCs reach their goal in about half of the trips. A fight ends many of them
 - On Reserve bots can work the switches of the bunker exits, but none has left through one in a test yet
+- PMCs go to airdrops, but none has taken anything out in our tests yet
 - Bots that lost you often ignore your steps
 - Healing can get stuck because of a fault in the game. Outrider ends it and gives the bot the health it should have got; this is new and has had few raids
 - Tested mostly on Customs, Interchange and Factory. Many newer features have had few raids
@@ -168,9 +171,39 @@ When Outrider finds another mod for bot combat, looting, quests, spawns or loado
 - It doesn't promise more frames. Outrider itself takes less than 1% of a frame, but more living bots cost more
 - Mods made for one thing, such as SAIN for combat or Looting Bots for looting, go further in their field
 
-## Reporting a problem
+## How to report a bug
 
-After the raid, send me the newest report from `BepInEx\Outrider\reports` and `BepInEx\LogOutput.log`, with the map and what you saw.
+Do this **before you start the game again**, because the next start replaces the log.
+
+**With Outrider 3D Replay installed (best)**
+
+1. Open `https://127.0.0.1:6969/outrider3dreplay` on the computer that runs the server.
+2. Open the raid and go to the moment where the problem shows.
+3. Press **Bug report**. You get one zip file with the recording, the reports, the log, the settings and your mod versions.
+4. Post the zip and say what you expected and what happened instead.
+
+It takes IP addresses, your Windows user name and the names of players out. Look through the file anyway, because other mods can write anything into the log.
+
+**Without it,** send these two files:
+
+- the newest `.txt` file from `BepInEx\Outrider\reports`
+- `BepInEx\LogOutput.log`
+
+For a headless client, take both files from the headless folder.
+
+**Please also write:**
+
+- the map, and roughly how many minutes into the raid it happened
+- what the bot did, and what you expected
+- solo, Fika host or headless
+- your other mods, above all those that change bots, spawns or loadouts
+- settings you changed
+
+**If the game froze or crashed,** say so, and add any new files ending in `-freeze.txt` from the reports folder.
+
+**Before you post a log:** with Fika it can contain your public IP address, and it may show your Windows user name. Search for both and remove them.
+
+Post it on [GitHub](https://github.com/Niharkanta1/SPT.Outrider/issues), one report per problem, or in the comments on this page.
 
 ## Privacy
 

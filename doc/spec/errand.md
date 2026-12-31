@@ -1,6 +1,6 @@
 # Errand: objectives and extraction
 
-**State:** trips and scav posts run in raids since 0.8.0. Goals, scav duties and noises run since 0.12.2 (Shoreline: 34 of 70 trips arrived). Visits to your task places never came up yet. Exits, airdrops and hot zones were built in 0.14.0. In the first normal raid (0.14.1, Customs) nobody left, because looting and noises went before leaving; since 0.14.2 leaving goes first. The next raid (Interchange) showed the real cause there: none of the 6 exits passed the check of the ground. 0.15.0 also looks up to 30 m around an exit and reports why it refuses one; not tested yet. No airdrop came and no hot zone was marked. Requirements: FR-024.
+**State:** built, runs in raids. In the last four long raids 54 of 112 trips arrived, and a fight ended many others. PMCs left through exits on Interchange, Ground Zero, Customs and Lighthouse. **Not working yet:** nobody took anything from an airdrop (18 of them), and nobody has left through the switch exits of Reserve ([results](../tests/RESULTS.md#how-often-each-feature-worked)). Requirements: FR-024.
 
 ## Purpose
 
@@ -25,25 +25,25 @@ Decided by the user (2026-12-27): a PMC always has a goal, and scavs mostly guar
 | Overlook | 40% with a sniper or marksman rifle, before the others are drawn | the same | The highest place near an area that can be reached and has a wide view | Crouches and watches for 90 to 210 s, then loots nearby |
 
 - **From the edge to the middle (0.19.0).** Before, PMCs chose the nearest places: in most recordings they were 45 to 100 m from their start after 5 minutes. Now they set off 3 to 10 s after they came instead of 10 to 40 s. Until a group has been at a busy place, but for 10 minutes at most, it minds long ways less, prefers goals near busy places, walks at full speed and stays only 25 to 50 s to loot elsewhere. Busy are hot zones, the six richest groups of loot and the homes of bosses.
-- **Fewer stops on the way in (0.19.1, not tested in a raid).** On the way inwards a PMC stops only for noises within 20 to 40 m, and for 45 s after a stop only within 8 to 16 m. It then listens for 5 to 12 s.
+- **Fewer stops on the way in (0.19.1, runs in raids).** On the way inwards a PMC stops only for noises within 20 to 40 m, and for 45 s after a stop only within 8 to 16 m. It then listens for 5 to 12 s.
 - The shares were 60/30/10 before 0.19.0, and groups hunted four times as often instead of twice.
 - No place for the goal: another goal. A new one follows 3 s after the last.
 - Bots know where a boss **lives**, not where he is. Everybody may know of an airdrop for 15 minutes.
 - Followers of a group go with their leader.
 - **Leaders wait (0.19.3).** On its way a leader stops when a member is more than 60 m behind, until everybody is within 25 m: at most 45 s per trip, or 150 s while that member treats wounds.
-- **Going home (0.19.8, not tested in a raid).** On the way to an exit a PMC ignores noises as it does on the way inwards, waits for members at most 20 s in all, and stops to treat itself only when it bleeds, has lost a leg or has less than 60% health.
-- **Going home comes first (0.19.9, not tested in a raid).** From the time a group goes home its bots end the errand they are on, no longer search, push, flank or watch for a remembered enemy, and leave an enemy behind that nobody in the group has seen for 8 s, that has not hit them for 8 s and that they believe at least 15 m away. An enemy in sight still comes first. While all exits are closed, bots go on as before and look again every 30 s.
-- **Latecomers (0.19.9, not tested in a raid).** Groups that come less than 5 minutes before the first ones go home, or later, only loot something close by, hurry, and set off after 3 minutes: not before the first groups, and by 10 minutes before the end where they came early enough.
-- **Members led away again (0.45.6, not tested in a raid).** While a leader stands still, the game sends members away as soon as Errand gives them back. One that is more than 25 m away again within 90 s of its return stays crouched with its leader for 20 s, then 40 s, then 80 s.
+- **Going home (0.19.8, runs in raids).** On the way to an exit a PMC ignores noises as it does on the way inwards, waits for members at most 20 s in all, and stops to treat itself only when it bleeds, has lost a leg or has less than 60% health.
+- **Going home comes first (0.19.9, runs in raids).** From the time a group goes home its bots end the errand they are on, no longer search, push, flank or watch for a remembered enemy, and leave an enemy behind that nobody in the group has seen for 8 s, that has not hit them for 8 s and that they believe at least 15 m away. An enemy in sight still comes first. While all exits are closed, bots go on as before and look again every 30 s.
+- **Latecomers (0.19.9, runs in raids).** Groups that come less than 5 minutes before the first ones go home, or later, only loot something close by, hurry, and set off after 3 minutes: not before the first groups, and by 10 minutes before the end where they came early enough.
+- **Members led away again (0.45.6, runs in raids).** While a leader stands still, the game sends members away as soon as Errand gives them back. One that is more than 25 m away again within 90 s of its return stays crouched with its leader for 20 s, then 40 s, then 80 s.
 - **Members sent away by the game (0.19.4, not confirmed).** The game sends calm members to a point far from their leader (`PcReq:goToPoint`). More than 25 m away they go back to the leader.
-- An airdrop is searched with the game's own looting code (0.14.0, not tested in a raid).
-- **Who goes to an airdrop (0.20.0, not tested in a raid).** When it lies on the ground, the two nearest free PMC groups or single PMCs within 600 m drop their errand and hurry there; for 5 minutes others may take their place. Going home waits for it until 10 minutes before the end of the raid, not longer. Before, only PMCs out to hunt chose it, and nobody went.
+- An airdrop is searched with the game's own looting code (0.14.0). **Does not work yet:** groups went to 18 airdrops, and nobody took anything.
+- **Who goes to an airdrop (0.20.0, runs in raids).** When it lies on the ground, the two nearest free PMC groups or single PMCs within 600 m drop their errand and hurry there; for 5 minutes others may take their place. Going home waits for it until 10 minutes before the end of the raid, not longer. Before, only PMCs out to hunt chose it, and nobody went.
 
 ### Duties of scavs
 
 Every 90 to 240 s a calm scav draws anew: guard 70%, roam and loot within its leash 20%, move to a place up to 200 m away 10%. That place is its new post.
 
-### Trips on Streets (0.45.1, not tested in the game)
+### Trips on Streets (0.45.1, runs in raids)
 
 - **The armoured car:** the game sends every bot within 40 m of it into cover until it is gone, and it stops for minutes. PMCs and scavs now hide only when it drives and is within 12 m (`VehicleRules`, `VehicleCalm`, patch on `BotBewareBTR.ShallRunAway`). The field `_endPeriodOfIgnore` looks fitting, but that method never reads it.
 - **Listening again and again:** within 45 s of one stop a PMC listens for at most 3 s (`NoiseRules.Settled`).
@@ -61,15 +61,15 @@ Every 4 to 7 minutes one or two free bots within 450 m, mostly PMCs, go to a pla
 
 ## Built in 0.14.0
 
-Not tested in a raid.
+Runs in raids since.
 
 - **Exits:** PMC groups and player scavs set off between 15 and 10 minutes before the end of the raid (since 0.15.0, decided by the user; before, from 30% of the raid on). They then stop only for enemies. On raids of 20 minutes it begins in the middle. They go to an open exit, near ones first, wait there as long as a player (5 to 30 s) and are gone without a body. Exits with a price, a switch or a car are for players. After three exits without a way they stay.
 - **Exits with a switch (0.45.4, the switch worked in a raid on Reserve).** On Reserve every exit has a condition, so bots could never leave. Exits that need nothing but a switch (`WorldEvent`; there `EXFIL_Bunker` and `EXFIL_Bunker_D2`) now count: the leader goes to the first switch of the chain, works there for 4 s, and from then on the exit is open for all bots until the end of the raid. Bots choose this only when no other exit is open to them. The game's own switch and exit stay as they are, so nothing opens for players and Fika has nothing to pass on; if a player switches the exit on, bots use it at once.
 - **One group per switch (0.45.5, not tested in a raid).** On Reserve all groups set off within half a minute for the same switch, met there and died. Now only the first group that chooses an exit goes to its switch, or another one when that leader is dead. The others go to the exit itself and wait there. When nobody has worked the switch after 60 s of waiting at the exit, it opens for bots anyway. The table "Ways home" of the report lists every step.
-- **Exits beyond the walkable ground (0.19.7, not tested in a raid).** On Interchange no bot in 12 recordings came closer than 61 m to the railway exit or 71 m to Emercom, because the ground that bots can walk on ends there; Outrider looked only 30 m around an exit. Now it looks up to 100 m away for the nearest safe ground with a complete way to a place where the game puts bots, or takes that place itself if it is within 130 m. Bots leave there only while no player within 400 m can see them. Exits that need a flare ("flare" or "sniper" in the name) are for players if they are that far away.
+- **Exits beyond the walkable ground (0.19.7, runs in raids).** On Interchange no bot in 12 recordings came closer than 61 m to the railway exit or 71 m to Emercom, because the ground that bots can walk on ends there; Outrider looked only 30 m around an exit. Now it looks up to 100 m away for the nearest safe ground with a complete way to a place where the game puts bots, or takes that place itself if it is within 130 m. Bots leave there only while no player within 400 m can see them. Exits that need a flare ("flare" or "sniper" in the name) are for players if they are that far away.
 - **Hot zones:** Ctrl+F9 adds the place where you stand to `BepInEx/config/Outrider.hotzones.json`. A weight from 0 (off) to 10 says how much it attracts. PMCs, most of all groups, go there.
 - **Fights at a hot zone count (0.19.6; PMCs were at 6 of 7 zones in a raid).** A visit counted only when the trip ended in peace, and fights often begin right at the zone. Now every PMC within 20 m on the same floor has been there (`HotZones.IsAt`). A PMC whose trip a fight stops there has arrived: the zone rests as after any visit, and the PMC no longer hurries inwards.
-- **Hot zone priorities (0.16.0, not tested in a raid):** priority 1 attracts 2 times, each step less 0.2, at least 0.5; no priority counts as 1 time. New marks get the next number. Loot within 50 m of a hot zone attracts more, by twice the pull of the zone (half of it before 0.19.0). After a visit a strong hot zone is free again sooner: 300 s for priority 1, 600 s without. The seven places on Interchange that the user marked on 2026-12-27 are built in (`HotZones`), so the headless has them too. An own entry within 15 m replaces a built-in one. F12: "Hot zones" (BuiltInAndMine, BuiltIn, Mine, Off) and "Hot zone pull" (Low half, Normal, High twice).
+- **Hot zone priorities (0.16.0, runs in raids):** priority 1 attracts 2 times, each step less 0.2, at least 0.5; no priority counts as 1 time. New marks get the next number. Loot within 50 m of a hot zone attracts more, by twice the pull of the zone (half of it before 0.19.0). After a visit a strong hot zone is free again sooner: 300 s for priority 1, 600 s without. The seven places on Interchange that the user marked on 2026-12-27 are built in (`HotZones`), so the headless has them too. An own entry within 15 m replaces a built-in one. F12: "Hot zones" (BuiltInAndMine, BuiltIn, Mine, Off) and "Hot zone pull" (Low half, Normal, High twice).
 
 ## Objectives
 

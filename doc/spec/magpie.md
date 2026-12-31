@@ -1,6 +1,6 @@
 # Magpie: looting
 
-**State:** looting time and bodies of others built in 0.12.0; in raids it adds 4 to 5 s at containers and 13 to 14 s at bodies. In six raids 21 of 38 searches of a body finished. First part built in 0.9.0; in its first raid (Interchange, 2026-12-26) 2 of 3 searches finished. Bots loot their own kills, and the raid report shows what bots take. Requirements: FR-023.
+**State:** built, runs in raids. Bots search their kills and bodies they find; 131 of 406 searches finished, but only 13 of 266 when a PMC wants the gear of a PMC it killed ([results](../tests/RESULTS.md#how-often-each-feature-worked)). Containers and loose items are left to the game. Requirements: FR-023.
 
 ## Purpose
 
@@ -21,7 +21,7 @@ So Magpie is **not** a second looting system. It decides *whether*, *where*, *wh
 
 - **Who:** scavs, PMCs, raiders and rogues. Bosses, their followers, snipers and other special types stay with the game.
 - **Own kill:** the game's list of bodies says who did it. The bot must be calm for 2 to 13 s (before 0.20.0: 5 to 25 s; bold bots less), above 35% health and within 60 m. It walks there, then the game's own body search runs, which also moves the items. At most 75 s, three tries.
-- **Killed PMCs (0.20.0, not tested in a raid).** A PMC wants the gear of a PMC it killed: within 120 m and for 7 minutes, after 2 to 13 s of calm. Until then it does not set out on an errand, for at most 45 s longer. Noises and the game's own looting do not call it away, an enemy or a shot does. A bot remembers several bodies, killed PMCs first, and searching one no longer makes it forget the others. Who goes home does not turn back.
+- **Killed PMCs (0.20.0, runs in raids).** A PMC wants the gear of a PMC it killed: within 120 m and for 7 minutes, after 2 to 13 s of calm. Until then it does not set out on an errand, for at most 45 s longer. Noises and the game's own looting do not call it away, an enemy or a shot does. A bot remembers several bodies, killed PMCs first, and searching one no longer makes it forget the others. Who goes home does not turn back.
 - **Second visit (0.14.2):** the game's search of a body does not end when a bot comes back to the same one; one bot stood there for 355 s. After 75 s per bot and body, all visits together, Outrider ends it the way the game does (`LeaveBody`). Not tested in a raid.
 - **Interrupted:** the game's own cancel ends a running item move. The body stays free for others.
 - **Measured from now on:** every visit to a body or loot point, by the game or by us: items and value before and after, new weapon, time.

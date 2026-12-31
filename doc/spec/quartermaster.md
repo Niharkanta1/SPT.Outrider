@@ -1,6 +1,6 @@
 # Quartermaster: loadouts that progress
 
-**State:** built in 0.14.0 and tested offline with 5,600 bots ([results](../tests/RESULTS.md)), not in a raid. Requirements: FR-030.
+**State:** built in 0.14.0, gear from traders in 0.23.0; tested offline with thousands of bots and in use in raids since. How it does through the headless was not checked. Requirements: FR-030.
 
 ## Purpose
 
@@ -104,7 +104,7 @@ New weight of an item = its normal weight, times how close its rating is to the 
 - Free space in the bag, so that Magpie makes sense.
 - Members of one group lie within one tier of each other.
 
-### 7. Gear from the traders (0.23.0, checked with 840 PMCs on a test server, not tested in a raid)
+### 7. Gear from the traders (0.23.0, checked with 840 PMCs on a test server, runs in raids)
 
 **Why.** The server's own lists hold 19 long guns for BEAR, nearly all modern, and no body armour below class 3. Until 0.22.0 Outrider aimed at the worst part of them. At level 4 that still gave AS VAL, SVDS, DVL-10 and class 3 to 4 armour.
 

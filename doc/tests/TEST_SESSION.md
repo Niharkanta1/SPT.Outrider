@@ -1,6 +1,6 @@
 # Tests in a raid
 
-For builds from 0.10.0 on. There are two kinds: the scripted test checks every feature one after another, a normal raid shows how it feels.
+For 1.0.0. The keys below exist only in the test build (`deploy.ps1 -Install`), not in the release. There are three kinds: staged fights show one kind of fight again and again, the scripted test checks every feature one after another, a normal raid shows how it feels.
 
 ## Scripted test
 
@@ -37,7 +37,7 @@ The raid report has a table "Scripted test" with the place, the result, the long
 
 Since 0.38.0. Four USEC fight four BEAR face to face, three times, with other skills and styles each time. You watch.
 
-1. Start a raid on **Factory**, alone or as Fika host, not through the headless. Start early in the raid.
+1. Start a raid, alone or as Fika host, not through the headless. **Factory** is made for it; Streets, Ground Zero and Shoreline work too, but on uneven ground one side may stand better. Start early in the raid.
 2. Press **Ctrl+F2**. All other bots leave; bosses are switched off. Bots ignore you and you take no damage until you leave the raid.
 3. The bots wait in place until all eight are there. You are moved to a spot with a view of both sides, and the fight begins 8 s later. Stay out of the line of fire: your body still stops bullets.
 4. After "Staged fights over", leave the raid. The report has a table "Staged fights"; Outrider 3D Replay shows the fights.
@@ -52,7 +52,7 @@ They still show what no script can: whether bots seem human, whether fights are 
 
 In the F12 menu, under Outrider:
 
-1. **Developer, Practice mode: on.** You take no damage, so gear does not matter, and stamina, arm stamina and breath do not run out (since 0.12.1). Too much weight or a broken leg can still stop you from sprinting. Bots still see you and shoot at you. Works in solo or as Fika host. It does nothing when you join a headless.
+1. **Developer, Practice mode: on,** if you only want to watch. For fair fights and for bots that lose you, leave it off. You take no damage, so gear does not matter, and stamina, arm stamina and breath do not run out (since 0.12.1). Too much weight or a broken leg can still stop you from sprinting. Bots still see you and shoot at you. Works in solo or as Fika host. It does nothing when you join a headless.
 2. Leave everything else as it is.
 
 Hunger and thirst can still run out in a long raid. Take food and water.
@@ -60,55 +60,24 @@ Hunger and thirst can still run out in a long raid. Take food and water.
 ## During a raid
 
 - Play as you like. 15 minutes or more per raid, because retreats and trips need time.
-- When a bot does something odd, press **Ctrl+F7**. The recording keeps the time, the place and the five nearest bots. No notes needed.
+- When a bot does something odd, remember roughly when, and watch it afterwards in Outrider 3D Replay. With "Record decisions" on, **Ctrl+F7** marks the moment.
 
-## Which raids
+## What is open for 1.0.0
 
-| Step | Why |
+Play normally; one raid can answer several of these. Take other maps than Customs and Interchange when you can.
+
+| Where | Question |
 |---|---|
-| 1. Scripted test on Woods or Customs | Shows quickly whether the new parts run at all |
-| 2. A normal raid on a large map, **played nearly to its end** | Bots leave only after 30% of the raid, most of them late |
-| 3. If you like, a raid through the headless | Shows whether PMC levels follow yours there |
+| Labyrinth, a short raid | Do PMCs go to the hot zones? Does Paper Maps show the right place and names? |
+| Reserve, nearly to the end | Does a group leave through D-2 or the hermetic door? See "PMCs and player scavs go home" and the table "Ways home" |
+| Any map with an airdrop | Does a bot take something out? Nobody has so far |
+| Any map | Retreats, "Reload out of sight", "PMCs loot PMCs they killed": the weakest rows |
+| With the mod Butter | "Stuck treatment ended", "Retreat" and "Shoot on first sight" compared with a raid without it |
+| Through the headless | Do levels and gear of PMCs fit yours? |
 
-If you can, have an open task with a place on one of these maps. PMC groups should come there.
+## View of senses (Ctrl+F10)
 
-## What to watch with 0.19.0
-
-It contains everything below, so one normal raid answers all of it.
-
-- **Squads:** do PMCs come in groups of three or four, and do they stay together on the way?
-- **The way to the middle:** PMCs should meet you at busy places in the first minutes. The report has the row "PMCs reach a busy place".
-- **PMCs and scavs** should nearly always fight each other. Does the map still feel full?
-
-## What to watch with 0.18.1
-
-It contains everything below, so one normal raid answers all of it. A large map with open views fits best: Customs, Woods or Shoreline.
-
-- **Scavs that pop up:** distant scavs are now switched off beyond 250 m instead of 360 m. Aim with a scope at places more than 250 m away: does a scav appear out of nothing? If so, press Ctrl+F7.
-- **Frame rate:** the report has the row "Distant scavs switched off" with the average number and the slowest switch.
-
-## What to watch with 0.17.1
-
-It contains everything below, so one normal raid answers all of it. The scripted test has passed 15 of 17 waves; these points are left:
-
-- **Retreats:** does a badly hurt bot stand still near a wall without healing? The report counts "Stopped before the exact place and recovered there".
-- **Peeks:** do bots behind cover look out after they lost you?
-
-## What to watch with 0.17.0
-
-It contains everything below, so one normal raid answers all of it.
-
-- **Healing after a fight:** in Satellite, do PMCs get back to nearly full health before they loot or walk on? The report has the row "Calm PMCs are healthy, s".
-- **Too long:** does a PMC crouch and heal for minutes, or start again and again? Press Ctrl+F7 next to it.
-- **Magazines:** search dead bots. Each should have about three spare magazines, less what it used, and loose rounds.
-
-## What to watch with 0.16.0 and 0.16.1
-
-It contains everything of 0.15.0 below, so one raid answers both. Interchange fits best, because its hot zones are built in.
-
-- **Hot zones:** do PMC groups come to the places with priority 1 to 3 more often than to 6 and 7?
-- **Healing (0.16.1):** do bots with light wounds keep fighting while they see you? The report counts it under "Fight on with a light wound". A bot that heals in your sight should be badly hurt.
-- **View of senses:** play the raid **without** it, because it costs frame time. For a short look press Ctrl+F10:
+Play raids **without** it, because it costs frame time.
 
 | Shape | Meaning |
 |---|---|
@@ -119,48 +88,6 @@ It contains everything of 0.15.0 below, so one raid answers both. Interchange fi
 | Line to you | Drawn while the bot sees or senses you |
 
 The range is 100 m; F12, Developer, changes it from 20 to 200 m. The game has no radius for "senses": it is a state, for example because the group of the bot sees you. The view works in solo and as Fika host, not through the headless.
-
-## What to watch with 0.15.0
-
-One normal raid on a large map until about 5 minutes before its end:
-
-- **Frame rate:** is it steadier? If not, play the next raid with "Performance, Stop distant scavs" off, to compare.
-- **Start:** are the PMC groups apart?
-- **Exits:** do PMCs walk to exits from 15 minutes before the end?
-- **Push:** reload or heal when a bot knows where you are. Does it come?
-- **Distant scavs:** does one stand frozen, sink into the ground or appear out of nothing? Press Ctrl+F7 next to it.
-
-## What to watch with 0.14.2
-
-One normal raid on a large map, played nearly to its end, answers all of this:
-
-- **Exits:** do PMCs leave late in the raid? With 0.14.1 nobody did.
-- **Bodies:** does a bot still stand or kneel at one body for more than about a minute? Press Ctrl+F7 next to it.
-- **PMC numbers:** do new PMCs come soon enough after you killed several?
-
-## What to watch with 0.14.0
-
-- **Exits:** do PMCs go to exits late in the raid, wait and vanish? Nothing should lie there afterwards.
-- **Squads:** does one of a PMC group come from your side while another keeps shooting? Do groups feel different from each other?
-- **Airdrops:** do bots kneel at one and search it?
-- **Hot zones:** press Ctrl+F9 at one or two places, then look in the next raid whether PMC groups come there.
-- **Gear:** do PMCs fit your level? If another server mod sets their level, Outrider now overrides it. To keep the other mod's levels, set `pmcLevels` to `false` in `SPT_Runtime\user\mods\Outrider\config.json`.
-- **Player scavs:** some late scavs roam alone or in pairs.
-
-## What to watch with 0.13.0
-
-- Do bots notice your steps and shots from a fitting distance, neither deaf nor all-knowing? Guards of bosses changed most.
-- Do PMCs with a scope open fire from farther away than others?
-- Do scavs stand still less after distant gunfire?
-
-## What to watch from 0.12.2
-
-- Do PMCs still stand somewhere without a reason? If so, press Ctrl+F7 next to them.
-- Does looting look right, 5 to 20 s?
-- Do scavs guard, and only sometimes walk to another place?
-- After the raid: "Trips" and the lines below it in "Feature checks", "Noises let go", and the looting times.
-
-To see bots at your task places, choose a map where one of your open tasks has a place.
 
 ## Afterwards
 

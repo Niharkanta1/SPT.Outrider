@@ -1,6 +1,6 @@
 # Settings and presets
 
-**State:** module switches and basic settings built. Presets are spec only (M3b to M7). Requirements: FR-013, FR-017, FR-020, FR-021.
+**State:** built. The first plan with files per bot type was not needed. Requirements: FR-013, FR-017, FR-020, FR-021.
 
 ## Purpose
 
@@ -8,27 +8,18 @@ A player should get a good raid with **two choices**: which modules are on, and 
 
 ## Where settings live
 
-| Place | Holds | Why there |
-|---|---|---|
-| F12 page (BepInEx) | Module switches, preset choices, main sliders | Easy to reach |
-| `BepInEx/config/Outrider/*.json` | Values per bot type, profiles, styles, your own presets | Too much for F12 |
-| Server mod folder, `config.json` | Quartermaster and the server part of Muster, including hostility between PMCs and scavs | The server cannot read the game's files |
-
-On Fika only the settings of the machine that runs the AI count: the host or the headless. The headless has no F12 page, so its files are what counts there. `deploy.ps1` gets an option to copy them.
-
-## The F12 page
-
-| Group | Contents |
+| Place | Holds |
 |---|---|
-| Modules | One switch each |
-| Difficulty | Preset, six sliders, "also change bosses" |
-| Personality | Mixed or one profile; squad style |
-| Combat | One switch per behaviour |
-| Looting | Who loots, swap gear |
-| Objectives | Who has objectives, extraction, hot zones and their pull |
-| Placement | Amounts, limits, distances, least number of scavs |
-| Performance | Evaluations per frame |
-| Recording, Developer | As today, and the view of senses (Ctrl+F10) |
+| F12 page (BepInEx) | Modules, difficulty, personality, combat, objectives, looting, placement, performance |
+| `https://127.0.0.1:6969/outrider`, the settings page of the server (0.42.0) | Loadouts, PMC levels, who is on each map. Exports and imports all of it as a preset file. Only the computer of the server can save |
+| `config.json` in the server mod folder | The same settings as the page, each with an explanation. Counts after a restart of the server |
+| `BepInEx/config/Outrider.hotzones.json` | Hot zones you marked with Ctrl+F9 |
+
+On Fika only the F12 settings of the machine that runs the AI count: the host or the headless. The headless has no F12 page, so its file `BepInEx/config/com.deadwolf.outrider.cfg` is what counts there.
+
+## Developer options
+
+Practice mode, "Bots ignore you", "Record decisions", staged fights, the scripted test, the view of senses and map scans stand under "Developer". The release leaves them out: they are not in F12, their keys do nothing, and values left in a file from a test build do not count. `deploy.ps1` installs a build with them, `deploy.ps1 -Install -Release` the one for players.
 
 ## Which value wins
 
@@ -39,17 +30,16 @@ From weak to strong:
 3. Bot type
 4. Squad style
 5. Personality of the bot
-6. Your own slider
+6. Your own slider, with "Custom"
 
 Difficulty skips 4 and 5. A bot's small random offset is added last and never leaves 0 to 100.
 
 ## Rules
 
-- Module switches count from the next raid. Sliders too, so that a recording has one set of values.
-- Every value has a range. A wrong one is corrected and named in the log; a broken file is set aside, and defaults are used.
-- Files carry a version number. Older ones are converted, unknown newer ones refused.
+- Most changes count from the next raid, so that a recording has one set of values.
+- Every value has a range. A wrong one is corrected.
 - A preset holds settings only: no paths, names or profile data. So it can be shared.
-- The recording stores the values used, so a replay needs no settings file.
+- When a default changes, a value that is still the old default is renewed once; changed values stay.
 
 ## Done when
 

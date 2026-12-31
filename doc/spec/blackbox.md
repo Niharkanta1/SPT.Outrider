@@ -11,7 +11,7 @@ Show why a bot did something, without another raid.
 | Part | What it does |
 |---|---|
 | Recorder | Writes decisions, targets, paths, slow frames and events to one file per raid, up to a set size |
-| Summary | One text page per raid with totals and one table per module |
+| Summary | One text page per raid with totals and one table per module; written even when recording is off |
 | `replay` | Runs the recorded decisions again, also with other settings, and lists differences |
 | `gaps` | Lists places no path reaches |
 | `audit` | Checks every patch target against the installed game |
