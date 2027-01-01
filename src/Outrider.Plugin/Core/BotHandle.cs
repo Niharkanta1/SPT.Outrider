@@ -624,8 +624,26 @@ internal sealed class BotHandle(BotOwner owner, int id)
     /// The target is no longer in the raid. The game does not check that: a bot that shoots from cover then fails in every
     /// update of its brain and stays where it is.
     /// </summary>
-    public bool HasLostTarget() =>
-        owner.Memory?.GoalEnemy?.Person is { } person && Singleton<GameWorld>.Instance.GetAlivePlayerByRaidID(person.Id) is null;
+    public bool HasLostTarget()
+    {
+        if (owner.Memory?.GoalEnemy?.Person is not { } person)
+        {
+            return false;
+        }
+
+        // Not by GetAlivePlayerByRaidID: Id need not be the RaidId. In a raid without Fika (2026-12-28) bots forgot the living player that way.
+        int id = person.Id;
+        var living = Singleton<GameWorld>.Instance.AllAlivePlayersList;
+        for (int i = 0; i < living.Count; i++)
+        {
+            if (living[i].Id == id)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     public bool IsAfter(BotHandle other) => owner.Memory?.GoalEnemy?.Person is { } person && person.Id == other.Body.Id;
 

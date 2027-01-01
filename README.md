@@ -2,7 +2,7 @@
 
 A bot AI mod for SPT 5.0. One download covers combat, navigation, looting, objectives, bot placement and loadouts, and every part can be switched off.
 
-> **Status: 1.0.0, the first full release.** The latest raids ran without Outrider errors, but many features have had few raids so far. Expect rough edges.
+> **Status: 1.0.1.** It fixes bots that forgot the player in raids without Fika. The latest raids ran without Outrider errors, but many features have had few raids so far. Expect rough edges.
 
 - [The goal](#the-goal)
 - [At a glance](#at-a-glance)

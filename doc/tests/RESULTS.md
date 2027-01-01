@@ -39,6 +39,20 @@ Added up from the reports of 60 raids with 0.19.8 to 0.45.6 (11 hours, among the
 - Leaving was counted on Interchange, Ground Zero and Customs. On Lighthouse five PMCs left as well, but the report missed them.
 - "Trips" are not in the table: before 0.45.1 each stop counted as a new trip. In the last four long raids 54 of 112 arrived.
 
+## 1.0.1 without Fika on Factory, two short raids (2027-01-01, 30 and 22 s recorded, practice mode off, played by the user)
+
+- As a PMC and as a player scav. No Outrider errors, 0 living targets dropped in both.
+- As a PMC: one scav kept the player as its enemy from first contact to the end and fired 3 times towards the player at close range.
+- As a player scav: bots fought around the player; one BEAR and one scav fired once each in the player's direction.
+- No bot went for a mounted gun, so the new rule for "runToStationary" is still unproven in a raid.
+
+## 1.0.1 without Fika on Customs (2027-01-01, 89 s recorded, practice mode off, played by the user as a PMC)
+
+- **Fixed in 1.0.1: without Fika, bots forgot the living player.** Once a second Outrider drops targets that have left the raid. It looked them up with the wrong number (`Id` instead of `RaidId`); in raids with Fika the lookup worked. In the only earlier raid without Fika (0.20.0, 2026-12-28) this happened 48 times, at least 43 times with the player as the target.
+- Now 0 times. Role Solo, no Outrider errors. One scav fired 4 times at the player over 11 s from 57 to 74 m and kept the player as its enemy until the end of the raid; two scavs searched for the player after losing sight, one of them found the player again.
+- **The user saw scavs that did not attack, and the recording agrees.** One had the player as its enemy, stood on one spot for 20 s in the game's "runToStationary" (go to a mounted gun) and was killed there by hand without a shot. Another came within 5 m in the same action without firing. Outrider did not step in, because its rule "shoot at once" left this action out. Added in 1.0.1 for enemies in full view within 30 m; NOT tested in a raid yet. Whether the two scavs could see the player is not recorded.
+- Short: a few bots and one map. All other results in this file come from raids with Fika, except that one of 2026-12-28.
+
 ## 1.0.0 with SAIN and ORBIT on Customs (2027-01-01, about 1,760 s, practice mode off, played by the user)
 
 - SAIN 5.0.0-rc5.1, ORBIT 4.0.0-rc2, PathingFixes, BigBrain. No Outrider error, no crash. Overwatch and Errand switched themselves off, Magpie was off in the settings: Outrider only placed bots (74, at most 25 at once) and never held one.

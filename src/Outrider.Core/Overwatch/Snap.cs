@@ -38,6 +38,9 @@ public static class SnapRules
     private const string Charges = "runToEnemy";
     private const float ChargesFrom = 30;
 
+    /// <summary>The game runs to a mounted gun, or waits for it, and lets the enemy walk up to it meanwhile (Customs, 2027-01-01).</summary>
+    private const string ToMountedGun = "runToStationary";
+
     /// <summary>Native actions that never shoot.</summary>
     private static readonly string[] Idle =
         ["holdPosition", "goToEnemy", "goToCoverPoint", "goToCoverPointTactical", "goToPoint", "goToPointTactical", "search", "standBy", "followerPatrol", "simplePatrol", "peaceLook"];
@@ -59,7 +62,7 @@ public static class SnapRules
             return chance.ClearFor >= reactionTime + Leaning && chance.SinceShot >= WalkQuiet;
         }
 
-        if (decision.StartsWith(Charges, StringComparison.Ordinal))
+        if (decision.StartsWith(Charges, StringComparison.Ordinal) || decision == ToMountedGun)
         {
             return chance.Distance <= ChargesFrom;
         }

@@ -87,6 +87,9 @@ public sealed class AngleTests
     [Theory]
     [InlineData(9, true)]
     [InlineData(80, false)]
-    public void ARunTowardsAVisibleEnemyStopsForShotsWhenItIsClose(float distance, bool expected) =>
+    public void ARunTowardsAVisibleEnemyStopsForShotsWhenItIsClose(float distance, bool expected)
+    {
         Assert.Equal(expected, SnapRules.ShouldShoot(new ShotChance(0.5f, 10, false, 0.5f, "runToEnemy", distance), 0.1f));
+        Assert.Equal(expected, SnapRules.ShouldShoot(new ShotChance(0.5f, 10, true, 0.5f, "runToStationary", distance), 0.1f));
+    }
 }
