@@ -39,6 +39,15 @@ Added up from the reports of 60 raids with 0.19.8 to 0.45.6 (11 hours, among the
 - Leaving was counted on Interchange, Ground Zero and Customs. On Lighthouse five PMCs left as well, but the report missed them.
 - "Trips" are not in the table: before 0.45.1 each stop counted as a new trip. In the last four long raids 54 of 112 arrived.
 
+## 1.0.0 with SAIN and ORBIT on Customs (2027-01-01, about 1,760 s, practice mode off, played by the user)
+
+- SAIN 5.0.0-rc5.1, ORBIT 4.0.0-rc2, PathingFixes, BigBrain. No Outrider error, no crash. Overwatch and Errand switched themselves off, Magpie was off in the settings: Outrider only placed bots (74, at most 25 at once) and never held one.
+- 8.6 ms per frame on average, p95 13.4 ms, Outrider 0.014 ms. Frames say little here: the player stood in one place for about 24 minutes.
+- 47 bots died, 28 of them without a recorded shot within 6 s. ORBIT ran with simulated fights for distant bots, which fits.
+- PMCs walked 155 to 175 m a minute, scavs 81. Six PMCs left the raid.
+- No bot fired at the player. The user played as a scav (said so afterwards; the recording does not show the side), so scavs that passed at 4 to 5 m without reacting are normal. The raid says nothing about whether bots shoot at a PMC player.
+- ORBIT could not wake one distant scav on uneven ground for at least 60 s, until the raid ended.
+
 ## 1.0.0 on Customs, four raids, the last with SAIN (2026-12-31, practice mode off, played by the user)
 
 The release build, without errors in all four. "Bursts" are what the replay mod records: shots of one bot less than 0.25 s apart count once.
